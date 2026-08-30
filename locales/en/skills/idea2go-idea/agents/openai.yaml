@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go Idea"
+  short_description: "Develop the IDEA artifact through a structured interview"
+  brand_color: "#7C3AED"
+
+policy:
+  allow_implicit_invocation: false

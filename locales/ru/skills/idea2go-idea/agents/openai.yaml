@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go - Этап 1. Описание идеи."
+  short_description: "Интервью о замысле: проблема, решение, цели, границы объёма работ"
+  brand_color: "#7C3AED"
+
+policy:
+  allow_implicit_invocation: false

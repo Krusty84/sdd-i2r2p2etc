@@ -1,0 +1,13 @@
+{
+  "approveSucceeded": "Stage '{stage}' approved.",
+  "rejectSucceeded": "Stage '{stage}' remains in draft for revision.",
+  "nextDraft": "Next: in the Codex chat, use {skill} to create or update {artifact}. Review the result, then invoke $idea2go-approve or $idea2go-reject explicitly.",
+  "workflowComplete": "All Idea2Go stages are approved. The specification workflow is complete.",
+  "bypassPermissionsDenied": "Idea2Go state-changing commands are disabled in bypass-permissions mode.",
+  "commandMalformed": "Malformed Idea2Go command. Use: $idea2go-approve or $idea2go-reject.",
+  "transitionDenied": "Transition is not allowed.",
+  "statusInvalid": "The Idea2Go status file is invalid.",
+  "validationFailed": "Artifact validation failed.",
+  "traceabilityFailed": "Traceability validation failed.",
+  "securityDenied": "The Idea2Go security policy denied this operation."
+}

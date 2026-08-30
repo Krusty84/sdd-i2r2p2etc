@@ -1,0 +1,26 @@
+{
+  "name": "idea2go-workflow",
+  "version": "0.1.0",
+  "description": "Human-controlled Specification-Driven Development workflow for Codex CLI",
+  "author": {
+    "name": "Idea2Go Workflow"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Idea2Go Workflow",
+    "shortDescription": "Human-controlled IDEA, requirements, and task workflow",
+    "longDescription": "A deterministic Specification-Driven Development workflow where Codex generates content and the human controls stage transitions.",
+    "developerName": "Idea2Go Workflow",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Use $idea2go-idea to develop the IDEA artifact.",
+      "Use $idea2go-requirements to derive requirements.",
+      "Use $idea2go-tasks to derive implementation tasks.",
+      "Use $idea2go-approve or $idea2go-reject to decide the current stage explicitly."
+    ]
+  }
+}

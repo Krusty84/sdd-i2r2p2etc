@@ -1,0 +1,32 @@
+{
+  "description": "Idea2Go workflow controller and filesystem guardrails",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$PLUGIN_ROOT/runtime/user-prompt-submit.mjs\"",
+            "commandWindows": "bun \"%PLUGIN_ROOT%\\runtime\\user-prompt-submit.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Processing Idea2Go command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$PLUGIN_ROOT/runtime/pre-tool-use.mjs\"",
+            "commandWindows": "bun \"%PLUGIN_ROOT%\\runtime\\pre-tool-use.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking Idea2Go filesystem policy"
+          }
+        ]
+      }
+    ]
+  }
+}

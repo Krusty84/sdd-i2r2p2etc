@@ -1,0 +1,498 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import {
+  access,
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile
+} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { onTestFinished, test } from "bun:test";
+
+import {
+  formatPostInstallHelp,
+  parseInstallerArguments,
+  parseLocaleArgument
+} from "../install.mjs";
+import { SOURCE_ROOT } from "./helpers.mjs";
+
+const INSTALL_SCRIPT = path.join(SOURCE_ROOT, "install.sh");
+const BUN_INSTALLER = path.join(SOURCE_ROOT, "install.mjs");
+
+async function executable(filePath, content) {
+  await writeFile(filePath, content, "utf8");
+  await chmod(filePath, 0o755);
+}
+
+function runInstaller({ cwd, env, args = [], input }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("/bin/sh", [INSTALL_SCRIPT, ...args], {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    let stdout = "";
+    let stderr = "";
+
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => resolve({ code, stdout, stderr }));
+    child.stdin.end(input);
+  });
+}
+
+function runBunInstaller({ cwd, env, args, input = "", installerPath = BUN_INSTALLER }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [installerPath, ...args], {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    let stdout = "";
+    let stderr = "";
+
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => resolve({ code, stdout, stderr }));
+    child.stdin.end(input);
+  });
+}
+
+async function copyDistribution(targetRoot) {
+  for (const directory of [".codex", "common", "locales", "tests"]) {
+    await cp(path.join(SOURCE_ROOT, directory), path.join(targetRoot, directory), {
+      recursive: true
+    });
+  }
+  for (const file of [
+    "ARCHITECTURE.md",
+    "HOW_TO_ADD_A_NEW_STAGE.md",
+    "LICENSE",
+    "README.md",
+    "install.mjs",
+    "install.sh",
+    "installer-lib.mjs",
+    "package.json"
+  ]) {
+    await cp(path.join(SOURCE_ROOT, file), path.join(targetRoot, file));
+  }
+}
+
+async function environment() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-install-sh-test-"));
+  const bin = path.join(root, "bin");
+  await mkdir(bin);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+
+  await executable(
+    path.join(bin, "codex"),
+    "#!/bin/sh\nprintf '%s\\n' 'codex-cli test'\n"
+  );
+
+  return { root, bin };
+}
+
+test("accepts only the supported locale argument", () => {
+  assert.equal(parseLocaleArgument([]), null);
+  assert.equal(parseLocaleArgument(["--locale", "en"]), "en");
+  assert.equal(parseLocaleArgument(["--locale", "ru"]), "ru");
+  assert.throws(
+    () => parseLocaleArgument(["--locale", "de"]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+  assert.throws(
+    () => parseLocaleArgument(["ru"]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+});
+
+test("parses validated non-interactive installer selections", () => {
+  assert.deepEqual(
+    parseInstallerArguments([
+      "--target", "./example",
+      "--locale", "ru",
+      "--model", "gpt-5.6-terra",
+      "--reasoning-effort", "xhigh",
+      "--web-search", "false"
+    ]),
+    {
+      target: "./example",
+      locale: "ru",
+      model: "gpt-5.6-terra",
+      reasoningEffort: "xhigh",
+      webSearch: false
+    }
+  );
+  assert.throws(
+    () => parseInstallerArguments(["--target", ""]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+  assert.throws(
+    () => parseInstallerArguments(["--model", "gpt-5.6"]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+  assert.throws(
+    () => parseInstallerArguments([
+      "--model", "gpt-5.4",
+      "--reasoning-effort", "max"
+    ]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+  assert.throws(
+    () => parseInstallerArguments(["--web-search", "yes"]),
+    error => error.code === "IDEA2GO-INSTALL-003"
+  );
+});
+
+test("post-install help describes the workflow and commands in the selected locale", () => {
+  const english = formatPostInstallHelp("en");
+  const russian = formatPostInstallHelp("ru");
+
+  for (const help of [english, russian]) {
+    assert.match(help, /\/hooks/u);
+    assert.doesNotMatch(help, /idea2go status/u);
+    assert.match(help, /STATUS\.json/u);
+    assert.match(help, /\.\/Idea2Go-Validator/u);
+    assert.match(help, /\$idea2go-idea/u);
+    assert.match(help, /\$idea2go-requirements/u);
+    assert.match(help, /\$idea2go-tasks/u);
+    assert.match(help, /\$idea2go-approve/u);
+    assert.match(help, /\$idea2go-reject/u);
+    assert.doesNotMatch(help, /idea2go review <stage>/u);
+    assert.doesNotMatch(help, /idea2go approve <stage>/u);
+    assert.doesNotMatch(help, /idea2go reject <stage>/u);
+    assert.match(help, /idea -> requirements -> tasks/u);
+  }
+
+  assert.match(english, /Installation complete/u);
+  assert.match(russian, /Установка завершена/u);
+  assert.match(english, /Codex chat.*separate message.*not.*terminal/isu);
+  assert.match(russian, /чат Codex.*отдельным сообщением.*не.*терминал/isu);
+  assert.match(english, /\$idea2go-approve.*\$idea2go-reject/su);
+  assert.match(russian, /\$idea2go-approve.*\$idea2go-reject/su);
+});
+
+test("prints the localized help after a successful installation", async () => {
+  const { root, bin } = await environment();
+  const result = await runBunInstaller({
+    cwd: root,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    args: [
+      "--locale", "ru",
+      "--model", "gpt-5.6-sol",
+      "--reasoning-effort", "high",
+      "--web-search", "true"
+    ]
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Файлы Idea2Go установлены в .+\./u);
+  assert.match(result.stdout, /Регистрация в Codex завершена\./u);
+  assert.match(result.stdout, /Установка завершена\. Что делать дальше:/u);
+  assert.doesNotMatch(result.stdout, /idea2go status/u);
+  assert.match(result.stdout, /STATUS\.json/u);
+  assert.match(result.stdout, /\$idea2go-reject/u);
+  assert.match(
+    result.stdout,
+    /Для обычной работы не требуются danger-full-access или обход разрешений\./u
+  );
+  assert.doesNotMatch(result.stdout, /Idea2Go files installed in/u);
+  assert.doesNotMatch(result.stdout, /Codex registration completed/u);
+  assert.doesNotMatch(result.stdout, /Normal operation does not require/u);
+});
+
+test("asks for model, reasoning effort, and Internet-search permission", async () => {
+  const { root, bin } = await environment();
+  const result = await runBunInstaller({
+    cwd: root,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    args: ["--locale", "ru"],
+    input: "2\n3\nn\n"
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Выберите модель Codex/u);
+  assert.match(result.stdout, /Выберите уровень усилий/u);
+  assert.match(result.stdout, /Разрешить интернет-поиск.+\[Y\/n\]/u);
+  assert.doesNotMatch(result.stdout, /\[д\/н\]/u);
+  assert.match(result.stdout, /Параметры установки:/u);
+  assert.match(result.stdout, /- Модель: gpt-5\.6-terra/u);
+  assert.match(result.stdout, /- Уровень усилий: high/u);
+  assert.match(result.stdout, /- Интернет-поиск: отключён/u);
+  assert.match(
+    await readFile(path.join(root, ".codex", "config.toml"), "utf8"),
+    /^model = "gpt-5\.6-terra"\nmodel_reasoning_effort = "high"$/mu
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8")),
+    {
+      schemaVersion: 1,
+      locale: "ru",
+      webSearch: {
+        idea: false,
+        requirements: false,
+        tasks: false
+      }
+    }
+  );
+});
+
+test("reports the environment and leaves the complete dialog to Bun", async () => {
+  const { root, bin } = await environment();
+  const capture = path.join(root, "bun-arguments.txt");
+  await executable(
+    path.join(bin, "bun"),
+    [
+      "#!/bin/sh",
+      "if [ \"${1:-}\" = \"--version\" ]; then",
+      "  printf '%s\\n' '1.4.0'",
+      "  exit 0",
+      "fi",
+      "printf '%s\\n' \"$@\" > \"$IDEA2GO_TEST_CAPTURE\"",
+      ""
+    ].join("\n")
+  );
+
+  const result = await runInstaller({
+    cwd: root,
+    env: {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: root,
+      BUN_INSTALL: "",
+      IDEA2GO_TEST_CAPTURE: capture
+    },
+    input: ""
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Codex: .*codex \(codex-cli test\)/u);
+  assert.match(result.stdout, /Bun: .*bun \(1\.4\.0\)/u);
+  assert.deepEqual(
+    (await readFile(capture, "utf8")).trim().split("\n"),
+    [path.join(SOURCE_ROOT, "install.mjs")]
+  );
+});
+
+test("the shell installer forwards command-line selections and installs into --target", async () => {
+  const { root, bin } = await environment();
+  const target = path.join(root, "target project");
+  await mkdir(target);
+
+  const result = await runInstaller({
+    cwd: root,
+    env: {
+      PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+      HOME: root,
+      BUN_INSTALL: ""
+    },
+    args: [
+      "--target", target,
+      "--locale", "en",
+      "--model", "gpt-5.6-luna",
+      "--reasoning-effort", "max",
+      "--web-search", "false"
+    ],
+    input: ""
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /Select language/u);
+  assert.match(result.stdout, new RegExp(`- Target project: ${target}`, "u"));
+  assert.match(
+    await readFile(path.join(target, ".codex", "config.toml"), "utf8"),
+    /^model = "gpt-5\.6-luna"\nmodel_reasoning_effort = "max"$/mu
+  );
+  await assert.rejects(access(path.join(root, ".agents", "config.json")), {
+    code: "ENOENT"
+  });
+});
+
+test("the full shell installer applies every interactive selection", async () => {
+  const { root, bin } = await environment();
+  const result = await runInstaller({
+    cwd: root,
+    env: {
+      PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+      HOME: root,
+      BUN_INSTALL: ""
+    },
+    input: "2\n2\n3\nn\n"
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Select language \/ Выберите язык/u);
+  assert.match(result.stdout, /Разрешить интернет-поиск.+\[Y\/n\]/u);
+  assert.doesNotMatch(result.stdout, /Введите Y или n\./u);
+  assert.match(result.stdout, /- Язык: ru/u);
+  assert.match(result.stdout, /- Модель: gpt-5\.6-terra/u);
+  assert.match(result.stdout, /- Уровень усилий: high/u);
+  assert.match(result.stdout, /- Интернет-поиск: отключён/u);
+  assert.match(
+    await readFile(path.join(root, ".codex", "config.toml"), "utf8"),
+    /^model = "gpt-5\.6-terra"\nmodel_reasoning_effort = "high"$/mu
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8")),
+    {
+      schemaVersion: 1,
+      locale: "ru",
+      webSearch: {
+        idea: false,
+        requirements: false,
+        tasks: false
+      }
+    }
+  );
+  assert.match(
+    await readFile(
+      path.join(
+        root,
+        ".agents",
+        "plugins",
+        "idea2go-workflow",
+        "skills",
+        "idea2go-idea",
+        "SKILL.md"
+      ),
+      "utf8"
+    ),
+    /Прочитать `\.agents\/STATUS\.json`/u
+  );
+});
+
+test("an in-place copied distribution leaves only the installed locale and Codex layout", async () => {
+  const { root, bin } = await environment();
+  await copyDistribution(root);
+  await writeFile(path.join(root, "user-owned.txt"), "keep", "utf8");
+
+  const result = await runBunInstaller({
+    cwd: root,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    args: [
+      "--locale", "ru",
+      "--model", "gpt-5.6-terra",
+      "--reasoning-effort", "xhigh",
+      "--web-search", "false"
+    ],
+    installerPath: path.join(root, "install.mjs")
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Исходные файлы дистрибутива удалены\./u);
+
+  for (const removed of [
+    "tests",
+    "common",
+    "locales",
+    "install.mjs",
+    "install.sh",
+    "installer-lib.mjs",
+    "package.json",
+    "ARCHITECTURE.md",
+    "HOW_TO_ADD_A_NEW_STAGE.md"
+  ]) {
+    await assert.rejects(access(path.join(root, removed)), { code: "ENOENT" });
+  }
+
+  assert.equal(await readFile(path.join(root, "user-owned.txt"), "utf8"), "keep");
+  await access(path.join(root, "README.md"));
+  await access(path.join(root, "LICENSE"));
+
+  const pluginRoot = path.join(root, ".agents", "plugins", "idea2go-workflow");
+  const manifest = JSON.parse(
+    await readFile(path.join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8")
+  );
+  assert.equal(manifest.skills, "./skills/");
+  await access(path.join(pluginRoot, "hooks", "hooks.json"));
+
+  const expectedSkills = [
+    "idea2go-approve",
+    "idea2go-idea",
+    "idea2go-reject",
+    "idea2go-requirements",
+    "idea2go-tasks"
+  ];
+  const skillsRoot = path.join(pluginRoot, "skills");
+  assert.deepEqual((await readdir(skillsRoot)).sort(), expectedSkills);
+  for (const skill of expectedSkills) {
+    await access(path.join(skillsRoot, skill, "SKILL.md"));
+    await access(path.join(skillsRoot, skill, "agents", "openai.yaml"));
+  }
+  assert.match(
+    await readFile(path.join(skillsRoot, "idea2go-idea", "SKILL.md"), "utf8"),
+    /Прочитать `\.agents\/STATUS\.json`/u
+  );
+  assert.match(
+    await readFile(path.join(root, ".codex", "config.toml"), "utf8"),
+    /^model = "gpt-5\.6-terra"\nmodel_reasoning_effort = "xhigh"$/mu
+  );
+});
+
+test("an in-place registration failure keeps distribution sources", async () => {
+  const { root, bin } = await environment();
+  await copyDistribution(root);
+  await executable(path.join(bin, "codex"), "#!/bin/sh\nexit 1\n");
+
+  const result = await runBunInstaller({
+    cwd: root,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    args: [
+      "--locale", "en",
+      "--model", "gpt-5.6-sol",
+      "--reasoning-effort", "high",
+      "--web-search", "true"
+    ],
+    installerPath: path.join(root, "install.mjs")
+  });
+
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /IDEA2GO-INSTALL-005/u);
+  for (const retained of ["tests", "common", "locales", "install.mjs", "install.sh"]) {
+    await access(path.join(root, retained));
+  }
+});
+
+test("Y is the default Internet-search answer in English", async () => {
+  const { root, bin } = await environment();
+  const result = await runBunInstaller({
+    cwd: root,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    args: ["--locale", "en"],
+    input: "1\n1\n\n"
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Allow Internet search.+\[Y\/n\]/u);
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"))
+      .webSearch,
+    { idea: true, requirements: true, tasks: true }
+  );
+});
+
+test("asks before installing a missing Bun and stops when declined", async () => {
+  const { root, bin } = await environment();
+  const result = await runInstaller({
+    cwd: root,
+    env: {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: root,
+      BUN_INSTALL: ""
+    },
+    input: "n\n"
+  });
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /Bun: not found/u);
+  assert.match(result.stdout, /Bun is required\. Install it now\? \[y\/N\]/u);
+  assert.match(result.stdout, /Bun installation cancelled\./u);
+});

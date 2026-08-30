@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "states": [
+    "locked",
+    "draft",
+    "approved"
+  ],
+  "stages": [
+    {
+      "id": "idea",
+      "skill": "idea2go-idea",
+      "artifact": "docs/IDEA.md",
+      "template": "templates/idea.md",
+      "schema": "schemas/idea.schema.json",
+      "entityPrefix": "EXP",
+      "nextStage": "requirements"
+    },
+    {
+      "id": "requirements",
+      "skill": "idea2go-requirements",
+      "artifact": "docs/REQUIREMENTS.md",
+      "template": "templates/requirements.md",
+      "schema": "schemas/requirements.schema.json",
+      "entityPrefix": "REQ",
+      "nextStage": "tasks"
+    },
+    {
+      "id": "tasks",
+      "skill": "idea2go-tasks",
+      "artifact": "docs/TASKS.md",
+      "template": "templates/tasks.md",
+      "schema": "schemas/tasks.schema.json",
+      "entityPrefix": "TASK",
+      "nextStage": null
+    }
+  ]
+}

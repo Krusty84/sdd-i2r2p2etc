@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go Tasks"
+  short_description: "Derive implementation tasks from approved requirements"
+  brand_color: "#16A34A"
+
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,13 @@
+{
+  "approveSucceeded": "Этап '{stage}' подтверждён.",
+  "rejectSucceeded": "Этап '{stage}' остаётся в статусе draft для доработки.",
+  "nextDraft": "Дальше: в чате Codex вызовите {skill}, чтобы создать или обновить {artifact}. Изучите результат, затем явно вызовите $idea2go-approve (утвердить) или $idea2go-reject (отклонить).",
+  "workflowComplete": "Все этапы Idea2Go согласованы. Работа над спецификацией завершена.",
+  "bypassPermissionsDenied": "Команды Idea2Go, изменяющие состояние, отключены в режиме обхода разрешений.",
+  "commandMalformed": "Некорректная команда Idea2Go. Используйте: $idea2go-approve или $idea2go-reject.",
+  "transitionDenied": "Переход состояния запрещён.",
+  "statusInvalid": "Файл состояния Idea2Go некорректен.",
+  "validationFailed": "Артефакт не прошёл проверку.",
+  "traceabilityFailed": "Трассируемость не прошла проверку.",
+  "securityDenied": "Политика безопасности Idea2Go запретила эту операцию."
+}

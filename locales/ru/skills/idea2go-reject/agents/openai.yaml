@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go - Отклонить черновик текущего этапа"
+  short_description: "Отклонить черновик текущего этапа работ.Запрет на переход на новый этап"
+  brand_color: "#DC2626"
+
+policy:
+  allow_implicit_invocation: false

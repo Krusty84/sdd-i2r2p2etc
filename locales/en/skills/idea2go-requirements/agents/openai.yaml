@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go Requirements"
+  short_description: "Derive traceable requirements from the approved IDEA"
+  brand_color: "#2563EB"
+
+policy:
+  allow_implicit_invocation: false

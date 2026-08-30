@@ -1,0 +1,241 @@
+import { Idea2GoError } from "./errors.mjs";
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function meaningful(value) {
+  return value
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^\s*[-|:]?\s*$/gm, "")
+    .trim();
+}
+
+function parseFields(body) {
+  const fieldPattern = /^\*\*([^*\n]+):\*\*\s*(.*)$/gm;
+  const matches = [...body.matchAll(fieldPattern)];
+
+  return matches.map((match, index) => {
+    const start = match.index + match[0].length;
+    const end = matches[index + 1]?.index ?? body.length;
+    const initial = match[2].trim();
+    const following = body.slice(start, end).trim();
+
+    return {
+      label: match[1].trim(),
+      value: [initial, following].filter(Boolean).join("\n").trim()
+    };
+  });
+}
+
+function parseList(value, description) {
+  const lines = value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const items = lines.map(line => {
+    const match = line.match(/^[-*]\s+(.+)$/);
+    if (!match) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `${description} must contain only Markdown bullet items.`
+      );
+    }
+    return match[1].trim();
+  });
+
+  return items;
+}
+
+function parseReferenceList(value, prefix, description) {
+  const pattern = new RegExp(`^${escapeRegExp(prefix)}-[0-9]{3,}$`, "u");
+  const items = parseList(value, description);
+
+  for (const item of items) {
+    if (!pattern.test(item)) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `${description} contains malformed identifier: ${item}`
+      );
+    }
+  }
+
+  return items;
+}
+
+function requiredHeadings(markdown) {
+  return markdown
+    .split(/\r?\n/)
+    .filter(line => /^#{1,2}\s+\S/.test(line))
+    .map(line => line.trim());
+}
+
+function assertTemplateStructure(content, template) {
+  const expected = requiredHeadings(template);
+  const actual = requiredHeadings(content);
+
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Idea2GoError(
+      "IDEA2GO-VALIDATION-002",
+      [
+        "Artifact headings do not match the canonical template.",
+        `Expected: ${expected.join(" | ")}`,
+        `Actual: ${actual.join(" | ")}`
+      ].join("\n")
+    );
+  }
+
+  for (const heading of expected.filter(item => item.startsWith("## "))) {
+    const start = content.indexOf(heading);
+    const next = content.indexOf("\n## ", start + heading.length);
+    const section = content.slice(start + heading.length, next === -1 ? content.length : next);
+    if (!meaningful(section)) {
+      throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Required section is empty: ${heading}`);
+    }
+  }
+
+  const placeholders = new Set(template.match(/<[^>\n]+>/g) ?? []);
+  for (const placeholder of placeholders) {
+    if (content.includes(placeholder)) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `Template placeholder has not been replaced: ${placeholder}`
+      );
+    }
+  }
+}
+
+function splitRecords(content, prefix) {
+  const escapedPrefix = escapeRegExp(prefix);
+  const validPattern = new RegExp(
+    `^###[ \\t]+(${escapedPrefix}-[0-9]{3,})[ \\t]+—[ \\t]+(.+?)[ \\t]*$`,
+    "gmu"
+  );
+  const malformedPattern = new RegExp(`^###\\s+${escapedPrefix}(?:-|\\b).*$`, "gmu");
+  const valid = [...content.matchAll(validPattern)];
+  const validLines = new Set(valid.map(match => match[0]));
+
+  for (const match of content.matchAll(malformedPattern)) {
+    if (!validLines.has(match[0])) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `Malformed ${prefix} record heading: ${match[0]}`
+      );
+    }
+  }
+
+  return valid.map((match, index) => ({
+    id: match[1],
+    title: match[2].trim(),
+    body: content.slice(
+      match.index + match[0].length,
+      valid[index + 1]?.index ?? content.length
+    ).replace(/\n##\s+[\s\S]*$/u, "").trim()
+  }));
+}
+
+function templateFieldLabels(template, prefix) {
+  const prototype = splitRecords(template, prefix)[0];
+  if (!prototype) {
+    throw new Idea2GoError(
+      "IDEA2GO-INTERNAL-004",
+      `Template does not define a ${prefix} record prototype.`
+    );
+  }
+
+  return parseFields(prototype.body).map(field => field.label);
+}
+
+function checkedFields(record, expectedLabels) {
+  const fields = parseFields(record.body);
+  const actualLabels = fields.map(field => field.label);
+
+  if (JSON.stringify(actualLabels) !== JSON.stringify(expectedLabels)) {
+    throw new Idea2GoError(
+      "IDEA2GO-VALIDATION-002",
+      `${record.id} fields do not match the canonical template.`
+    );
+  }
+
+  for (const field of fields) {
+    if (!meaningful(field.value)) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `${record.id} has an empty field: ${field.label}`
+      );
+    }
+  }
+
+  return fields.map(field => field.value);
+}
+
+export function parseIdea(content, template) {
+  assertTemplateStructure(content, template);
+  const labels = templateFieldLabels(template, "EXP");
+  const records = splitRecords(content, "EXP");
+
+  return {
+    expectations: records.map(record => {
+      const [actor, expectation, rationale] = checkedFields(record, labels);
+      return {
+        id: record.id,
+        title: record.title,
+        actor: meaningful(actor),
+        expectation: meaningful(expectation),
+        rationale: meaningful(rationale)
+      };
+    })
+  };
+}
+
+export function parseRequirements(content, template) {
+  assertTemplateStructure(content, template);
+  const labels = templateFieldLabels(template, "REQ");
+  const records = splitRecords(content, "REQ");
+
+  return {
+    requirements: records.map(record => {
+      const [expectations, statement, rationale, criteria] = checkedFields(record, labels);
+      return {
+        id: record.id,
+        title: record.title,
+        expectations: parseReferenceList(
+          expectations,
+          "EXP",
+          `${record.id} source expectations`
+        ),
+        statement: meaningful(statement),
+        rationale: meaningful(rationale),
+        acceptanceCriteria: parseList(criteria, `${record.id} acceptance criteria`)
+      };
+    })
+  };
+}
+
+export function parseTasks(content, template) {
+  assertTemplateStructure(content, template);
+  const labels = templateFieldLabels(template, "TASK");
+  const records = splitRecords(content, "TASK");
+
+  return {
+    tasks: records.map(record => {
+      const [requirements, expectations, objective, deliverables, doneWhen] =
+        checkedFields(record, labels);
+
+      return {
+        id: record.id,
+        title: record.title,
+        requirements: parseReferenceList(
+          requirements,
+          "REQ",
+          `${record.id} implemented requirements`
+        ),
+        expectations: parseReferenceList(
+          expectations,
+          "EXP",
+          `${record.id} satisfied expectations`
+        ),
+        objective: meaningful(objective),
+        deliverables: parseList(deliverables, `${record.id} deliverables`),
+        doneWhen: parseList(doneWhen, `${record.id} done-when criteria`)
+      };
+    })
+  };
+}

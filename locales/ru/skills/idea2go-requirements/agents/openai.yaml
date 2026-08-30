@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go - Этап 2. Генерация спецификации требований"
+  short_description: "Генерация спецификации требований на основе задумоментированной идеи"
+  brand_color: "#2563EB"
+
+policy:
+  allow_implicit_invocation: false

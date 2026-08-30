@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go Approve"
+  short_description: "Approve the current Idea2Go draft artifact"
+  brand_color: "#16A34A"
+
+policy:
+  allow_implicit_invocation: false

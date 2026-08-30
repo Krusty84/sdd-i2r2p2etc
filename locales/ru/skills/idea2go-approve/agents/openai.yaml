@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go - Утвердить черновик текущего этапа"
+  short_description: "Утвердить черновик текущего этапа работ.Разрешение на переход на новый этап"
+  brand_color: "#16A34A"
+
+policy:
+  allow_implicit_invocation: false

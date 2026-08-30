@@ -1,0 +1,23 @@
+{
+  "name": "idea2go-local",
+  "interface": {
+    "displayName": "Idea2Go Local"
+  },
+  "plugins": [
+    {
+      "name": "idea2go-workflow",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/idea2go-workflow"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL",
+        "products": [
+          "CODEX"
+        ]
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

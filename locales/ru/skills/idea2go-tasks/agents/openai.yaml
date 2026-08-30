@@ -1,0 +1,7 @@
+interface:
+  display_name: "Idea2Go - Этап 3. Генерация задач на разработку"
+  short_description: "Генерация задач на разработку на основе спецификации требований"
+  brand_color: "#16A34A"
+
+policy:
+  allow_implicit_invocation: false
