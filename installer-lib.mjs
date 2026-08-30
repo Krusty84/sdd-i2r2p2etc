@@ -6,7 +6,7 @@ import {
   mkdtemp,
   rename,
   rm,
-  writeFile
+  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 
@@ -14,23 +14,23 @@ const SOURCE_ROOT = import.meta.dir;
 export const MODEL_OPTIONS = [
   {
     id: "gpt-5.6-sol",
-    reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"]
+    reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   },
   {
     id: "gpt-5.6-terra",
-    reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"]
+    reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   },
   {
     id: "gpt-5.6-luna",
-    reasoningEfforts: ["low", "medium", "high", "xhigh", "max"]
+    reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   },
   { id: "gpt-5.5", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
   { id: "gpt-5.4", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
   { id: "gpt-5.4-mini", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
   {
     id: "gpt-5.3-codex-spark",
-    reasoningEfforts: ["low", "medium", "high", "xhigh"]
-  }
+    reasoningEfforts: ["low", "medium", "high", "xhigh"],
+  },
 ];
 const OWNED_TARGETS = [
   ".agents/STATUS.json",
@@ -44,7 +44,7 @@ const OWNED_TARGETS = [
   ".agents/plugins/idea2go-workflow",
   ".codex/config.toml",
   ".codex/config.toml.idea2go-source",
-  "Idea2Go-Validator"
+  "Idea2Go-Validator.sh",
 ];
 const DISTRIBUTION_ONLY_TARGETS = [
   "tests",
@@ -55,7 +55,7 @@ const DISTRIBUTION_ONLY_TARGETS = [
   "installer-lib.mjs",
   "package.json",
   "ARCHITECTURE.md",
-  "HOW_TO_ADD_A_NEW_STAGE.md"
+  "HOW_TO_ADD_A_NEW_STAGE.md",
 ];
 
 export class InstallError extends Error {
@@ -72,27 +72,44 @@ export function assertSupportedBunRuntime(version = process.versions.bun) {
   const minor = Number(match?.[2] ?? 0);
 
   if (!match || major < 1 || (major === 1 && minor < 4)) {
-    throw new InstallError("IDEA2GO-INSTALL-003", "Bun 1.4.0 or newer is required.");
+    throw new InstallError(
+      "IDEA2GO-INSTALL-003",
+      "Bun 1.4.0 or newer is required.",
+    );
   }
 }
 
-export function validateInstallationSelections({ locale, model, reasoningEffort, webSearch }) {
+export function validateInstallationSelections({
+  locale,
+  model,
+  reasoningEffort,
+  webSearch,
+}) {
   if (!new Set(["en", "ru"]).has(locale)) {
-    throw new InstallError("IDEA2GO-INSTALL-003", `Unsupported locale: ${locale}`);
+    throw new InstallError(
+      "IDEA2GO-INSTALL-003",
+      `Unsupported locale: ${locale}`,
+    );
   }
 
-  const modelOption = MODEL_OPTIONS.find(option => option.id === model);
+  const modelOption = MODEL_OPTIONS.find((option) => option.id === model);
   if (!modelOption) {
-    throw new InstallError("IDEA2GO-INSTALL-003", `Unsupported model: ${model}`);
+    throw new InstallError(
+      "IDEA2GO-INSTALL-003",
+      `Unsupported model: ${model}`,
+    );
   }
   if (!modelOption.reasoningEfforts.includes(reasoningEffort)) {
     throw new InstallError(
       "IDEA2GO-INSTALL-003",
-      `Unsupported reasoning effort for ${model}: ${reasoningEffort}`
+      `Unsupported reasoning effort for ${model}: ${reasoningEffort}`,
     );
   }
   if (typeof webSearch !== "boolean") {
-    throw new InstallError("IDEA2GO-INSTALL-003", "Web-search permission must be true or false.");
+    throw new InstallError(
+      "IDEA2GO-INSTALL-003",
+      "Web-search permission must be true or false.",
+    );
   }
 }
 
@@ -103,7 +120,7 @@ function formatCodexConfig(model, reasoningEffort) {
     "# gpt-5.4-mini, gpt-5.3-codex-spark",
     `model = "${model}"`,
     `model_reasoning_effort = "${reasoningEffort}"`,
-    ""
+    "",
   ].join("\n");
 }
 
@@ -123,18 +140,24 @@ async function assertSafeParent(target, label) {
   if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) {
     throw new InstallError(
       "IDEA2GO-INSTALL-002",
-      `${label} must be a real directory when it already exists: ${target}`
+      `${label} must be a real directory when it already exists: ${target}`,
     );
   }
 }
 
-export async function preflightInstallation(targetRoot, { ignoredTargets = [] } = {}) {
+export async function preflightInstallation(
+  targetRoot,
+  { ignoredTargets = [] } = {},
+) {
   const root = path.resolve(targetRoot);
   const conflicts = [];
   const ignored = new Set(ignoredTargets);
 
   await assertSafeParent(path.join(root, ".agents"), ".agents");
-  await assertSafeParent(path.join(root, ".agents", "plugins"), ".agents/plugins");
+  await assertSafeParent(
+    path.join(root, ".agents", "plugins"),
+    ".agents/plugins",
+  );
   await assertSafeParent(path.join(root, ".codex"), ".codex");
 
   for (const relative of OWNED_TARGETS) {
@@ -150,11 +173,11 @@ export async function preflightInstallation(targetRoot, { ignoredTargets = [] } 
         "Idea2Go installation conflict.",
         "",
         "Existing target(s):",
-        ...conflicts.map(item => `- ${item}`),
+        ...conflicts.map((item) => `- ${item}`),
         "",
         "No files were modified.",
-        "Resolve the conflict manually and run the installer again."
-      ].join("\n")
+        "Resolve the conflict manually and run the installer again.",
+      ].join("\n"),
     );
   }
 
@@ -167,7 +190,7 @@ async function stageInstallation({
   locale,
   model,
   reasoningEffort,
-  webSearch
+  webSearch,
 }) {
   const stagingRoot = await mkdtemp(path.join(targetRoot, ".idea2go-install-"));
   const agentsRoot = path.join(stagingRoot, ".agents");
@@ -180,52 +203,56 @@ async function stageInstallation({
     await cp(
       path.join(sourceRoot, "common", "config", "STATUS.json"),
       path.join(agentsRoot, "STATUS.json"),
-      { errorOnExist: true, force: false }
+      { errorOnExist: true, force: false },
     );
     await cp(
       path.join(sourceRoot, "common", "config", "TRACE.json"),
       path.join(agentsRoot, "TRACE.json"),
-      { errorOnExist: true, force: false }
+      { errorOnExist: true, force: false },
     );
     await cp(
       path.join(sourceRoot, "common", "config", "marketplace.json"),
       path.join(agentsRoot, "plugins", "marketplace.json"),
-      { errorOnExist: true, force: false }
+      { errorOnExist: true, force: false },
     );
     await writeFile(
       path.join(agentsRoot, "config.json"),
-      `${JSON.stringify({
-        schemaVersion: 1,
-        locale,
-        webSearch: {
-          idea: webSearch,
-          requirements: webSearch,
-          tasks: webSearch
-        }
-      }, null, 2)}\n`,
-      { encoding: "utf8", flag: "wx", mode: 0o600 }
+      `${JSON.stringify(
+        {
+          schemaVersion: 1,
+          locale,
+          webSearch: {
+            idea: webSearch,
+            requirements: webSearch,
+            tasks: webSearch,
+          },
+        },
+        null,
+        2,
+      )}\n`,
+      { encoding: "utf8", flag: "wx", mode: 0o600 },
     );
     await writeFile(
       path.join(codexRoot, "config.toml"),
       formatCodexConfig(model, reasoningEffort),
-      { encoding: "utf8", flag: "wx", mode: 0o600 }
+      { encoding: "utf8", flag: "wx", mode: 0o600 },
     );
     await cp(path.join(sourceRoot, "common", "plugin"), pluginRoot, {
       recursive: true,
       errorOnExist: true,
-      force: false
+      force: false,
     });
     await cp(
-      path.join(sourceRoot, "common", "utility", "Idea2Go-Validator"),
-      path.join(stagingRoot, "Idea2Go-Validator"),
-      { errorOnExist: true, force: false }
+      path.join(sourceRoot, "common", "utility", "Idea2Go-Validator.sh"),
+      path.join(stagingRoot, "Idea2Go-Validator.sh"),
+      { errorOnExist: true, force: false },
     );
 
     for (const directory of ["skills", "templates", "messages"]) {
       await cp(
         path.join(sourceRoot, "locales", locale, directory),
         path.join(pluginRoot, directory),
-        { recursive: true, errorOnExist: true, force: false }
+        { recursive: true, errorOnExist: true, force: false },
       );
     }
 
@@ -239,7 +266,7 @@ async function stageInstallation({
 async function commitInstallation(
   targetRoot,
   stagingRoot,
-  { replaceCodexConfig = false } = {}
+  { replaceCodexConfig = false } = {},
 ) {
   const targetAgents = path.join(targetRoot, ".agents");
   const pluginsPath = path.join(targetAgents, "plugins");
@@ -261,19 +288,31 @@ async function commitInstallation(
     }
 
     const moves = [
-      [path.join(stagingRoot, ".agents", "STATUS.json"), path.join(targetAgents, "STATUS.json")],
-      [path.join(stagingRoot, ".agents", "TRACE.json"), path.join(targetAgents, "TRACE.json")],
-      [path.join(stagingRoot, ".agents", "config.json"), path.join(targetAgents, "config.json")],
+      [
+        path.join(stagingRoot, ".agents", "STATUS.json"),
+        path.join(targetAgents, "STATUS.json"),
+      ],
+      [
+        path.join(stagingRoot, ".agents", "TRACE.json"),
+        path.join(targetAgents, "TRACE.json"),
+      ],
+      [
+        path.join(stagingRoot, ".agents", "config.json"),
+        path.join(targetAgents, "config.json"),
+      ],
       [
         path.join(stagingRoot, ".agents", "plugins", "marketplace.json"),
-        path.join(pluginsPath, "marketplace.json")
+        path.join(pluginsPath, "marketplace.json"),
       ],
       [
         path.join(stagingRoot, ".agents", "plugins", "idea2go-workflow"),
-        path.join(pluginsPath, "idea2go-workflow")
+        path.join(pluginsPath, "idea2go-workflow"),
       ],
       [path.join(stagingRoot, ".codex", "config.toml"), codexConfig],
-      [path.join(stagingRoot, "Idea2Go-Validator"), path.join(targetRoot, "Idea2Go-Validator")]
+      [
+        path.join(stagingRoot, "Idea2Go-Validator.sh"),
+        path.join(targetRoot, "Idea2Go-Validator.sh"),
+      ],
     ];
 
     for (const [source, target] of moves) {
@@ -310,14 +349,14 @@ export async function installToProject({
   model = "gpt-5.6-sol",
   reasoningEffort = "high",
   webSearch = true,
-  sourceRoot = SOURCE_ROOT
+  sourceRoot = SOURCE_ROOT,
 }) {
   assertSupportedBunRuntime();
   validateInstallationSelections({ locale, model, reasoningEffort, webSearch });
 
   const inPlace = path.resolve(targetRoot) === path.resolve(sourceRoot);
   const root = await preflightInstallation(targetRoot, {
-    ignoredTargets: inPlace ? [".codex/config.toml"] : []
+    ignoredTargets: inPlace ? [".codex/config.toml"] : [],
   });
   const stagingRoot = await stageInstallation({
     sourceRoot,
@@ -325,17 +364,19 @@ export async function installToProject({
     locale,
     model,
     reasoningEffort,
-    webSearch
+    webSearch,
   });
   const targetAgents = path.join(root, ".agents");
 
   try {
-    await commitInstallation(root, stagingRoot, { replaceCodexConfig: inPlace });
+    await commitInstallation(root, stagingRoot, {
+      replaceCodexConfig: inPlace,
+    });
   } catch (error) {
     throw new InstallError(
       "IDEA2GO-INSTALL-004",
       `Installation failed; newly created extension targets were rolled back: ${error.message}`,
-      { cause: error }
+      { cause: error },
     );
   } finally {
     await rm(stagingRoot, { recursive: true, force: true });
@@ -346,13 +387,13 @@ export async function installToProject({
     pluginRoot: path.join(targetAgents, "plugins", "idea2go-workflow"),
     marketplacePath: path.join(targetAgents, "plugins", "marketplace.json"),
     codexConfigPath: path.join(root, ".codex", "config.toml"),
-    validatorPath: path.join(root, "Idea2Go-Validator")
+    validatorPath: path.join(root, "Idea2Go-Validator.sh"),
   };
 }
 
 export async function cleanupCopiedDistribution(
   targetRoot,
-  { sourceRoot = SOURCE_ROOT } = {}
+  { sourceRoot = SOURCE_ROOT } = {},
 ) {
   const root = path.resolve(targetRoot);
   if (root !== path.resolve(sourceRoot)) {
@@ -375,44 +416,51 @@ function run(command, args, options) {
     const child = spawn(command, args, {
       cwd: options.cwd,
       env: options.env,
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
 
-    child.stdout.on("data", chunk => {
+    child.stdout.on("data", (chunk) => {
       stdout += chunk;
     });
-    child.stderr.on("data", chunk => {
+    child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
     child.on("error", reject);
-    child.on("close", code => {
+    child.on("close", (code) => {
       if (code === 0) {
         resolve({ stdout, stderr });
       } else {
         reject(
           new Error(
-            `${command} ${args.join(" ")} exited with ${code}: ${(stderr || stdout).trim()}`
-          )
+            `${command} ${args.join(" ")} exited with ${code}: ${(stderr || stdout).trim()}`,
+          ),
         );
       }
     });
   });
 }
 
-export async function registerInstallation(targetRoot, { env = process.env } = {}) {
+export async function registerInstallation(
+  targetRoot,
+  { env = process.env } = {},
+) {
   const root = path.resolve(targetRoot);
 
   try {
     await run("codex", ["plugin", "marketplace", "add", root, "--json"], {
       cwd: root,
-      env
+      env,
     });
-    await run("codex", ["plugin", "add", "idea2go-workflow@idea2go-local", "--json"], {
-      cwd: root,
-      env
-    });
+    await run(
+      "codex",
+      ["plugin", "add", "idea2go-workflow@idea2go-local", "--json"],
+      {
+        cwd: root,
+        env,
+      },
+    );
   } catch (error) {
     throw new InstallError(
       "IDEA2GO-INSTALL-005",
@@ -422,9 +470,9 @@ export async function registerInstallation(targetRoot, { env = process.env } = {
         "",
         "Run these supported commands manually:",
         `codex plugin marketplace add ${JSON.stringify(root)}`,
-        "codex plugin add idea2go-workflow@idea2go-local"
+        "codex plugin add idea2go-workflow@idea2go-local",
       ].join("\n"),
-      { cause: error }
+      { cause: error },
     );
   }
 }
