@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
@@ -107,6 +108,24 @@ function isReadOnlyShell(command) {
   return segments !== null && segments.length > 0 && segments.every(isReadOnlySegment);
 }
 
+async function isStandaloneValidator(command, cwd, projectRoot) {
+  if (command.trim() !== "./Idea2Go-Validator") {
+    return false;
+  }
+
+  try {
+    const validator = await resolveProjectPath(
+      projectRoot,
+      "Idea2Go-Validator",
+      { mustExist: true }
+    );
+    const resolvedCwd = await realpath(cwd);
+    return path.resolve(resolvedCwd, "Idea2Go-Validator") === validator;
+  } catch {
+    return false;
+  }
+}
+
 async function currentWritePolicy(cwd) {
   const projectRoot = await findProjectRoot(cwd);
   const workflow = await loadWorkflow();
@@ -173,7 +192,12 @@ export async function evaluateToolUse(payload) {
 
   if (payload.tool_name === "Bash") {
     const command = payload.tool_input?.command;
-    if (typeof command !== "string" || !isReadOnlyShell(command)) {
+    const validatorAllowed = typeof command === "string" &&
+      await isStandaloneValidator(command, payload.cwd, policy.projectRoot);
+    if (
+      typeof command !== "string" ||
+      (!isReadOnlyShell(command) && !validatorAllowed)
+    ) {
       return deny(
         "Idea2Go security policy: filesystem-changing Bash commands are disabled during Idea2Go authoring; use apply_patch for the active artifact."
       );

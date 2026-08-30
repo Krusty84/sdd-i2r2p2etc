@@ -44,7 +44,7 @@ const OWNED_TARGETS = [
   ".agents/plugins/idea2go-workflow",
   ".codex/config.toml",
   ".codex/config.toml.idea2go-source",
-  "Idea2Go-Validator.sh",
+  "Idea2Go-Validator",
 ];
 const DISTRIBUTION_ONLY_TARGETS = [
   "tests",
@@ -243,8 +243,8 @@ async function stageInstallation({
       force: false,
     });
     await cp(
-      path.join(sourceRoot, "common", "utility", "Idea2Go-Validator.sh"),
-      path.join(stagingRoot, "Idea2Go-Validator.sh"),
+      path.join(sourceRoot, "common", "utility", "Idea2Go-Validator"),
+      path.join(stagingRoot, "Idea2Go-Validator"),
       { errorOnExist: true, force: false },
     );
 
@@ -310,8 +310,8 @@ async function commitInstallation(
       ],
       [path.join(stagingRoot, ".codex", "config.toml"), codexConfig],
       [
-        path.join(stagingRoot, "Idea2Go-Validator.sh"),
-        path.join(targetRoot, "Idea2Go-Validator.sh"),
+        path.join(stagingRoot, "Idea2Go-Validator"),
+        path.join(targetRoot, "Idea2Go-Validator"),
       ],
     ];
 
@@ -387,7 +387,7 @@ export async function installToProject({
     pluginRoot: path.join(targetAgents, "plugins", "idea2go-workflow"),
     marketplacePath: path.join(targetAgents, "plugins", "marketplace.json"),
     codexConfigPath: path.join(root, ".codex", "config.toml"),
-    validatorPath: path.join(root, "Idea2Go-Validator.sh"),
+    validatorPath: path.join(root, "Idea2Go-Validator"),
   };
 }
 

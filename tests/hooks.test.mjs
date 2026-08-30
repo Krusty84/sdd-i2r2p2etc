@@ -206,6 +206,32 @@ test("PreToolUse permits conservative read-only Bash and denies changing Bash", 
   assert.equal(isDenied(backgroundBypass), true);
 });
 
+test("PreToolUse permits only the argument-free standalone validator", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+
+  assert.deepEqual(
+    await evaluateToolUse({
+      cwd: project.root,
+      tool_name: "Bash",
+      tool_input: { command: "./Idea2Go-Validator" }
+    }),
+    {}
+  );
+
+  for (const command of [
+    "./Idea2Go-Validator docs/IDEA.md",
+    "./Idea2Go-Validator && rm docs/IDEA.md"
+  ]) {
+    const result = await evaluateToolUse({
+      cwd: project.root,
+      tool_name: "Bash",
+      tool_input: { command }
+    });
+    assert.equal(isDenied(result), true);
+  }
+});
+
 test("PreToolUse keeps approved artifacts immutable", async () => {
   const project = await createInstalledProject();
   onTestFinished(() => removeProject(project.root));
