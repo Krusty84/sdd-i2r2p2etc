@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   access,
+  cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
+  rename,
   rm,
   stat,
+  symlink,
   writeFile
 } from "node:fs/promises";
 import os from "node:os";
@@ -14,9 +21,13 @@ import { onTestFinished, test } from "bun:test";
 
 import {
   assertSupportedBunRuntime,
+  cleanupCopiedDistribution,
+  distributionFileHash,
+  validateDistributionManifest,
   installToProject
 } from "../installer-lib.mjs";
 import { readJson, SOURCE_ROOT } from "./helpers.mjs";
+import { updateDistributionManifest } from "../update-manifest.mjs";
 
 async function temporaryProject() {
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-installer-test-"));
@@ -352,4 +363,229 @@ test("preserves unrelated files in existing .agents and .codex directories", asy
   await access(path.join(root, ".agents", "STATUS.json"));
   await access(path.join(root, ".agents", "TRACE.json"));
   await access(path.join(root, ".codex", "config.toml"));
+});
+
+const hash = content => createHash("sha256").update(content).digest("hex");
+const referenceEntry = { path: "tests/package.test.mjs", sha256: hash("package file") };
+
+async function cleanupFixture() {
+  const root = await temporaryProject();
+  await mkdir(path.join(root, "tests"));
+  await writeFile(path.join(root, referenceEntry.path), "package file");
+  await writeFile(path.join(root, "distribution-manifest.json"), JSON.stringify({
+    schemaVersion: 1,
+    files: [referenceEntry]
+  }));
+  return root;
+}
+
+test("cleanup removes matching files and empty distribution directories, retaining unknown content", async () => {
+  const root = await cleanupFixture();
+  const manifestPath = path.join(root, "distribution-manifest.json");
+  const manifest = await readFile(manifestPath);
+  await mkdir(path.join(root, "common", "user-empty-directory"), { recursive: true });
+  await writeFile(path.join(root, "common", "user.txt"), "keep");
+  const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+
+  assert.deepEqual(result, {
+    removed: [referenceEntry.path],
+    preserved: ["common"],
+    warnings: []
+  });
+  await missing(path.join(root, "tests"));
+  assert.equal(await readFile(path.join(root, "common", "user.txt"), "utf8"), "keep");
+  await access(path.join(root, "common", "user-empty-directory"));
+  assert.deepEqual(await readFile(manifestPath), manifest);
+});
+
+test("cleanup preserves a modified manifest-listed file and its directory", async () => {
+  const root = await cleanupFixture();
+  await writeFile(path.join(root, referenceEntry.path), "user edit");
+  const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+  assert.deepEqual(result, { removed: [], preserved: [referenceEntry.path], warnings: [] });
+  assert.equal(await readFile(path.join(root, referenceEntry.path), "utf8"), "user edit");
+});
+
+test("cleanup ignores files already absent and keeps unknown empty directories", async () => {
+  const root = await cleanupFixture();
+  await rm(path.join(root, referenceEntry.path));
+  await mkdir(path.join(root, "tests", "user-empty"));
+  assert.deepEqual(await cleanupCopiedDistribution(root, { sourceRoot: root }), {
+    removed: [], preserved: ["tests/user-empty"], warnings: []
+  });
+  await access(path.join(root, "tests", "user-empty"));
+});
+
+test("cleanup never deletes a directory in place of a listed regular file", async () => {
+  const root = await cleanupFixture();
+  await rm(path.join(root, referenceEntry.path));
+  await mkdir(path.join(root, referenceEntry.path));
+  assert.deepEqual(await cleanupCopiedDistribution(root, { sourceRoot: root }), {
+    removed: [], preserved: [referenceEntry.path], warnings: []
+  });
+  await access(path.join(root, referenceEntry.path));
+});
+
+for (const kind of ["file", "dangling file", "parent directory", "nested parent directory"]) {
+  test("cleanup keeps a " + kind + " symlink and its external target", async () => {
+    const root = await cleanupFixture();
+    const outside = await temporaryProject();
+    const externalFile = path.join(outside, "package.test.mjs");
+    await writeFile(externalFile, "package file");
+    let relative = referenceEntry.path;
+    if (kind === "parent directory") {
+      await rm(path.join(root, "tests"), { recursive: true });
+      relative = "tests";
+      await symlink(outside, path.join(root, relative));
+    } else if (kind === "nested parent directory") {
+      relative = "tests/nested";
+      await symlink(outside, path.join(root, relative));
+      await writeFile(path.join(root, "distribution-manifest.json"), JSON.stringify({
+        schemaVersion: 1,
+        files: [referenceEntry, { ...referenceEntry, path: relative + "/package.test.mjs" }]
+      }));
+    } else {
+      await rm(path.join(root, relative));
+      await symlink(kind === "file" ? externalFile : path.join(outside, "absent"), path.join(root, relative));
+    }
+
+    const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+    assert.ok(result.preserved.includes(relative));
+    assert.equal((await lstat(path.join(root, relative))).isSymbolicLink(), true);
+    assert.equal(await readFile(externalFile, "utf8"), "package file");
+    assert.deepEqual(await readdir(outside), ["package.test.mjs"]);
+  });
+}
+
+test("cleanup keeps special files without opening them", async () => {
+  const root = await cleanupFixture();
+  await rm(path.join(root, referenceEntry.path));
+  execFileSync("mkfifo", [path.join(root, referenceEntry.path)]);
+  assert.deepEqual(await cleanupCopiedDistribution(root, { sourceRoot: root }), {
+    removed: [], preserved: [referenceEntry.path], warnings: []
+  });
+  assert.equal((await lstat(path.join(root, referenceEntry.path))).isFIFO(), true);
+});
+
+const invalidManifests = [
+  ["malformed JSON", "{"],
+  ["null", "null"],
+  ["array", "[]"],
+  ["unsupported version", { schemaVersion: 2, files: [referenceEntry] }],
+  ["missing files array", { schemaVersion: 1 }],
+  ["non-array files", { schemaVersion: 1, files: {} }],
+  ["extra top-level field", { schemaVersion: 1, files: [referenceEntry], extra: true }],
+  ["duplicate paths", { schemaVersion: 1, files: [referenceEntry, referenceEntry] }],
+  ...[
+    ["bad hash", { path: "common/file", sha256: "invalid" }],
+    ["non-string hash", { path: "common/file", sha256: 123 }],
+    ["extra entry field", { ...referenceEntry, extra: true }],
+    ["null entry", null],
+    ["missing path", { sha256: referenceEntry.sha256 }],
+    ["parent used as file", { ...referenceEntry, path: "tests/package.test.mjs/child" }],
+    ...[
+      "../outside.txt", "tests/../../outside.txt", "common/../package.json",
+      "/tmp/outside.txt", "C:/outside.txt", "C:\\outside.txt", "\\\\server\\share\\file",
+      "tests\\..\\outside.txt", "tests//file", "./package.json", "tests/./file",
+      "tests/file/", "tests/file\0tail", "tests", "common-other/file",
+      "package.json/child", ".agents/STATUS.json", ".codex/config.toml",
+      ".git/config", "README.md", "LICENSE", "distribution-manifest.json"
+    ].map(relative => ["unsafe path " + JSON.stringify(relative), { ...referenceEntry, path: relative }])
+  ].map(([name, entry]) => [name, { schemaVersion: 1, files: [referenceEntry, entry] }])
+];
+
+for (const [name, manifest] of invalidManifests) {
+  test("cleanup validates the whole manifest before deletion: " + name, async () => {
+    const root = await cleanupFixture();
+    const raw = typeof manifest === "string" ? manifest : JSON.stringify(manifest);
+    await writeFile(path.join(root, "distribution-manifest.json"), raw);
+    const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /cleanup skipped/u);
+    assert.equal(await readFile(path.join(root, referenceEntry.path), "utf8"), "package file");
+    assert.equal(await readFile(path.join(root, "distribution-manifest.json"), "utf8"), raw);
+  });
+}
+
+for (const kind of ["missing", "symlink", "directory"]) {
+  test("cleanup skips a " + kind + " manifest", async () => {
+    const root = await cleanupFixture();
+    const outside = await temporaryProject();
+    const externalManifest = path.join(outside, "reference.json");
+    await rename(path.join(root, "distribution-manifest.json"), externalManifest);
+    const reference = await readFile(externalManifest);
+    if (kind === "symlink") {
+      await symlink(externalManifest, path.join(root, "distribution-manifest.json"));
+    } else if (kind === "directory") {
+      await mkdir(path.join(root, "distribution-manifest.json"));
+    }
+    const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.warnings.length, 1);
+    assert.equal(await readFile(path.join(root, referenceEntry.path), "utf8"), "package file");
+    assert.deepEqual(await readFile(externalManifest), reference);
+  });
+}
+
+test("external-project cleanup leaves both source and target untouched", async () => {
+  const sourceRoot = await cleanupFixture();
+  const targetRoot = await cleanupFixture();
+  assert.deepEqual(await cleanupCopiedDistribution(targetRoot, { sourceRoot }), {
+    removed: [], preserved: [], warnings: []
+  });
+  for (const root of [sourceRoot, targetRoot]) {
+    assert.equal(await readFile(path.join(root, referenceEntry.path), "utf8"), "package file");
+  }
+});
+
+test("manifest:update includes only tracked regular distribution files with current content", async () => {
+  const root = await temporaryProject();
+  const git = args => execFileSync("git", args, { cwd: root });
+  git(["init", "--quiet"]);
+  for (const name of ["package.json", "installer-lib.mjs", "update-manifest.mjs"]) {
+    await cp(path.join(SOURCE_ROOT, name), path.join(root, name));
+  }
+  await mkdir(path.join(root, "common"));
+  await mkdir(path.join(root, ".agents"));
+  await writeFile(path.join(root, "common", "tracked file.txt"), "original");
+  await writeFile(path.join(root, "README.md"), "keep");
+  await writeFile(path.join(root, ".agents", "user.txt"), "keep");
+  await symlink("tracked file.txt", path.join(root, "common", "link"));
+  git(["add", "."]);
+  await writeFile(path.join(root, "common", "untracked.txt"), "untracked");
+  await writeFile(path.join(root, "common", "tracked file.txt"), "current content");
+  execFileSync(process.execPath, ["run", "manifest:update"], { cwd: root, stdio: "pipe" });
+  const manifestPath = path.join(root, "distribution-manifest.json");
+  const first = await readFile(manifestPath);
+  const manifest = validateDistributionManifest(JSON.parse(first));
+
+  assert.deepEqual(manifest.files.map(entry => entry.path), [
+    "common/tracked file.txt", "installer-lib.mjs", "package.json", "update-manifest.mjs"
+  ]);
+  assert.equal(manifest.files[0].sha256, hash("current content"));
+  git(["add", "distribution-manifest.json"]);
+  await updateDistributionManifest(root);
+  assert.deepEqual(await readFile(manifestPath), first);
+  await assert.rejects(updateDistributionManifest(path.join(root, "common")), /repository root/u);
+
+  await rm(path.join(root, "common", "tracked file.txt"));
+  await symlink("untracked.txt", path.join(root, "common", "tracked file.txt"));
+  await assert.rejects(updateDistributionManifest(root), /not a regular file/u);
+  assert.deepEqual(await readFile(manifestPath), first);
+  await rm(path.join(root, "common", "tracked file.txt"));
+  await assert.rejects(updateDistributionManifest(root), /missing/u);
+  assert.deepEqual(await readFile(manifestPath), first);
+});
+
+test("checked-in distribution manifest matches the final distribution content", async () => {
+  const manifest = validateDistributionManifest(await readJson(
+    path.join(SOURCE_ROOT, "distribution-manifest.json")
+  ));
+  assert.ok(manifest.files.length > 0);
+  for (const entry of manifest.files) {
+    assert.equal(await distributionFileHash(SOURCE_ROOT, entry.path), entry.sha256, entry.path);
+  }
 });

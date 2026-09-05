@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
@@ -8,6 +8,7 @@ import {
   createInstalledProject,
   removeProject,
   VALID_IDEA_EN,
+  VALID_IDEA_WITH_TWO_EXPECTATIONS_EN,
   VALID_REQUIREMENTS_EN,
   VALID_TASKS_EN,
   readJson,
@@ -69,6 +70,35 @@ test("validates the complete artifact chain", async () => {
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
     traceBefore
   );
+});
+
+test("validates IDEA alone but rejects uncovered expectations in later stages", async () => {
+  const project = await createInstalledProject("en");
+  onTestFinished(() => removeProject(project.root));
+  const statusPath = path.join(project.root, ".agents", "STATUS.json");
+  const tracePath = path.join(project.root, ".agents", "TRACE.json");
+  const statusBefore = await readFile(statusPath);
+  const traceBefore = await readFile(tracePath);
+  await writeArtifact(project.root, "IDEA.md", VALID_IDEA_WITH_TWO_EXPECTATIONS_EN);
+
+  const ideaOnly = await runValidator(project);
+  assert.equal(ideaOnly.code, 0, ideaOnly.stderr);
+  assert.match(ideaOnly.stdout, /idea: docs\/IDEA\.md/u);
+
+  for (const [filename, content] of [
+    ["REQUIREMENTS.md", VALID_REQUIREMENTS_EN],
+    ["TASKS.md", VALID_TASKS_EN]
+  ]) {
+    await writeArtifact(project.root, filename, content);
+    const result = await runValidator(project);
+
+    assert.equal(result.code, 1, filename);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /IDEA2GO-TRACE-011/u);
+    assert.match(result.stderr, /Expectations without a covering requirement: EXP-002\./u);
+    assert.deepEqual(await readFile(statusPath), statusBefore);
+    assert.deepEqual(await readFile(tracePath), traceBefore);
+  }
 });
 
 test("rejects an artifact chain with a missing earlier stage", async () => {

@@ -17,12 +17,18 @@ function sameSet(left, right) {
 
 export function validateTraceability({ idea, requirements, tasks = null }) {
   assertUnique(idea.expectations, "expectation");
+
+  if (requirements === null) {
+    return;
+  }
+
   assertUnique(requirements.requirements, "requirement");
 
   const expectationIds = new Set(idea.expectations.map(item => item.id));
   const requirementById = new Map(
     requirements.requirements.map(requirement => [requirement.id, requirement])
   );
+  const coveredExpectations = new Set();
 
   for (const requirement of requirements.requirements) {
     for (const expectationId of requirement.expectations) {
@@ -32,7 +38,19 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
           `${requirement.id} references unknown expectation ${expectationId}.`
         );
       }
+      coveredExpectations.add(expectationId);
     }
+  }
+
+  const uncoveredExpectations = [...expectationIds]
+    .filter(id => !coveredExpectations.has(id))
+    .sort();
+
+  if (uncoveredExpectations.length > 0) {
+    throw new Idea2GoError(
+      "IDEA2GO-TRACE-011",
+      `Expectations without a covering requirement: ${uncoveredExpectations.join(", ")}.`
+    );
   }
 
   if (!tasks) {

@@ -1,10 +1,25 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { installToProject } from "../installer-lib.mjs";
 
 export const SOURCE_ROOT = path.dirname(import.meta.dir);
+
+export async function copyDistribution(targetRoot) {
+  for (const directory of [".codex", "common", "locales", "tests"]) {
+    await cp(path.join(SOURCE_ROOT, directory), path.join(targetRoot, directory), {
+      recursive: true
+    });
+  }
+  for (const file of [
+    "ARCHITECTURE.md", "HOW_TO_ADD_A_NEW_STAGE.md", "LICENSE", "README.md",
+    "install.mjs", "install.sh", "installer-lib.mjs", "update-manifest.mjs",
+    "package.json", "distribution-manifest.json"
+  ]) {
+    await cp(path.join(SOURCE_ROOT, file), path.join(targetRoot, file));
+  }
+}
 
 export async function createInstalledProject(locale = "en") {
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-project-"));
@@ -69,6 +84,19 @@ Rollback of approved stages.
 
 None.
 `;
+
+export const VALID_IDEA_WITH_TWO_EXPECTATIONS_EN = VALID_IDEA_EN.replace(
+  "## Considered Alternatives",
+  `### EXP-002 — Complete traceability
+
+**Actor:** Reviewer
+
+**Expectation:** Every expectation is covered by requirements and tasks.
+
+**Rationale:** Planning must not lose user expectations.
+
+## Considered Alternatives`
+);
 
 export const VALID_REQUIREMENTS_EN = `# Requirements
 

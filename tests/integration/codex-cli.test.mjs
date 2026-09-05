@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
   access,
+  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -12,6 +13,7 @@ import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
 import {
+  copyDistribution,
   createInstalledProject,
   readJson,
   removeProject,
@@ -169,4 +171,42 @@ test("Codex CLI resolves, installs, and runs the repo-local .agents plugin", asy
   const config = await readFile(path.join(codexHome, "config.toml"), "utf8");
   assert.doesNotMatch(config, /danger-full-access|bypassPermissions|bypass-hook-trust/);
   assert.doesNotMatch(config, /trusted.*hook|hook.*trusted/i);
+});
+
+test("a full in-place installation stays functional after manifest cleanup", async () => {
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "idea2go-in-place-cli-"));
+  onTestFinished(() => rm(temporaryRoot, { recursive: true, force: true }));
+  const root = path.join(await realpath(temporaryRoot), "project");
+  const codexHome = path.join(temporaryRoot, "codex-home");
+  await mkdir(root);
+  await mkdir(codexHome);
+  await copyDistribution(root);
+  const env = { CODEX_HOME: codexHome };
+  const manifest = await readFile(path.join(root, "distribution-manifest.json"));
+  const result = await run(process.execPath, [
+    path.join(root, "install.mjs"),
+    "--locale", "en", "--model", "gpt-5.6-sol",
+    "--reasoning-effort", "high", "--web-search", "false"
+  ], { cwd: root, env });
+
+  assert.match(result.stdout, /Codex registration completed/u);
+  assert.match(result.stdout, /Unchanged distribution files removed: \d+\./u);
+  for (const relative of ["tests", "common", "locales", "install.mjs", "package.json"]) {
+    await assert.rejects(access(path.join(root, relative)), { code: "ENOENT" });
+  }
+  assert.deepEqual(await readFile(path.join(root, "distribution-manifest.json")), manifest);
+  const listing = JSON.parse((await run("codex", ["plugin", "list", "--available", "--json"], {
+    cwd: root, env
+  })).stdout);
+  const pluginRoot = path.join(root, ".agents", "plugins", "idea2go-workflow");
+  assert.equal(await realpath(listing.installed[0].source.path), await realpath(pluginRoot));
+  await access(path.join(pluginRoot, "skills", "idea2go-idea", "SKILL.md"));
+  const hook = path.join(pluginRoot, "runtime", "user-prompt-submit.mjs");
+  await runHook(hook, root, { cwd: root, prompt: "$idea2go-idea", permission_mode: "default" });
+  await writeArtifact(root, "IDEA.md", VALID_IDEA_EN);
+  await run(path.join(root, "Idea2Go-Validator"), [], { cwd: root, env });
+  await runHook(hook, root, { cwd: root, prompt: "$idea2go-approve", permission_mode: "default" });
+  const status = await readJson(path.join(root, ".agents", "STATUS.json"));
+  assert.equal(status.stages.idea.state, "approved");
+  assert.equal(status.stages.requirements.state, "draft");
 });

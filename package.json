@@ -9,6 +9,7 @@
     "bun": ">=1.4.0"
   },
   "scripts": {
+    "manifest:update": "bun update-manifest.mjs",
     "test": "bun test",
     "test:unit": "bun test tests/*.test.mjs",
     "test:integration": "bun test tests/integration/*.test.mjs"

@@ -18,7 +18,8 @@ The installed project state lives in `.agents/STATUS.json`; each stage entry nam
 | --- | --- |
 | [`install.sh`](install.sh) | User-facing macOS/Linux installer. Checks Codex and Bun, offers Bun installation or upgrade when needed, asks for the locale, and launches the Bun installer. |
 | [`install.mjs`](install.mjs) | Bun installation entry point. Collects or accepts the locale, model, reasoning effort, and Internet-search permission, installs into the current project, registers the plugin with Codex, and prints the localized post-install quick reference. |
-| [`installer-lib.mjs`](installer-lib.mjs) | Selection validation, preflight checks, staged configuration and plugin assembly, rollback, and Codex CLI registration. |
+| [`installer-lib.mjs`](installer-lib.mjs) | Selection validation, preflight checks, staged configuration and plugin assembly, rollback, Codex CLI registration, and manifest-checked distribution cleanup. |
+| [`update-manifest.mjs`](update-manifest.mjs) and [`distribution-manifest.json`](distribution-manifest.json) | Maintainer command and versioned SHA-256 reference for tracked distribution files eligible for cleanup. |
 | [`common/config/`](common/config) | Locale-neutral initial `STATUS.json`, `TRACE.json`, and repository-local marketplace definition. |
 | [`common/plugin/`](common/plugin) | Plugin manifest, hooks, runtime, workflow definition, and schemas shared by every locale. |
 | [`locales/en/`](locales/en) and [`locales/ru/`](locales/ru) | Localized skills, templates, display metadata, and runtime messages. |
@@ -123,8 +124,8 @@ Locale selection happens once at installation. English and Russian installations
 4. Common files, selected localized files, the uniform initial web-search policy, and the Codex model configuration are assembled in a temporary directory inside the target project.
 5. The staged files are renamed into `.agents/` and `.codex/`; partial commits are rolled back without removing unrelated content from either existing directory.
 6. The installer registers the repository marketplace and `idea2go-workflow@idea2go-local` through the Codex CLI. A registration failure leaves the installed files in place and prints supported manual commands.
-7. When the installer itself is located at the target root, successful registration is followed by removal of the copied distribution-only source directories, tests, installer scripts, package metadata, and development documentation. The installed `.agents/` and `.codex/` trees, `README.md`, `LICENSE`, `.git/`, and unrelated files remain. External-source installations do not clean their source tree, and registration failure skips cleanup.
-8. After successful registration, `install.mjs` prints a locale-specific quick reference covering hook trust, stage order, `STATUS.json`, authoring skills, `$idea2go-approve`, and `$idea2go-reject`.
+7. When the installer itself is located at the target root, successful registration is followed by cleanup using the shipped `distribution-manifest.json`. Before deleting anything, the installer validates the complete schema version 1 manifest, unique canonical relative paths within the fixed cleanup areas, and SHA-256 syntax. Only listed regular files with matching hashes are unlinked; changed files, unknown content, and symlinks are preserved. Parent directories are checked with `lstat`, and only empty directories associated with listed files are removed using `rmdir`. The manifest, installed `.agents/` and `.codex/` trees, `README.md`, `LICENSE`, and `.git/` remain. Missing, unreadable, or invalid manifests skip all cleanup with a warning and leave the installed plugin available. External-source installations and registration failures skip cleanup.
+8. Cleanup returns `{ removed, preserved, warnings }`: removed file paths, preserved paths within cleanup areas (an unknown directory is reported once without traversal), and warning messages. Missing files and removed empty directories are not counted; skipped cleanup returns empty path arrays. `install.mjs` reports counts and warnings, then prints the locale-specific quick reference covering hook trust, stage order, `STATUS.json`, authoring skills, `$idea2go-approve`, and `$idea2go-reject`.
 
 ## Key design decisions
 
@@ -150,6 +151,7 @@ There is no compilation or bundling step. Run these checks from the repository r
 - `bun test` runs the complete Bun test suite.
 - `bun run test:unit` runs the non-integration tests in `tests/*.test.mjs`.
 - `bun run test:integration` exercises repository-local marketplace resolution, plugin installation, skill discovery, and real hook execution through the installed plugin.
+- `bun run manifest:update` builds the versioned cleanup reference from Git-tracked regular files in the allowed distribution areas, using their current working-tree bytes. Add new files to Git tracking first, run the command after all source/test/documentation changes, then review and commit the manifest together with the distribution. Installation never invokes this generator.
 
 Run the interactive installer from a target project with `/path/to/install.sh`. Direct `bun /path/to/install.mjs` remains available and supports `--locale`, `--model`, `--reasoning-effort`, and `--web-search` for non-interactive use.
 
@@ -166,4 +168,5 @@ When changing a schema, template, or workflow entry, update both locales and the
 - The strict `PreToolUse` policy denies filesystem-changing shell commands throughout an installed Idea2Go project and allows matched writes only to the current artifact while its stage is in `draft`. After final approval, matched write tools remain read-only under this policy.
 - An abrupt process termination can leave `STATUS.json.lock`; recovery currently requires confirming no transition is running and removing the stale lock manually.
 - Installation is create-only. Existing owned targets, including `.codex/config.toml`, cause preflight failure; there is no config merge, upgrade, repair, or uninstall flow. The only exception is the distribution's own `.codex/config.toml` during an in-place copied-distribution install; it is transactionally replaced with the selected model configuration.
+- Cleanup hashes detect changes against the shipped reference; the manifest is not a signed authenticity guarantee. Cleanup assumes no concurrent filesystem mutation: parent and file checks reduce races but path-based filesystem calls cannot make checking and deletion atomic. Stale hashes conservatively preserve files, so changed documentation, metadata, user files, links, and their directories can remain after installation.
 - Mandatory Markdown headings and record fields must match the selected locale's template exactly. The semantic traceability graph is derived from record reference fields; the human-readable traceability section itself is not cross-checked against that graph.

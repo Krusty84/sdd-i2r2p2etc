@@ -37,6 +37,7 @@ const tasks = {
 };
 
 test("accepts a complete transitive traceability graph", () => {
+  assert.doesNotThrow(() => validateTraceability({ idea, requirements }));
   assert.doesNotThrow(() => validateTraceability({ idea, requirements, tasks }));
   assert.deepEqual(buildTraceabilityGraph({ idea, requirements, tasks }), [
     {
@@ -60,6 +61,46 @@ test("accepts a complete transitive traceability graph", () => {
     { source: "REQ-001", target: "TASK-001" },
     { source: "REQ-002", target: "TASK-002" }
   ]);
+});
+
+test("validates IDEA before a requirements document exists", () => {
+  assert.doesNotThrow(() => validateTraceability({ idea, requirements: null }));
+  assert.throws(
+    () => validateTraceability({
+      idea: { expectations: [idea.expectations[0], idea.expectations[0]] },
+      requirements: null
+    }),
+    { code: "IDEA2GO-TRACE-001" }
+  );
+});
+
+test("rejects an existing empty requirements document with sorted uncovered IDs", () => {
+  assert.throws(
+    () => validateTraceability({
+      idea: { expectations: [...idea.expectations].reverse() },
+      requirements: { requirements: [] }
+    }),
+    {
+      code: "IDEA2GO-TRACE-011",
+      message: "Expectations without a covering requirement: EXP-001, EXP-002."
+    }
+  );
+});
+
+test("rejects uncovered expectations with and without tasks", () => {
+  for (const partialTasks of [null, { tasks: [tasks.tasks[0]] }]) {
+    assert.throws(
+      () => validateTraceability({
+        idea,
+        requirements: { requirements: [requirements.requirements[0]] },
+        tasks: partialTasks
+      }),
+      {
+        code: "IDEA2GO-TRACE-011",
+        message: "Expectations without a covering requirement: EXP-002."
+      }
+    );
+  }
 });
 
 test("builds partial links before tasks exist", () => {

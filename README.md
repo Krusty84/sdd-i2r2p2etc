@@ -26,12 +26,36 @@ Run the interactive installer from the target project:
 
 If the complete Idea2Go distribution was copied into the target project, run its local
 `./install.sh`. After the files are installed and Codex registration succeeds, this in-place
-mode removes the distribution-only `tests/`, `common/`, and `locales/` directories, the
-installer scripts, `package.json`, and development documentation. The installed plugin under
-`.agents/plugins/idea2go-workflow/` retains only the selected locale. `README.md`, `LICENSE`,
-`.git/`, unrelated project files, and the installed `.agents/` and `.codex/` trees are kept.
-If Codex registration fails, the distribution sources are kept so the installation can be
-retried. Running an installer located outside the target project never cleans its source tree.
+mode automatically removes only regular files listed in the shipped
+`distribution-manifest.json` whose SHA-256 still matches the reference. Eligible paths are
+files under `tests/`, `common/`, and `locales/`, plus `install.mjs`, `install.sh`,
+`installer-lib.mjs`, `update-manifest.mjs`, `package.json`, `ARCHITECTURE.md`, and
+`HOW_TO_ADD_A_NEW_STAGE.md`. Directories belonging to these files are removed only when empty.
+
+Changed files, unknown files and directories, and symbolic links remain. For example, your
+test in `tests/`, extra files in `common/` or `locales/`, and edited package metadata or
+development documentation survive installation, along with their containing directories.
+Cleanup never follows symbolic links, including links in parent directories. The installed
+plugin under `.agents/plugins/idea2go-workflow/` retains only the selected locale.
+`README.md`, `LICENSE`, `distribution-manifest.json`, `.git/`, unrelated project files, and
+the installed `.agents/` and `.codex/` trees are kept. The installer reports removed and
+preserved paths as counts and prints any cleanup warnings.
+
+The entire manifest is validated before any deletion. If it is missing, unreadable, or
+invalid, all cleanup is skipped with a warning; the installed plugin remains available.
+If Codex registration fails, the distribution sources are also kept; use the printed manual
+registration commands. Running an installer located outside the target project never cleans
+either the target's distribution-like paths or the installer's source tree.
+
+Distribution maintainers: after completing all source, test, and documentation changes,
+add new distribution files to Git tracking and run `bun run manifest:update` in the
+distribution repository. Review and commit `distribution-manifest.json` with those changes.
+The command selects tracked regular files in the allowed cleanup areas and hashes their
+current working-tree content, excluding untracked files and Git symlinks. The manifest has
+`schemaVersion: 1` and a `files` array of `{ "path": "relative/path", "sha256": "..." }`
+records; hashes use 64 lowercase hexadecimal characters and paths use `/` separators.
+The installer only reads this reference; it never generates or updates it from a target
+project. Do not regenerate the reference from a user's installed or modified project.
 
 The installer asks for the content language, Codex model, supported reasoning effort, and whether all authoring stages may use focused Internet search. For a non-interactive installation, pass the target project directory and every selection explicitly:
 

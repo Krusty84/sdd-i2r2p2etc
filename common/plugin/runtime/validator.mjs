@@ -111,7 +111,7 @@ export async function validateArtifact({ projectRoot, pluginRoot, workflow, stag
   if (models.idea && !models.requirements) {
     validateTraceability({
       idea: models.idea,
-      requirements: { requirements: [] }
+      requirements: null
     });
   }
 

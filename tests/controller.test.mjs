@@ -11,6 +11,7 @@ import {
   removeProject,
   VALID_IDEA_EN,
   VALID_IDEA_RU,
+  VALID_IDEA_WITH_TWO_EXPECTATIONS_EN,
   VALID_REQUIREMENTS_EN,
   VALID_TASKS_EN,
   readJson,
@@ -66,6 +67,63 @@ test("executes the complete deterministic happy path", async () => {
     Object.fromEntries(Object.entries(status.stages).map(([id, value]) => [id, value.state])),
     { idea: "approved", requirements: "approved", tasks: "approved" }
   );
+});
+
+test("requires coverage of every expectation before approving requirements", async () => {
+  const project = await createInstalledProject("en");
+  onTestFinished(() => removeProject(project.root));
+  const statusPath = path.join(project.root, ".agents", "STATUS.json");
+  const tracePath = path.join(project.root, ".agents", "TRACE.json");
+
+  await writeArtifact(project.root, "IDEA.md", VALID_IDEA_WITH_TWO_EXPECTATIONS_EN);
+  await command(project, "approve");
+  const ideaApproved = await readJson(statusPath);
+  assert.equal(ideaApproved.stages.idea.state, "approved");
+  assert.deepEqual(ideaApproved.stages.idea.registry.activeIds, ["EXP-001", "EXP-002"]);
+
+  await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
+  const statusBefore = await readFile(statusPath);
+  const traceBefore = await readFile(tracePath);
+
+  await assert.rejects(command(project, "approve"), error =>
+    error.code === "IDEA2GO-TRACE-011" && error.message.includes("EXP-002")
+  );
+
+  assert.deepEqual(await readFile(statusPath), statusBefore);
+  assert.deepEqual(await readFile(tracePath), traceBefore);
+  assert.equal((await readJson(statusPath)).revision, ideaApproved.revision);
+
+  await writeArtifact(
+    project.root,
+    "REQUIREMENTS.md",
+    VALID_REQUIREMENTS_EN
+      .replace("- EXP-001", "- EXP-001\n- EXP-002")
+      .replace("| REQ-001 | EXP-001 |", "| REQ-001 | EXP-001, EXP-002 |")
+  );
+  await command(project, "approve");
+  await writeArtifact(
+    project.root,
+    "TASKS.md",
+    VALID_TASKS_EN
+      .replace("- EXP-001", "- EXP-001\n- EXP-002")
+      .replace("| TASK-001 | REQ-001 | EXP-001 |", "| TASK-001 | REQ-001 | EXP-001, EXP-002 |")
+  );
+  await command(project, "approve");
+
+  const status = await readStatus(statusPath, { pluginRoot: project.pluginRoot });
+  assert.equal(status.revision, 3);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(status.stages).map(([id, value]) => [id, value.state])),
+    { idea: "approved", requirements: "approved", tasks: "approved" }
+  );
+  assert.deepEqual(await readJson(tracePath), {
+    schemaVersion: 1,
+    links: [
+      { source: "EXP-001", target: "REQ-001" },
+      { source: "EXP-002", target: "REQ-001" },
+      { source: "REQ-001", target: "TASK-001" }
+    ]
+  });
 });
 
 test("guides the user through the next action in English", async () => {

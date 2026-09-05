@@ -193,7 +193,7 @@ async function completeInstallerSelections(selections) {
       messages.invalid
     );
     const webSearch = selections.webSearch ?? await askWebSearchPermission(ask, locale);
-    const completed = { locale, model, reasoningEffort, webSearch };
+    const completed = { ...selections, locale, model, reasoningEffort, webSearch };
     validateInstallationSelections(completed);
     return completed;
   } finally {
@@ -298,14 +298,18 @@ export async function main(args = process.argv.slice(2)) {
       en: {
         filesInstalled: `Idea2Go files installed in ${result.targetRoot}.`,
         registrationCompleted: "Codex registration completed.",
-        distributionRemoved: "Distribution source files removed.",
+        distributionRemoved: "Unchanged distribution files removed",
+        distributionPreserved: "Changed, unknown, or non-regular distribution paths kept",
+        cleanupWarning: "Cleanup warning",
         permissionsNotice:
           "Normal operation does not require danger-full-access or bypass permissions."
       },
       ru: {
         filesInstalled: `Файлы Idea2Go установлены в ${result.targetRoot}.`,
         registrationCompleted: "Регистрация в Codex завершена.",
-        distributionRemoved: "Исходные файлы дистрибутива удалены.",
+        distributionRemoved: "Удалено неизменённых файлов дистрибутива",
+        distributionPreserved: "Сохранено изменённых, неизвестных или нестандартных объектов дистрибутива",
+        cleanupWarning: "Предупреждение очистки",
         permissionsNotice:
           "Для обычной работы не требуются danger-full-access или обход разрешений."
       }
@@ -314,13 +318,19 @@ export async function main(args = process.argv.slice(2)) {
     process.stdout.write(`\n${messages.filesInstalled}\n`);
 
     await registerInstallation(result.targetRoot);
-    const removedDistributionFiles = await cleanupCopiedDistribution(result.targetRoot);
+    const cleanup = await cleanupCopiedDistribution(result.targetRoot);
+    for (const warning of cleanup.warnings) {
+      process.stderr.write(`${messages.cleanupWarning}: ${warning}\n`);
+    }
 
     process.stdout.write(
       [
         messages.registrationCompleted,
-        ...(removedDistributionFiles.length > 0
-          ? [messages.distributionRemoved]
+        ...(cleanup.removed.length > 0
+          ? [`${messages.distributionRemoved}: ${cleanup.removed.length}.`]
+          : []),
+        ...(cleanup.preserved.length > 0
+          ? [`${messages.distributionPreserved}: ${cleanup.preserved.length}.`]
           : []),
         "",
         formatPostInstallHelp(locale),

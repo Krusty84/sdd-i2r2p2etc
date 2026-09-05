@@ -1,11 +1,17 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { constants } from "node:fs";
 import {
   cp,
   lstat,
   mkdir,
   mkdtemp,
+  open,
+  readdir,
   rename,
   rm,
+  rmdir,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
@@ -46,17 +52,97 @@ const OWNED_TARGETS = [
   ".codex/config.toml.idea2go-source",
   "Idea2Go-Validator",
 ];
-const DISTRIBUTION_ONLY_TARGETS = [
-  "tests",
-  "common",
-  "locales",
+const DISTRIBUTION_DIRECTORIES = ["tests", "common", "locales"];
+const DISTRIBUTION_FILES = [
   "install.mjs",
   "install.sh",
   "installer-lib.mjs",
+  "update-manifest.mjs",
   "package.json",
   "ARCHITECTURE.md",
   "HOW_TO_ADD_A_NEW_STAGE.md",
 ];
+export const DISTRIBUTION_MANIFEST = "distribution-manifest.json";
+
+export function isDistributionPath(relative) {
+  if (typeof relative !== "string" || /[\\:\x00-\x1f\x7f]/u.test(relative)) {
+    return false;
+  }
+  const parts = relative.split("/");
+  if (parts.some((part) => !part || part === "." || part === "..")) {
+    return false;
+  }
+  return DISTRIBUTION_FILES.includes(relative) ||
+    (parts.length > 1 && DISTRIBUTION_DIRECTORIES.includes(parts[0]));
+}
+
+export function validateDistributionManifest(manifest) {
+  if (
+    !manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
+    Object.keys(manifest).length !== 2 || manifest.schemaVersion !== 1 ||
+    !Array.isArray(manifest.files)
+  ) {
+    throw new Error("expected schemaVersion: 1 and a files array");
+  }
+  const paths = new Set();
+  for (const entry of manifest.files) {
+    if (
+      !entry || typeof entry !== "object" || Array.isArray(entry) ||
+      Object.keys(entry).length !== 2 || !isDistributionPath(entry.path) ||
+      typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(entry.sha256)
+    ) {
+      throw new Error("each file must have an allowed relative path and a lowercase SHA-256 hash");
+    }
+    if (paths.has(entry.path)) {
+      throw new Error(`duplicate path: ${entry.path}`);
+    }
+    paths.add(entry.path);
+  }
+  for (const relative of paths) {
+    for (let parent = path.posix.dirname(relative); parent !== "."; parent = path.posix.dirname(parent)) {
+      if (paths.has(parent)) {
+        throw new Error(`file also used as a parent directory: ${relative}`);
+      }
+    }
+  }
+  return manifest;
+}
+
+// Inspect each parent before accessing a child; lstat never follows a link.
+async function distributionPathStat(root, relative) {
+  let current = root;
+  for (const part of relative.split("/")) {
+    const parent = await exists(current);
+    if (!parent) {
+      return null;
+    }
+    if (!parent.isDirectory() || parent.isSymbolicLink()) {
+      throw new Error(`parent is not a real directory: ${current}`);
+    }
+    current = path.join(current, part);
+  }
+  return exists(current);
+}
+
+async function readDistributionFile(root, relative) {
+  const stat = await distributionPathStat(root, relative);
+  if (!stat?.isFile() || stat.isSymbolicLink()) {
+    throw new Error(`${relative} is missing or is not a regular file`);
+  }
+  const file = await open(path.join(root, relative), constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    if (!(await file.stat()).isFile()) {
+      throw new Error(`${relative} is not a regular file`);
+    }
+    return await file.readFile();
+  } finally {
+    await file.close();
+  }
+}
+
+export async function distributionFileHash(root, relative) {
+  return createHash("sha256").update(await readDistributionFile(root, relative)).digest("hex");
+}
 
 export class InstallError extends Error {
   constructor(code, message, options = {}) {
@@ -396,19 +482,72 @@ export async function cleanupCopiedDistribution(
   { sourceRoot = SOURCE_ROOT } = {},
 ) {
   const root = path.resolve(targetRoot);
+  const result = { removed: [], preserved: [], warnings: [] };
   if (root !== path.resolve(sourceRoot)) {
-    return [];
+    return result;
   }
 
-  const removed = [];
-  for (const relative of DISTRIBUTION_ONLY_TARGETS) {
-    const target = path.join(root, relative);
-    if (await exists(target)) {
-      await rm(target, { recursive: true, force: true });
-      removed.push(relative);
+  let manifest;
+  try {
+    manifest = validateDistributionManifest(JSON.parse(
+      (await readDistributionFile(root, DISTRIBUTION_MANIFEST)).toString("utf8"),
+    ));
+  } catch (error) {
+    result.warnings.push(
+      `Distribution cleanup skipped: ${DISTRIBUTION_MANIFEST} is missing, unreadable, or invalid (${error.message}). Installed plugin and distribution files were kept.`,
+    );
+    return result;
+  }
+
+  const hashes = new Map(manifest.files.map((entry) => [entry.path, entry.sha256]));
+  const directories = new Set();
+  for (const relative of hashes.keys()) {
+    for (let parent = path.posix.dirname(relative); parent !== "."; parent = path.posix.dirname(parent)) {
+      directories.add(parent);
     }
   }
-  return removed;
+
+  async function clean(relative) {
+    const target = path.join(root, relative);
+    try {
+      const stat = await distributionPathStat(root, relative);
+      if (!stat) {
+        return;
+      }
+      if (stat.isDirectory() && directories.has(relative)) {
+        for (const child of (await readdir(target)).sort()) {
+          await clean(`${relative}/${child}`);
+        }
+        const current = await distributionPathStat(root, relative);
+        if (current?.isDirectory() && (await readdir(target)).length === 0) {
+          await rmdir(target);
+        }
+        return;
+      }
+      if (
+        stat.isFile() && hashes.has(relative) &&
+        await distributionFileHash(root, relative) === hashes.get(relative)
+      ) {
+        const current = await distributionPathStat(root, relative);
+        if (current?.isFile() && current.dev === stat.dev && current.ino === stat.ino &&
+          current.size === stat.size && current.mtimeMs === stat.mtimeMs &&
+          current.ctimeMs === stat.ctimeMs) {
+          await unlink(target);
+          result.removed.push(relative);
+          return;
+        }
+      }
+      result.preserved.push(relative);
+    } catch (error) {
+      result.preserved.push(relative);
+      result.warnings.push(`Distribution cleanup kept ${relative}: ${error.message}`);
+    }
+  }
+
+  for (const relative of [...DISTRIBUTION_DIRECTORIES, ...DISTRIBUTION_FILES]) {
+    await clean(relative);
+  }
+  return result;
 }
 
 function run(command, args, options) {

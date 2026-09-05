@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "ARCHITECTURE.md",
+      "sha256": "1dd3af035c1a056428cbcc4758aed05105ff1d5822f065aef22c8dcac16514ec"
+    },
+    {
+      "path": "HOW_TO_ADD_A_NEW_STAGE.md",
+      "sha256": "32e50d4e16e698ac544656297631aba5315d154aeec7e5a7ffa663ff8a55bcb6"
+    },
+    {
+      "path": "common/config/STATUS.json",
+      "sha256": "77c336726250146bdddb9bc9e2ec0ce93c397426400a4a42e8cbc5dffc5b2a75"
+    },
+    {
+      "path": "common/config/TRACE.json",
+      "sha256": "b91854e0089409fb83954b0cb1ada72d77a6a8eb808d4a4c20385bfb3b0f7348"
+    },
+    {
+      "path": "common/config/marketplace.json",
+      "sha256": "a2f5cbc674c9eb3785f48a056db76dc31279606752d92f6935f729df92cd89cd"
+    },
+    {
+      "path": "common/plugin/.codex-plugin/plugin.json",
+      "sha256": "938a5bf2d5bd5d6cc6bc347f1d429481a75ec680e0c6b4a85f727a20f64c7453"
+    },
+    {
+      "path": "common/plugin/hooks/hooks.json",
+      "sha256": "438074886a438c47c1319947b7d09e7d1d4da8422a063eb349e4fac570965294"
+    },
+    {
+      "path": "common/plugin/runtime/artifact-parser.mjs",
+      "sha256": "1306106469eae1f09ece0c4b1ecd24f62e2f04204a72dbccb4c67d3f53a100ce"
+    },
+    {
+      "path": "common/plugin/runtime/command-parser.mjs",
+      "sha256": "f28d4582a7bcc74e5f75adae59642d4a57a72e79aee6126e9ff062522343adae"
+    },
+    {
+      "path": "common/plugin/runtime/controller.mjs",
+      "sha256": "7797cc3824479768005e4d0c4dea78f7c78a35f678febb84961b2924ffecc435"
+    },
+    {
+      "path": "common/plugin/runtime/errors.mjs",
+      "sha256": "f986abdbb43618ad758a93c6e0d4d23c2d5d39187239dc8a20e67c6f9bf90300"
+    },
+    {
+      "path": "common/plugin/runtime/identity-registry.mjs",
+      "sha256": "e4957ecbbae221564736ed718cce6277a0c1cdad0ced4589eb42562b4520dcb0"
+    },
+    {
+      "path": "common/plugin/runtime/pre-tool-use.mjs",
+      "sha256": "601d3bc7093647f1a21e7d8b64c97e235d8a72e0ee725ac21a0300a2a0f900a1"
+    },
+    {
+      "path": "common/plugin/runtime/project-root.mjs",
+      "sha256": "7649d308f8413a44937c967f709838be91952917fe9eee1d004129cc1ac81c99"
+    },
+    {
+      "path": "common/plugin/runtime/schema-validator.mjs",
+      "sha256": "fc53520c1fa542c8c9a2f62dd7cd9aa638bfb5e644c2d8171b102ccd4ec65e17"
+    },
+    {
+      "path": "common/plugin/runtime/standalone-validator.mjs",
+      "sha256": "db6460600d5c5bca8f634d2f9843940caf37165ea3f4c01c4f8724d97f8ab1dd"
+    },
+    {
+      "path": "common/plugin/runtime/state-machine.mjs",
+      "sha256": "bab707b7cc16dbc115a3ae72c37524272496dcf02f1aa032ab180af7a7e414f7"
+    },
+    {
+      "path": "common/plugin/runtime/status-store.mjs",
+      "sha256": "a5e00d093b8bc8c451f65caa42f7d364ab4855afffd21949289a9fceabda357b"
+    },
+    {
+      "path": "common/plugin/runtime/trace-store.mjs",
+      "sha256": "3674f5ca2a090d183821028f6feb18ebc2f969b894abd8f773d610f8e122e5c7"
+    },
+    {
+      "path": "common/plugin/runtime/traceability.mjs",
+      "sha256": "88ee3df6453044c65fba6e2ea42beb5cb978c1b6a5a1cbe5cb1d8f9376d4ee14"
+    },
+    {
+      "path": "common/plugin/runtime/user-prompt-submit.mjs",
+      "sha256": "0168b417dafe70d528e238281279246fdeae34196df3b2b2339ee022fdf0419b"
+    },
+    {
+      "path": "common/plugin/runtime/validator.mjs",
+      "sha256": "8cf38558d348adc6f770f17ca5f9c7ae01a4b9497f4eac1a1fba4e79c52de3a3"
+    },
+    {
+      "path": "common/plugin/schemas/idea.schema.json",
+      "sha256": "9bede4b9ef8da600d78002ae89d5144efb4773ffacb498b541f18cca17f9ef18"
+    },
+    {
+      "path": "common/plugin/schemas/requirements.schema.json",
+      "sha256": "184b4054d7ee065f286ea20af679566036487f0c8171aa75174734785ebd7e66"
+    },
+    {
+      "path": "common/plugin/schemas/status.schema.json",
+      "sha256": "970737a43292fd22d14dc61adfccbbcd6bdae1de25995dd1fabde3de1d584413"
+    },
+    {
+      "path": "common/plugin/schemas/tasks.schema.json",
+      "sha256": "656f3d6654a0af22c96ebe3cbb4c6f02b77ff45fe4ad308e1af00b56082c6b33"
+    },
+    {
+      "path": "common/plugin/schemas/trace.schema.json",
+      "sha256": "96b9a05757d83c29891f1e4f3b1f9ac111b103777ebc2a25d5dc9d0f9035950c"
+    },
+    {
+      "path": "common/plugin/schemas/workflow.schema.json",
+      "sha256": "b0cbf82aaa3f1a6e15ed6daba801a4c507c5fdae006e3d56ddbe4bc6fc98c5c8"
+    },
+    {
+      "path": "common/plugin/workflow/workflow.json",
+      "sha256": "f0b1d53bdf6237052d69e55f7103ba22a95e58f66775a817cb2a23d66482f776"
+    },
+    {
+      "path": "common/utility/Idea2Go-Validator",
+      "sha256": "738623f7a1dddbb36b8b1819cf47e19d9a79e37ac717df3d00328cc89b4798d1"
+    },
+    {
+      "path": "install.mjs",
+      "sha256": "bb374d99434a28dd9c6ca493dbf6be85f4654b3bd91440c56278e00f041d550b"
+    },
+    {
+      "path": "install.sh",
+      "sha256": "7b66ebcb53ce9c36cc848467e81b15ab34aa1eb1a26982dcc42390e76f8be0cc"
+    },
+    {
+      "path": "installer-lib.mjs",
+      "sha256": "89c2b60b50669cdb3eaa37825ba4e24d938bae67e48ada60f15e882bb2ef98d8"
+    },
+    {
+      "path": "locales/en/messages/messages.json",
+      "sha256": "28fa3d054cc54d9117ff7cf1d44e5a28332d7e7bd68b98a51fd349f0e8f2bb81"
+    },
+    {
+      "path": "locales/en/skills/idea2go-approve/SKILL.md",
+      "sha256": "875d2f242559086a9d05752fc0ba456c5fa3665a576517f10374447da3713304"
+    },
+    {
+      "path": "locales/en/skills/idea2go-approve/agents/openai.yaml",
+      "sha256": "bdf3408bd5b330f9cc97ba5e101a73b2f6977eb6a400cb363b3111700c0eaf00"
+    },
+    {
+      "path": "locales/en/skills/idea2go-idea/SKILL.md",
+      "sha256": "8893e534cc9e9a1e981be043b12f431bccf586dd41284e6f3918548c2da15c4e"
+    },
+    {
+      "path": "locales/en/skills/idea2go-idea/agents/openai.yaml",
+      "sha256": "57d219f830927ef18a0fa36a36546298f83d285d8c160aa91c900f4f7d6b5f50"
+    },
+    {
+      "path": "locales/en/skills/idea2go-reject/SKILL.md",
+      "sha256": "6ac4c35f389bd1531169dade9db258ba4e4c5e1287476d51ea43fa79538bced6"
+    },
+    {
+      "path": "locales/en/skills/idea2go-reject/agents/openai.yaml",
+      "sha256": "515f7f6144c25c6666ae33893a6494ba5b174f932f76e22d78dce0359b416a5a"
+    },
+    {
+      "path": "locales/en/skills/idea2go-requirements/SKILL.md",
+      "sha256": "8af0eb85174392861b6a4c51150462d9212df517b2d8974deccac9884004c79b"
+    },
+    {
+      "path": "locales/en/skills/idea2go-requirements/agents/openai.yaml",
+      "sha256": "0777fb9d238d2992bf8309b1fd2e0b8e283974e8fda586c01d80be12da8b8ab7"
+    },
+    {
+      "path": "locales/en/skills/idea2go-tasks/SKILL.md",
+      "sha256": "039642b6cc2e5cb3c0b344904400e0bec104c67406342edaeb3afaccdf6eddaa"
+    },
+    {
+      "path": "locales/en/skills/idea2go-tasks/agents/openai.yaml",
+      "sha256": "122976e84791a8aa0a49a70ed7385cf5bc7440fdac3102038b61ac88ca601354"
+    },
+    {
+      "path": "locales/en/templates/idea.md",
+      "sha256": "6f32648fd5799ec854d1259f47a88dcb93df05aa015d41d0e53c39911ec8d3cd"
+    },
+    {
+      "path": "locales/en/templates/requirements.md",
+      "sha256": "da3f28eb3e83fa82d4d61606a5710e205e941c298250333651e83210bf8a5a27"
+    },
+    {
+      "path": "locales/en/templates/tasks.md",
+      "sha256": "2dca3b9cf53e9ce66ed43138ab6fc772e164aa414ffac222aa6f30bdcd79f48d"
+    },
+    {
+      "path": "locales/ru/messages/messages.json",
+      "sha256": "35b66fcb4bd97fde6f8d0b8aa34f246aac8174c0321f7aa786ccebab291ec628"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-approve/SKILL.md",
+      "sha256": "03ff312f73a50738bc45dbea6e42eef3c472be83a39aea0f60135d2d89d11c71"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-approve/agents/openai.yaml",
+      "sha256": "0c563dc1b13e7dc0528cc132cc38931866350840f873cb5a3ca9d6dc35c1a0d2"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-idea/SKILL.md",
+      "sha256": "8fe98cd3e5a530bb333b34ccd2f9a3ae471bae5c7803e430769d02952516500d"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-idea/agents/openai.yaml",
+      "sha256": "45de0ea9ad71ddfff611ddc84edf6d53321791467e6d4d549b010c85a0b125d8"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-reject/SKILL.md",
+      "sha256": "00d24183ece17abc792ec0c0772ef26920b7401dabeb2961c7f127e71fe26516"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-reject/agents/openai.yaml",
+      "sha256": "da8b8ecf4880236a0f5daff86af14aa211dc7704f23dd57a3e86b655c551e3eb"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-requirements/SKILL.md",
+      "sha256": "35c0ba12db6a3cf967a0cb9aa282b03ee8bd12ce96581f4bab1286db95ad0460"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-requirements/agents/openai.yaml",
+      "sha256": "43b4d5283c655005bd5915f372e26f8ade9a6fb2dfce11a06295bbd0fc6a743d"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-tasks/SKILL.md",
+      "sha256": "69ee2134c08aa104a721044e991358564a7a06029196b078492670f6c758dc03"
+    },
+    {
+      "path": "locales/ru/skills/idea2go-tasks/agents/openai.yaml",
+      "sha256": "a36724028cf8a5818c82c57c032deb4e47829f3857ccee9e837351f564f09139"
+    },
+    {
+      "path": "locales/ru/templates/idea.md",
+      "sha256": "5f28dd7fd27e803c76d4fd8af7a5ba59d24883da56f8b403cac861b78539755a"
+    },
+    {
+      "path": "locales/ru/templates/requirements.md",
+      "sha256": "00dbc4afbf415842e708b33f86b54edb20cea288e43ee17bc02aec7e1b05e6b5"
+    },
+    {
+      "path": "locales/ru/templates/tasks.md",
+      "sha256": "c21db6ac2f9cad9b3a2f4abe76ba5f2ea4f5efe2321f534265fa4fe262a12287"
+    },
+    {
+      "path": "package.json",
+      "sha256": "47a9948ddd7b69e693fa7d4026d0a4b38643d5e2eb2929fb4d220f58fe201e55"
+    },
+    {
+      "path": "tests/command-parser.test.mjs",
+      "sha256": "e287b39b44e7a65fa373eff53fb7374469fb21ac00a2c19a2f1d7cfc45a17522"
+    },
+    {
+      "path": "tests/controller.test.mjs",
+      "sha256": "456056c9cf5be90d759a0d083e7004e09a99172b8fa5d33d22f4cfff8216c18c"
+    },
+    {
+      "path": "tests/helpers.mjs",
+      "sha256": "9f9ad4d0e06453753a7b6c0805788e6de0731de3836b5ac11933ab127e200ed2"
+    },
+    {
+      "path": "tests/hooks.test.mjs",
+      "sha256": "394add39d7659c91fa78308e92917ba4b7ce5f2eaff4a3eb9f9cd7d681c75e22"
+    },
+    {
+      "path": "tests/identity-registry.test.mjs",
+      "sha256": "e8533fcd045113ae0c736a383c18e7b13634f5374ba0a6ee30393b6a95a55890"
+    },
+    {
+      "path": "tests/install-script.test.mjs",
+      "sha256": "a6fa5d15fc5cd3175f0bdd0539ac80dbb03c53d7d0d8e145b9a853d0412d1a6e"
+    },
+    {
+      "path": "tests/installer.test.mjs",
+      "sha256": "d24baaeec18ee1d93ae6bcb4c6719a153ce843509af1380adc7ac380e4a866cd"
+    },
+    {
+      "path": "tests/integration/codex-cli.test.mjs",
+      "sha256": "528c7395c5be967c5e31c7a2b93539125836d9229e692420b9e007e2a5773796"
+    },
+    {
+      "path": "tests/standalone-validator.test.mjs",
+      "sha256": "0c38f7388f44d8c5bb7a7315f92ad7df58cc96f4b461f94e252599c7552d1106"
+    },
+    {
+      "path": "tests/state-machine.test.mjs",
+      "sha256": "ed6036927a1c1dd7a01c1a702d138601269d786d627a645fdc1c4d584741c3c9"
+    },
+    {
+      "path": "tests/status-store.test.mjs",
+      "sha256": "409ca68769a97538f61c722399c67ffbac06fbf68173f8644f291893960e6c41"
+    },
+    {
+      "path": "tests/trace-store.test.mjs",
+      "sha256": "c7382f2d1e65e87b9b8c4a97286f3811da3e8a38ed95874e01a7b89919eef0ec"
+    },
+    {
+      "path": "tests/traceability.test.mjs",
+      "sha256": "181d4cd6669d751102f58797bbce5e1c9c8c8e2058462a6899be960d5ab625d3"
+    },
+    {
+      "path": "update-manifest.mjs",
+      "sha256": "e9744122cb92bebe5728720790ac48086070df0d0a947e35c5a6ad6c9a0903e9"
+    }
+  ]
+}

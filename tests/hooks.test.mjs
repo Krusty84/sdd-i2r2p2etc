@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
@@ -204,6 +204,189 @@ test("PreToolUse permits conservative read-only Bash and denies changing Bash", 
     tool_input: { command: "cat .agents/STATUS.json & rm .agents/STATUS.json" }
   });
   assert.equal(isDenied(backgroundBypass), true);
+});
+
+test("PreToolUse denies the sed write-command bypass", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+
+  const result = await evaluateToolUse({
+    cwd: project.root,
+    tool_name: "Bash",
+    tool_input: { command: "sed -n 'w .agents/TRACE.json' docs/IDEA.md" }
+  });
+  assert.equal(result.hookSpecificOutput?.permissionDecision, "deny");
+  assert.equal(result.hookSpecificOutput.hookEventName, "PreToolUse");
+  assert.equal(typeof result.hookSpecificOutput.permissionDecisionReason, "string");
+});
+
+test("PreToolUse allows sed line and range printing with literal input paths", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+
+  for (const command of [
+    "sed -n '1p' docs/IDEA.md",
+    'sed -n "2,40p" docs/IDEA.md',
+    "sed -n 1,1p docs/IDEA.md",
+    "sed -n '01,040p' docs/IDEA.md",
+    "sed -n '1,40p' docs/IDEA.md .agents/STATUS.json .agents/TRACE.json",
+    "sed -n '1p' 'docs/Idea draft.md' \"docs/Идея.md\"",
+    "sed -n '1p' ./-input.md",
+    `sed -n '1p' '${path.join(project.root, ".agents", "STATUS.json")}'`,
+    "/usr/bin/sed\t-n\t'1p'\t.agents/STATUS.json",
+    "sed -n '1,40p' .agents/STATUS.json | rg draft"
+  ]) {
+    assert.deepEqual(await evaluateToolUse({
+      cwd: project.root,
+      tool_name: "Bash",
+      tool_input: { command }
+    }), {}, command);
+  }
+});
+
+test("PreToolUse rejects unsupported sed syntax and shell expansions", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+
+  for (const command of [
+    "sed",
+    "sed -n",
+    "sed -n '1p'",
+    "sed '1p' docs/IDEA.md",
+    "sed -n 'p' docs/IDEA.md",
+    "sed -n '0p' docs/IDEA.md",
+    "sed -n '0,2p' docs/IDEA.md",
+    "sed -n '2,0p' docs/IDEA.md",
+    "sed -n '2,1p' docs/IDEA.md",
+    "sed -n '9007199254740993,9007199254740992p' docs/IDEA.md",
+    "sed -n '-1p' docs/IDEA.md",
+    "sed -n '1.5p' docs/IDEA.md",
+    "sed -n '1,$p' docs/IDEA.md",
+    "sed -n '/draft/p' docs/IDEA.md",
+    "sed -n '1p;2p' docs/IDEA.md",
+    "sed -n '1p\n2p' docs/IDEA.md",
+    "sed -n '1p ' docs/IDEA.md",
+    "sed -n -e '1p' docs/IDEA.md",
+    "sed -ne '1p' docs/IDEA.md",
+    "sed -n '1p' -e '2p' docs/IDEA.md",
+    "sed -n '1p' docs/IDEA.md '-e' '2p'",
+    'sed -n "1p" docs/IDEA.md "--expression=2p"',
+    "sed -n '1p' -f script.sed docs/IDEA.md",
+    "sed -n '1p' docs/IDEA.md --file=script.sed",
+    "sed -nfscript.sed docs/IDEA.md",
+    "sed -n -i '' '1p' docs/IDEA.md",
+    "sed -n --in-place '1p' docs/IDEA.md",
+    "sed -n -E '1p' docs/IDEA.md",
+    "sed --quiet '1p' docs/IDEA.md",
+    "sed -n '1p' -- docs/IDEA.md",
+    "sed -n '1p' -",
+    "sed -n '1p' ''",
+    'sed -n "1p" ""',
+    "sed -n '1p' 'docs/IDEA.md",
+    'sed -n "1p" docs/IDEA.md"',
+    "sed -n '1'p docs/IDEA.md",
+    "sed -n '1p' docs/'IDEA.md'",
+    "sed -n '1p' $INPUT",
+    'sed -n "1p" "$INPUT"',
+    "sed -n '1p' *.md",
+    "sed -n '1p' docs/IDE?.md",
+    "sed -n '1p' docs/[I]*.md",
+    "sed -n '1p' ~/IDEA.md",
+    "sed -n '1p' #docs/IDEA.md",
+    "sed -n '1p' $(cat inputs.txt)",
+    "sed -n '1p' `cat inputs.txt`",
+    "sed -n '1p' <(cat docs/IDEA.md)",
+    "sed -n '1p' docs/IDEA.md > .agents/TRACE.json",
+    "sed -n '1p' docs/IDEA.md & cat .agents/STATUS.json",
+    "sed -n '1p' docs/IDEA.md && touch changed",
+    "sed -n 'e printf changed' docs/IDEA.md",
+    "sed -n 's/.*/printf changed/e' docs/IDEA.md",
+    "sed -n 'r script.sed' docs/IDEA.md"
+  ]) {
+    assert.equal(isDenied(await evaluateToolUse({
+      cwd: project.root,
+      tool_name: "Bash",
+      tool_input: { command }
+    })), true, command);
+  }
+});
+
+test("installed PreToolUse gates sed execution and preserves protected files byte for byte", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  await writeArtifact(project.root, "IDEA.md", VALID_IDEA_EN);
+  await executeControlCommand({
+    cwd: project.root,
+    command: { action: "approve" },
+    pluginRoot: project.pluginRoot
+  });
+
+  const targets = [".agents/STATUS.json", ".agents/TRACE.json", "docs/IDEA.md"];
+  const snapshots = await Promise.all(targets.map(target => readFile(path.join(project.root, target))));
+  const cases = [
+    { command: "sed -n '1p' docs/IDEA.md", output: "# Idea\n" },
+    { command: 'sed -n "1,3p" docs/IDEA.md', output: "# Idea\n\n## Problem\n" },
+    { command: "sed -n '1,40p' .agents/STATUS.json | rg draft", output: /draft/u }
+  ];
+  await writeArtifact(project.root, "Idea draft.md", "second input\n");
+  cases.push({
+    command: "sed -n '1,1000p' docs/IDEA.md 'docs/Idea draft.md'",
+    output: `${VALID_IDEA_EN}second input\n`
+  });
+
+  for (const [index, target] of targets.entries()) {
+    const script = `write-${index}.sed`;
+    await writeFile(path.join(project.root, script), `w ${target}\n`, "utf8");
+    for (const command of [
+      `sed -n 'w ${target}' docs/IDEA.md`,
+      `sed -n "w ${target}" docs/IDEA.md`,
+      `sed -n w\\ ${target} docs/IDEA.md`,
+      `sed -n 'w ${path.join(project.root, target)}' docs/IDEA.md`,
+      `sed -n "w ${path.join(project.root, target)}" docs/IDEA.md`,
+      `sed -n 's/^/changed/w ${target}' docs/IDEA.md`,
+      `sed -n '1p' -e 'w ${target}' docs/IDEA.md`,
+      `sed -n '1p' docs/IDEA.md "--expression=w ${target}"`,
+      `sed -n '1p; w ${target}' docs/IDEA.md`,
+      `sed -n -f ${script} docs/IDEA.md`,
+      `sed -n --file=${script} docs/IDEA.md`,
+      `sed -n '1p' docs/IDEA.md '-f' '${script}'`,
+      `sed -n '1p' ${target} -i`,
+      `sed -n '1p' ${target} --in-place`
+    ]) {
+      cases.push({ command });
+    }
+  }
+
+  for (const { command, output } of cases) {
+    const result = await runHook(
+      path.join(project.pluginRoot, "runtime", "pre-tool-use.mjs"),
+      { cwd: project.root, tool_name: "Bash", tool_input: { command } },
+      project.root
+    );
+    if (!isDenied(result)) {
+      assert.deepEqual(result, {}, command);
+      const execution = spawnSync("/bin/sh", ["-c", command], {
+        cwd: project.root,
+        encoding: "utf8",
+        timeout: 5000
+      });
+      assert.equal(execution.status, 0, `${command}: ${execution.error ?? execution.stderr}`);
+      if (output instanceof RegExp) {
+        assert.match(execution.stdout, output, command);
+      } else if (output !== undefined) {
+        assert.equal(execution.stdout, output, command);
+      }
+    }
+    for (const [index, target] of targets.entries()) {
+      assert.deepEqual(await readFile(path.join(project.root, target)), snapshots[index], `${command}: ${target}`);
+    }
+    assert.equal(isDenied(result), output === undefined, command);
+    if (isDenied(result)) {
+      assert.deepEqual(Object.keys(result), ["hookSpecificOutput"]);
+      assert.equal(result.hookSpecificOutput.hookEventName, "PreToolUse");
+      assert.equal(typeof result.hookSpecificOutput.permissionDecisionReason, "string");
+    }
+  }
 });
 
 test("PreToolUse permits only the argument-free standalone validator", async () => {

@@ -46,6 +46,31 @@ function shellSegments(command) {
     .filter(Boolean);
 }
 
+function isReadOnlySed(segment) {
+  // Accept only complete literal words, without concatenated or unmatched quotes.
+  const words = segment.match(/(?:'[^']*'|"[^"]*"|[^\s'"]+)(?:[ \t]+|$)/gu) ?? [];
+  if (words.join("") !== segment) {
+    return false;
+  }
+
+  const args = words.slice(1).map(word => {
+    const value = word.trim();
+    return /^["']/u.test(value) ? value.slice(1, -1) : value;
+  });
+  const script = args[1]?.match(/^([0-9]+)(?:,([0-9]+))?p$/u);
+  if (
+    args[0] !== "-n" || !script || BigInt(script[1]) === 0n ||
+    (script[2] !== undefined && BigInt(script[2]) < BigInt(script[1]))
+  ) {
+    return false;
+  }
+
+  // Literal paths cannot expand into options or additional shell words.
+  const literalPath = /^(?!-)[\p{L}\p{N}_./ ,:@%+=-]+$/u;
+  return literalPath.test(words[0].trim()) && args.length >= 3 &&
+    args.slice(2).every(arg => literalPath.test(arg));
+}
+
 function isReadOnlySegment(segment) {
   const tokens = segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
   if (
@@ -83,9 +108,7 @@ function isReadOnlySegment(segment) {
   }
 
   if (command === "sed") {
-    return !args.some(
-      arg => arg === "-i" || arg.startsWith("-i") || arg.startsWith("--in-place")
-    );
+    return isReadOnlySed(segment);
   }
 
   if (command === "find") {
