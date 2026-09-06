@@ -2,6 +2,35 @@
 
 set -eu
 
+idea2go_confirm() {
+  printf '%s' "$1 [y/N] "
+  if ! IFS= read -r idea2go_answer; then
+    return 1
+  fi
+
+  case "$idea2go_answer" in
+    y|Y|yes|YES|Yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if [ "$#" -eq 0 ]; then
+  printf '%s\n' \
+    "Example with arguments / Пример запуска с аргументами:" \
+    "" \
+    './install.sh \' \
+    '  --target /path/to/target-project \' \
+    '  --locale en \' \
+    '  --model gpt-5.6-sol \' \
+    '  --reasoning-effort high \' \
+    '  --web-search true' \
+    ""
+  if ! idea2go_confirm "Continue with interactive installation? / Перейти в интерактивный режим установки?"; then
+    printf '%s\n' "Interactive installation cancelled. / Интерактивная установка отменена."
+    exit 0
+  fi
+fi
+
 idea2go_min_bun_version="1.4.0"
 idea2go_script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
@@ -19,17 +48,6 @@ case "$idea2go_os" in
     exit 1
     ;;
 esac
-
-if ! command -v codex >/dev/null 2>&1; then
-  printf '%s\n' "IDEA2GO-INSTALL-006" "" "Codex CLI is required but was not found in PATH." >&2
-  exit 1
-fi
-
-idea2go_codex_bin=$(command -v codex)
-if ! idea2go_codex_version=$("$idea2go_codex_bin" --version 2>&1); then
-  printf '%s\n' "IDEA2GO-INSTALL-006" "" "Codex CLI was found but could not be executed: $idea2go_codex_bin" >&2
-  exit 1
-fi
 
 idea2go_find_bun() {
   if command -v bun >/dev/null 2>&1; then
@@ -68,18 +86,6 @@ idea2go_bun_version_supported() {
   }
 }
 
-idea2go_confirm() {
-  printf '%s' "$1 [y/N] "
-  if ! IFS= read -r idea2go_answer; then
-    return 1
-  fi
-
-  case "$idea2go_answer" in
-    y|Y|yes|YES|Yes) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 idea2go_install_bun() {
   if ! command -v curl >/dev/null 2>&1; then
     printf '%s\n' "IDEA2GO-INSTALL-006" "" "curl is required to install Bun." >&2
@@ -105,8 +111,7 @@ idea2go_install_bun() {
 
 printf '%s\n' \
   "Environment:" \
-  "- OS: $idea2go_os" \
-  "- Codex: $idea2go_codex_bin ($idea2go_codex_version)"
+  "- OS: $idea2go_os"
 
 if idea2go_bun_bin=$(idea2go_find_bun); then
   if ! idea2go_bun_version=$("$idea2go_bun_bin" --version 2>&1); then

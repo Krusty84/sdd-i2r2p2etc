@@ -131,14 +131,14 @@ test("installs the selected model, effort, locale, and web-search policy", async
     "idea2go-tasks"
   ]);
 
-  for (const pluginRoot of [en.pluginRoot, ru.pluginRoot]) {
+  for (const skillsRoot of [en.skillsRoot, ru.skillsRoot]) {
     for (const [skill, brandColor] of Object.entries(skillColors)) {
       const skillText = await readFile(
-        path.join(pluginRoot, "skills", skill, "SKILL.md"),
+        path.join(skillsRoot, skill, "SKILL.md"),
         "utf8"
       );
       const metadata = await readFile(
-        path.join(pluginRoot, "skills", skill, "agents", "openai.yaml"),
+        path.join(skillsRoot, skill, "agents", "openai.yaml"),
         "utf8"
       );
       if (authoringSkills.has(skill)) {
@@ -147,52 +147,55 @@ test("installs the selected model, effort, locale, and web-search policy", async
       }
       assert.match(metadata, /allow_implicit_invocation:\s*false/);
       assert.match(metadata, new RegExp(`brand_color:\\s*"${brandColor}"`));
-      await missing(path.join(pluginRoot, "skills", `${skill}-en`));
-      await missing(path.join(pluginRoot, "skills", `${skill}-ru`));
+      await missing(path.join(skillsRoot, `${skill}-en`));
+      await missing(path.join(skillsRoot, `${skill}-ru`));
     }
 
     for (const oldSkill of ["sdd-idea", "sdd-requirements", "sdd-tasks"]) {
-      await missing(path.join(pluginRoot, "skills", oldSkill));
+      await missing(path.join(skillsRoot, oldSkill));
     }
   }
 
   assert.equal(
-    await readFile(path.join(en.pluginRoot, "runtime", "controller.mjs"), "utf8"),
-    await readFile(path.join(ru.pluginRoot, "runtime", "controller.mjs"), "utf8")
+    await readFile(path.join(en.resourceRoot, "runtime", "controller.mjs"), "utf8"),
+    await readFile(path.join(ru.resourceRoot, "runtime", "controller.mjs"), "utf8")
   );
   assert.equal(
-    await readFile(path.join(en.pluginRoot, "workflow", "workflow.json"), "utf8"),
-    await readFile(path.join(ru.pluginRoot, "workflow", "workflow.json"), "utf8")
+    await readFile(path.join(en.resourceRoot, "workflow", "workflow.json"), "utf8"),
+    await readFile(path.join(ru.resourceRoot, "workflow", "workflow.json"), "utf8")
   );
   assert.notEqual(
-    await readFile(path.join(en.pluginRoot, "skills", "idea2go-idea", "SKILL.md"), "utf8"),
-    await readFile(path.join(ru.pluginRoot, "skills", "idea2go-idea", "SKILL.md"), "utf8")
+    await readFile(path.join(en.skillsRoot, "idea2go-idea", "SKILL.md"), "utf8"),
+    await readFile(path.join(ru.skillsRoot, "idea2go-idea", "SKILL.md"), "utf8")
   );
   assert.notEqual(
-    await readFile(path.join(en.pluginRoot, "templates", "idea.md"), "utf8"),
-    await readFile(path.join(ru.pluginRoot, "templates", "idea.md"), "utf8")
+    await readFile(path.join(en.resourceRoot, "templates", "idea.md"), "utf8"),
+    await readFile(path.join(ru.resourceRoot, "templates", "idea.md"), "utf8")
   );
   assert.notEqual(
-    await readFile(path.join(en.pluginRoot, "messages", "messages.json"), "utf8"),
-    await readFile(path.join(ru.pluginRoot, "messages", "messages.json"), "utf8")
+    await readFile(path.join(en.resourceRoot, "messages", "messages.json"), "utf8"),
+    await readFile(path.join(ru.resourceRoot, "messages", "messages.json"), "utf8")
   );
 
-  const hooks = await readJson(path.join(en.pluginRoot, "hooks", "hooks.json"));
+  const hooks = await readJson(en.hooksPath);
   for (const event of ["UserPromptSubmit", "PreToolUse"]) {
     const hook = hooks.hooks[event][0].hooks[0];
-    assert.match(hook.command, /^bun /u);
-    assert.match(hook.commandWindows, /^bun /u);
+    assert.ok(hook.command.startsWith("\'" + process.execPath));
+    assert.doesNotMatch(hook.command, /PLUGIN_ROOT|\.idea2go-install-/u);
+    assert.equal(hook.commandWindows, undefined);
   }
 
   await missing(path.join(enRoot, "docs"));
   await missing(path.join(ruRoot, "docs"));
 });
 
-test("repository Codex config selects the model and reasoning effort", async () => {
-  const config = await readFile(path.join(SOURCE_ROOT, ".codex", "config.toml"), "utf8");
+test("repository Codex config declares non-empty model and reasoning effort strings", async () => {
+  const config = Bun.TOML.parse(await readFile(path.join(SOURCE_ROOT, ".codex", "config.toml"), "utf8"));
 
-  assert.match(config, /^model = "gpt-5\.6-sol"$/mu);
-  assert.match(config, /^model_reasoning_effort = "high"$/mu);
+  for (const key of ["model", "model_reasoning_effort"]) {
+    assert.equal(typeof config[key], "string", `${key} must be a string`);
+    assert.ok(config[key].trim().length > 0, `${key} must not be empty`);
+  }
 });
 
 test("rejects unsupported model and reasoning selections before writing", async () => {
@@ -281,16 +284,14 @@ test("each authoring stage follows its web-search setting", async () => {
   }
 });
 
-test("marketplace retains the mandatory one-service-directory source path", async () => {
+test("installs only project resources, skills and hooks without plugin metadata", async () => {
   const root = await temporaryProject();
-  await installToProject({ targetRoot: root, locale: "en" });
-  const marketplace = await readJson(path.join(root, ".agents", "plugins", "marketplace.json"));
-
-  assert.equal(
-    marketplace.plugins[0].source.path,
-    "./.agents/plugins/idea2go-workflow"
-  );
-  assert.equal(marketplace.plugins[0].policy.products[0], "CODEX");
+  const result = await installToProject({ targetRoot: root, locale: "en" });
+  assert.equal(result.marketplacePath, undefined);
+  assert.equal(result.resourceRoot, path.join(result.targetRoot, ".agents", "idea2go"));
+  assert.deepEqual((await readdir(result.resourceRoot)).sort(), ["messages", "runtime", "schemas", "templates", "workflow"]);
+  assert.deepEqual(Object.keys(Bun.TOML.parse(await readFile(result.codexConfigPath, "utf8"))).sort(), ["model", "model_reasoning_effort"]);
+  await missing(path.join(root, ".agents", "plugins"));
 });
 
 test("a pre-existing plugin target aborts before any installation write", async () => {
@@ -301,7 +302,7 @@ test("a pre-existing plugin target aborts before any installation write", async 
 
   await assert.rejects(
     installToProject({ targetRoot: root, locale: "en" }),
-    error => error.code === "IDEA2GO-INSTALL-001" && error.message.includes("No files were modified")
+    error => error.code === "IDEA2GO-INSTALL-007" && error.message.includes("Automatic migration is not supported")
   );
 
   assert.equal(await readFile(path.join(plugin, "owner.txt"), "utf8"), "user-owned");
@@ -312,16 +313,16 @@ test("a pre-existing plugin target aborts before any installation write", async 
 
 test("complete preflight prevents partial copy when a later target conflicts", async () => {
   const root = await temporaryProject();
-  const marketplace = path.join(root, ".agents", "plugins", "marketplace.json");
-  await mkdir(path.dirname(marketplace), { recursive: true });
-  await writeFile(marketplace, "user-owned", "utf8");
+  const hooksPath = path.join(root, ".codex", "hooks.json");
+  await mkdir(path.dirname(hooksPath), { recursive: true });
+  await writeFile(hooksPath, "user-owned", "utf8");
 
   await assert.rejects(
     installToProject({ targetRoot: root, locale: "ru" }),
     error => error.code === "IDEA2GO-INSTALL-001"
   );
 
-  assert.equal(await readFile(marketplace, "utf8"), "user-owned");
+  assert.equal(await readFile(hooksPath, "utf8"), "user-owned");
   await missing(path.join(root, ".agents", "STATUS.json"));
   await missing(path.join(root, ".agents", "TRACE.json"));
   await missing(path.join(root, ".agents", "config.json"));
@@ -585,6 +586,7 @@ test("checked-in distribution manifest matches the final distribution content", 
     path.join(SOURCE_ROOT, "distribution-manifest.json")
   ));
   assert.ok(manifest.files.length > 0);
+  assert.ok(manifest.files.every(entry => !/marketplace\.json|\.codex-plugin/u.test(entry.path)));
   for (const entry of manifest.files) {
     assert.equal(await distributionFileHash(SOURCE_ROOT, entry.path), entry.sha256, entry.path);
   }

@@ -21,9 +21,16 @@ import {
   parseLocaleArgument
 } from "../install.mjs";
 import { copyDistribution, SOURCE_ROOT } from "./helpers.mjs";
+import { MODEL_OPTIONS } from "../installer-lib.mjs";
 
 const INSTALL_SCRIPT = path.join(SOURCE_ROOT, "install.sh");
 const BUN_INSTALLER = path.join(SOURCE_ROOT, "install.mjs");
+const INSTALL_EXAMPLE = String.raw`./install.sh \
+  --target /path/to/target-project \
+  --locale en \
+  --model gpt-5.6-sol \
+  --reasoning-effort high \
+  --web-search true`;
 
 async function executable(filePath, content) {
   await writeFile(filePath, content, "utf8");
@@ -92,10 +99,6 @@ async function targetEnvironment(directory = "B") {
   }
   await executable(path.join(bin, "codex"), [
     "#!/bin/sh",
-    "if [ \"${1:-}\" = \"--version\" ]; then",
-    "  printf '%s\\n' 'codex-cli test'",
-    "  exit 0",
-    "fi",
     "printf '%s\\n' \"$PWD\" \"$@\" >> \"$IDEA2GO_TEST_CAPTURE\"",
     ""
   ].join("\n"));
@@ -147,7 +150,7 @@ for (const targetCase of TARGET_CASES) {
           ...(targetCase.omitted ? [] : ["--target", targetArgument]),
           ...selection.args
         ],
-        input: selection.input
+        input: `${targetCase.omitted && selection.args.length === 0 ? "y\n" : ""}${selection.input}`
       });
       const installed = targetCase.omitted ? cwd : target;
 
@@ -155,6 +158,7 @@ for (const targetCase of TARGET_CASES) {
       assert.ok(result.stdout.includes(`- Target project: ${installed}\n`));
       assert.equal(result.stdout.includes("Allow Internet search"), selection.input !== "");
       assert.equal(result.stdout.includes("Select language /"), selection.args.length === 0);
+      assert.equal(result.stdout.includes(INSTALL_EXAMPLE), targetCase.omitted === true && selection.args.length === 0);
       await assertUnchangedProject(targetCase.omitted ? target : cwd);
       assert.deepEqual((await readdir(installed)).sort(), [
         ".agents", ".codex", "Idea2Go-Validator", "user-owned.txt"
@@ -172,10 +176,7 @@ for (const targetCase of TARGET_CASES) {
           webSearch: { idea: false, requirements: false, tasks: false }
         }
       );
-      assert.deepEqual((await readFile(capture, "utf8")).trim().split("\n"), [
-        installed, "plugin", "marketplace", "add", installed, "--json",
-        installed, "plugin", "add", "idea2go-workflow@idea2go-local", "--json"
-      ]);
+      await assert.rejects(access(capture), { code: "ENOENT" });
     });
   }
 
@@ -187,7 +188,7 @@ for (const targetCase of TARGET_CASES) {
       const result = await runInstaller({
         ...fixture,
         args: targetCase.omitted ? [] : ["--target", targetArgument],
-        input
+        input: `${targetCase.omitted ? "y\n" : ""}${input}`
       });
 
       assert.equal(result.code, 1);
@@ -198,6 +199,32 @@ for (const targetCase of TARGET_CASES) {
       await assert.rejects(access(capture), { code: "ENOENT" });
     });
   }
+}
+
+for (const [answer, input] of [["declined", "n\n"], ["blank", "\n"], ["EOF", ""]]) {
+  test(`no arguments show the example and exit before setup when interactive mode is ${answer}`, async () => {
+    const { root, bin } = await environment();
+    const capture = path.join(root, "environment-check.txt");
+    const command = '#!/bin/sh\nprintf "called\\n" > "$IDEA2GO_TEST_CAPTURE"\nexit 1\n';
+    await executable(path.join(bin, "bun"), command);
+    await executable(path.join(bin, "uname"), command);
+    const before = await readdir(root);
+    const result = await runInstaller({
+      cwd: root,
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, BUN_INSTALL: "", IDEA2GO_TEST_CAPTURE: capture },
+      input
+    });
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes(INSTALL_EXAMPLE));
+    assert.ok(result.stdout.indexOf(INSTALL_EXAMPLE) < result.stdout.indexOf("Continue with interactive installation?"));
+    assert.match(result.stdout, /Перейти в интерактивный режим установки\? \[y\/N\]/u);
+    assert.match(result.stdout, /Interactive installation cancelled/u);
+    assert.doesNotMatch(result.stdout, /Environment:|Bun:|Select language/u);
+    assert.deepEqual(await readdir(root), before);
+    await assert.rejects(access(capture), { code: "ENOENT" });
+  });
 }
 
 test("accepts only the supported locale argument", () => {
@@ -295,7 +322,7 @@ test("prints the localized help after a successful installation", async () => {
 
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /Файлы Idea2Go установлены в .+\./u);
-  assert.match(result.stdout, /Регистрация в Codex завершена\./u);
+  assert.match(result.stdout, /Hooks: .*\.codex\/hooks\.json/u);
   assert.match(result.stdout, /Установка завершена\. Что делать дальше:/u);
   assert.doesNotMatch(result.stdout, /idea2go status/u);
   assert.match(result.stdout, /STATUS\.json/u);
@@ -345,7 +372,7 @@ test("asks for model, reasoning effort, and Internet-search permission", async (
   );
 });
 
-test("reports the environment and leaves the complete dialog to Bun", async () => {
+test("reports the environment after interactive opt-in and leaves selections to Bun", async () => {
   const { root, bin } = await environment();
   const capture = path.join(root, "bun-arguments.txt");
   await executable(
@@ -369,11 +396,13 @@ test("reports the environment and leaves the complete dialog to Bun", async () =
       BUN_INSTALL: "",
       IDEA2GO_TEST_CAPTURE: capture
     },
-    input: ""
+    input: "y\n"
   });
 
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /Codex: .*codex \(codex-cli test\)/u);
+  assert.ok(result.stdout.includes(INSTALL_EXAMPLE));
+  assert.ok(result.stdout.indexOf(INSTALL_EXAMPLE) < result.stdout.indexOf("Continue with interactive installation?"));
+  assert.doesNotMatch(result.stdout, /Codex: /u);
   assert.match(result.stdout, /Bun: .*bun \(1\.4\.0\)/u);
   assert.deepEqual(
     (await readFile(capture, "utf8")).trim().split("\n"),
@@ -415,6 +444,38 @@ test("the shell installer forwards command-line selections and installs into --t
   });
 });
 
+for (const [locale, languageChoice] of [["en", 1], ["ru", 2]]) {
+  for (const mode of ["non-interactive", "interactive", "model argument", "effort argument"]) {
+    test(`installs gpt-6-astra in ${mode} mode (${locale})`, async () => {
+      const { root, bin } = await environment();
+      const modelChoice = MODEL_OPTIONS.findIndex(option => option.id === "gpt-6-astra") + 1;
+      const ultraChoice = MODEL_OPTIONS.filter(option => option.reasoningEfforts.includes("ultra"))
+        .findIndex(option => option.id === "gpt-6-astra") + 1;
+      const selections = {
+        "non-interactive": {
+          args: ["--locale", locale, "--model", "gpt-6-astra", "--reasoning-effort", "high", "--web-search", "false"], input: ""
+        },
+        "interactive": { args: [], input: `y\n${languageChoice}\n${modelChoice}\n3\nn\n` },
+        "model argument": { args: ["--model", "gpt-6-astra"], input: `${languageChoice}\n3\nn\n` },
+        "effort argument": { args: ["--reasoning-effort", "ultra"], input: `${languageChoice}\n${ultraChoice}\nn\n` }
+      };
+      const result = await runInstaller({
+        cwd: root,
+        env: { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: root, BUN_INSTALL: "" },
+        ...selections[mode]
+      });
+
+      assert.equal(result.code, 0, result.stderr || result.stdout);
+      const config = Bun.TOML.parse(await readFile(path.join(root, ".codex", "config.toml"), "utf8"));
+      assert.equal(config.model, "gpt-6-astra");
+      assert.equal(config.model_reasoning_effort, mode === "effort argument" ? "ultra" : "high");
+      const settings = JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"));
+      assert.equal(settings.locale, locale);
+      assert.deepEqual(settings.webSearch, { idea: false, requirements: false, tasks: false });
+    });
+  }
+}
+
 test("the full shell installer applies every interactive selection", async () => {
   const { root, bin } = await environment();
   const result = await runInstaller({
@@ -424,7 +485,7 @@ test("the full shell installer applies every interactive selection", async () =>
       HOME: root,
       BUN_INSTALL: ""
     },
-    input: "2\n2\n3\nn\n"
+    input: "y\n2\n2\n3\nn\n"
   });
 
   assert.equal(result.code, 0, result.stderr);
@@ -456,8 +517,6 @@ test("the full shell installer applies every interactive selection", async () =>
       path.join(
         root,
         ".agents",
-        "plugins",
-        "idea2go-workflow",
         "skills",
         "idea2go-idea",
         "SKILL.md"
@@ -508,12 +567,8 @@ test("an in-place copied distribution leaves only the installed locale and Codex
   await access(path.join(root, "LICENSE"));
   await access(path.join(root, "distribution-manifest.json"));
 
-  const pluginRoot = path.join(root, ".agents", "plugins", "idea2go-workflow");
-  const manifest = JSON.parse(
-    await readFile(path.join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8")
-  );
-  assert.equal(manifest.skills, "./skills/");
-  await access(path.join(pluginRoot, "hooks", "hooks.json"));
+  await assert.rejects(access(path.join(root, ".agents", "plugins")), { code: "ENOENT" });
+  await access(path.join(root, ".codex", "hooks.json"));
 
   const expectedSkills = [
     "idea2go-approve",
@@ -522,7 +577,7 @@ test("an in-place copied distribution leaves only the installed locale and Codex
     "idea2go-requirements",
     "idea2go-tasks"
   ];
-  const skillsRoot = path.join(pluginRoot, "skills");
+  const skillsRoot = path.join(root, ".agents", "skills");
   assert.deepEqual((await readdir(skillsRoot)).sort(), expectedSkills);
   for (const skill of expectedSkills) {
     await access(path.join(skillsRoot, skill, "SKILL.md"));
@@ -538,10 +593,10 @@ test("an in-place copied distribution leaves only the installed locale and Codex
   );
 });
 
-test("an in-place registration failure keeps distribution sources", async () => {
+test("an in-place conflict keeps distribution sources", async () => {
   const { root, bin } = await environment();
   await copyDistribution(root);
-  await executable(path.join(bin, "codex"), "#!/bin/sh\nexit 1\n");
+  await writeFile(path.join(root, ".codex", "hooks.json"), "user-owned");
 
   const result = await runBunInstaller({
     cwd: root,
@@ -555,8 +610,8 @@ test("an in-place registration failure keeps distribution sources", async () => 
     installerPath: path.join(root, "install.mjs")
   });
 
-  assert.equal(result.code, 2);
-  assert.match(result.stderr, /IDEA2GO-INSTALL-005/u);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /IDEA2GO-INSTALL-001/u);
   assert.doesNotMatch(result.stdout, /distribution files removed/u);
   for (const retained of ["tests", "common", "locales", "install.mjs", "install.sh"]) {
     await access(path.join(root, retained));
@@ -613,14 +668,14 @@ for (const manifestCase of ["missing", "invalid"]) {
     });
 
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /Codex registration completed/u);
+    assert.doesNotMatch(result.stdout, /Codex registration/u);
     assert.match(result.stdout, /Installation complete/u);
     assert.match(result.stderr, /Cleanup warning: Distribution cleanup skipped: distribution-manifest.json/u);
     assert.doesNotMatch(result.stdout, /distribution files removed/u);
     for (const relative of ["tests", "common", "locales", "package.json", "install.mjs"]) {
       await access(path.join(root, relative));
     }
-    await access(path.join(root, ".agents", "plugins", "idea2go-workflow", "runtime", "controller.mjs"));
+    await access(path.join(root, ".agents", "idea2go", "runtime", "controller.mjs"));
     if (manifestCase === "missing") {
       await assert.rejects(access(manifestPath), { code: "ENOENT" });
     } else {
@@ -656,7 +711,7 @@ test("asks before installing a missing Bun and stops when declined", async () =>
       HOME: root,
       BUN_INSTALL: ""
     },
-    input: "n\n"
+    input: "y\nn\n"
   });
 
   assert.equal(result.code, 1);
@@ -664,4 +719,15 @@ test("asks before installing a missing Bun and stops when declined", async () =>
   assert.match(result.stdout, /Bun: not found/u);
   assert.match(result.stdout, /Bun is required\. Install it now\? \[y\/N\]/u);
   assert.match(result.stdout, /Bun installation cancelled\./u);
+});
+
+
+test("the shell installer succeeds with no Codex executable in PATH", async () => {
+  const { root, bin } = await environment();
+  await rm(path.join(bin, "codex"));
+  await executable(path.join(bin, "bun"), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"\n`);
+  const result = await runInstaller({ cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, BUN_INSTALL: "" }, args: COMPLETE_SELECTION_ARGS, input: "" });
+  assert.equal(result.code, 0, result.stderr);
+  await access(path.join(root, ".codex", "hooks.json"));
+  assert.doesNotMatch(result.stdout + result.stderr, /registration|Codex CLI is required/u);
 });

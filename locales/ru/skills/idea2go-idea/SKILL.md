@@ -21,7 +21,7 @@ description: Проведение этапа IDEA процесса Idea2Go. Ис
 2. Прочитать `.agents/config.json` и проверить, что `webSearch.idea` содержит логическое значение. Если в ранее установленной версии объект `webSearch` отсутствует, считать `webSearch.idea` равным `true`.
 3. Проверить, что `currentStage` равен `idea`.
 4. Проверить, что `idea.state` равен `draft`.
-5. Прочитать канонический шаблон `.agents/plugins/idea2go-workflow/templates/idea.md`.
+5. Прочитать канонический шаблон `.agents/idea2go/templates/idea.md`.
 6. Если `docs/IDEA.md` уже существует, прочитать его и сохранить все стабильные идентификаторы `EXP-*`.
 
 Если предусловие не выполнено, не изменять артефакт.

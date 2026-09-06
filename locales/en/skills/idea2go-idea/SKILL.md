@@ -21,7 +21,7 @@ Before any stage work:
 2. Read `.agents/config.json` and verify that `webSearch.idea` is a boolean. If `webSearch` is absent in a legacy installation, treat `webSearch.idea` as `true`.
 3. Verify that `currentStage` is `idea`.
 4. Verify that `idea.state` is `draft`.
-5. Read `.agents/plugins/idea2go-workflow/templates/idea.md` as the canonical template.
+5. Read `.agents/idea2go/templates/idea.md` as the canonical template.
 6. If `docs/IDEA.md` exists, read it and preserve every stable `EXP-*` identifier.
 
 If any precondition fails, do not modify an artifact.

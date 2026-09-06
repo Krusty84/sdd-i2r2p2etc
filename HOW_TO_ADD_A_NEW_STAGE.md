@@ -500,6 +500,8 @@ description: ...
 ---
 ```
 
+Установленные skills находятся в `.agents/skills/idea2go-*`, ресурсы — в `.agents/idea2go/`. Исходные runtime-модули остаются в `common/plugin/runtime/`.
+
 Сохранить структуру существующих Idea2Go skills, включая маркеры пользовательского блока:
 
 ```markdown
@@ -515,7 +517,7 @@ Skill должен явно требовать:
 1. Прочитать `.agents/STATUS.json`.
 2. Проверить `currentStage === "architecture"`.
 3. Проверить, что `idea` и `requirements` имеют состояние `approved`, а `architecture` — `draft`.
-4. Прочитать `docs/IDEA.md`, `docs/REQUIREMENTS.md` и установленный `templates/architecture.md`.
+4. Прочитать `docs/IDEA.md`, `docs/REQUIREMENTS.md` и установленный `.agents/idea2go/templates/architecture.md`.
 5. Сохранить существующие стабильные `ARC-*` и выдавать новые номера без пропусков и повторного использования.
 6. Связать каждое архитектурное решение с существующими `REQ-*` и обеспечить покрытие всех требований.
 7. Записывать только `docs/ARCHITECTURE.md`.
@@ -559,12 +561,12 @@ Skills этапа `idea` менять необязательно, если их 
 
 В [`common/plugin/runtime/command-parser.mjs`](common/plugin/runtime/command-parser.mjs) менять ничего не требуется: parser принимает только два универсальных decision skill. Тесты контроллера должны подтвердить, что последовательные вызовы `$idea2go-approve` применяются к `idea`, `requirements`, `architecture` и `tasks` по мере изменения `currentStage`.
 
-### 12.2. Manifest и справка
+### 12.2. Установка, манифест дистрибутива и справка
 
 Обновить:
 
-- [`common/plugin/.codex-plugin/plugin.json`](common/plugin/.codex-plugin/plugin.json): описание, `defaultPrompt` и версию расширения;
-- [`package.json`](package.json): release-версию пакета, согласованную с версией plugin;
+- [`installer-lib.mjs`](installer-lib.mjs): добавить `architecture` в `SKILL_NAMES`, чтобы skill копировался в `.agents/skills/idea2go-architecture` и проверялся при preflight;
+- [`package.json`](package.json): release-версию пакета;
 - [`install.mjs`](install.mjs): обе последовательности этапов, список skills и подсказку после `requirements`;
 - [`README.md`](README.md): возможности, порядок работы и граф префиксов;
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): количество этапов, таблицу артефактов, data flow, traceability и известные ограничения.
@@ -585,7 +587,7 @@ Skills этапа `idea` менять необязательно, если их 
 | `trace-store.mjs` | Вычисляет допустимые пары соседних префиксов из workflow. |
 | `workflow.schema.json` | Уже принимает произвольный корректный stage ID, skill, пути и префикс. |
 | `trace.schema.json` | Уже принимает любой префикс вида `[A-Z][A-Z0-9]*`. |
-| `installer-lib.mjs` | Рекурсивно копирует весь common plugin и выбранные locale-директории. |
+| `installer-lib.mjs` | Копирует новые schemas/workflow/templates в `.agents/idea2go`; список устанавливаемых skills `SKILL_NAMES` обновляется отдельно. |
 
 Изменять эти компоненты нужно только если новый этап требует иной логики перехода, отдельной политики записи или несоседних trace-связей.
 
@@ -665,6 +667,8 @@ $idea2go-approve  # tasks
 bun test
 ```
 
+Добавить новые файлы в Git tracking, учесть удалённые файлы в индексе и обновить `bun run manifest:update` из итогового дерева. В манифесте не должно быть plugin manifest или marketplace. Повторить `bun test` после генерации манифеста.
+
 Затем проверить, что не остались устаревшие списки и связи:
 
 ```bash
@@ -688,9 +692,9 @@ rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \
 
 ## 16. Учесть уже установленные проекты
 
-Эта инструкция непосредственно покрывает исходники расширения и **новые установки**. Текущий installer работает только в режиме create-only и не обновляет существующую `.agents/` директорию.
+Эта инструкция непосредственно покрывает исходники расширения и **новые установки**. Текущий installer работает только в режиме create-only и не перезаписывает собственные установленные пути. Чужие skills в `.agents/skills/` допускаются.
 
-Если подключить новую версию plugin к старому проекту, старый `.agents/STATUS.json` не будет содержать `architecture` и перестанет соответствовать workflow. Простое изменение `workflow.json` без миграции поэтому небезопасно.
+Если вручную подключить новую версию ресурсов к старому проекту, старый `.agents/STATUS.json` не будет содержать `architecture` и перестанет соответствовать workflow. Простое изменение `workflow.json` без миграции поэтому небезопасно.
 
 Для поддержки существующих проектов нужен отдельный upgrade/migration механизм. Он должен как минимум:
 
@@ -706,3 +710,7 @@ rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \
 7. Обновить версии форматов, если требуется отличать старую и новую топологию.
 
 До появления такого механизма новую топологию следует проверять на чистых временных проектах и устанавливать только в новые проекты.
+
+Проверять новую установку в отдельном временном проекте и изолированном профиле Codex. После установки открыть новую сессию, проверить доверие к проекту и через `/hooks` разрешить определения `UserPromptSubmit` и `PreToolUse` из `.codex/hooks.json`. Автоматическое доверие не добавляется. Команды hooks содержат абсолютные пути к Bun и `.agents/idea2go/runtime/`; после перемещения проекта их нужно обновить и снова проверить доверие. Для запуска Codex из подкаталога нужен Git-проект; без Git запускать сессию в установленном корне.
+
+При переходе со старого локального plugin-формата сначала сохранить STATUS, TRACE и документы и отключить старый Idea2Go plugin в используемом профиле. Старые и новые hooks не должны быть активны одновременно: одна команда может обработаться дважды. Установщик не меняет глобальную регистрацию и отказывается от автоматической миграции. Подробный ручной переход описан в [README.md](README.md); механизмы обнаружения — в официальных [skills](https://learn.chatgpt.com/docs/build-skills) и [hooks](https://learn.chatgpt.com/docs/hooks).

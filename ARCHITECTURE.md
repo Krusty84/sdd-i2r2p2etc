@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository packages Idea2Go, a repository-local Codex CLI plugin for a human-controlled Specification-Driven Development (SDD) workflow. Version 1 has three ordered stages: `idea`, `requirements`, and `tasks`.
+This repository packages Idea2Go, a project-local Codex workflow package for a human-controlled Specification-Driven Development (SDD) workflow. Version 1 has three ordered stages: `idea`, `requirements`, and `tasks`.
 
 The system deliberately separates content generation from workflow control:
 
@@ -16,24 +16,24 @@ The installed project state lives in `.agents/STATUS.json`; each stage entry nam
 
 | Path | Responsibility |
 | --- | --- |
-| [`install.sh`](install.sh) | User-facing macOS/Linux installer. Checks Codex and Bun, offers Bun installation or upgrade when needed, asks for the locale, and launches the Bun installer. |
-| [`install.mjs`](install.mjs) | Bun installation entry point. Collects or accepts the locale, model, reasoning effort, and Internet-search permission, installs into the current project, registers the plugin with Codex, and prints the localized post-install quick reference. |
-| [`installer-lib.mjs`](installer-lib.mjs) | Selection validation, preflight checks, staged configuration and plugin assembly, rollback, Codex CLI registration, and manifest-checked distribution cleanup. |
+| [`install.sh`](install.sh) | User-facing macOS/Linux installer. Checks Bun, offers its installation or upgrade when needed, and forwards selections to the Bun installer. |
+| [`install.mjs`](install.mjs) | Bun installation entry point. Collects or accepts the locale, model, reasoning effort, and Internet-search permission, installs into the selected project, and prints the localized post-install quick reference. |
+| [`installer-lib.mjs`](installer-lib.mjs) | Selection validation, preflight checks, staged project configuration, resources and skill assembly, rollback, and manifest-checked distribution cleanup. |
 | [`update-manifest.mjs`](update-manifest.mjs) and [`distribution-manifest.json`](distribution-manifest.json) | Maintainer command and versioned SHA-256 reference for tracked distribution files eligible for cleanup. |
-| [`common/config/`](common/config) | Locale-neutral initial `STATUS.json`, `TRACE.json`, and repository-local marketplace definition. |
-| [`common/plugin/`](common/plugin) | Plugin manifest, hooks, runtime, workflow definition, and schemas shared by every locale. |
+| [`common/config/`](common/config) | Locale-neutral initial `STATUS.json` and `TRACE.json`. |
+| [`common/plugin/`](common/plugin) | Source hook definition, runtime, workflow definition, and schemas shared by every locale; the source directory name is retained for import stability. |
 | [`locales/en/`](locales/en) and [`locales/ru/`](locales/ru) | Localized skills, templates, display metadata, and runtime messages. |
 | [`tests/`](tests) | Unit, installer, hook, controller, traceability, and Codex CLI integration tests. |
 
-Installation combines `common/plugin/` with exactly one locale under `.agents/plugins/idea2go-workflow/`. It also creates `.agents/STATUS.json`, `.agents/TRACE.json`, `.agents/config.json`, `.agents/plugins/marketplace.json`, and `.codex/config.toml`. The Idea2Go config stores the locale and independent `webSearch.<stage>` booleans; the Codex config stores the selected model and reasoning effort. Authoring skills read their own search value on every invocation. This source/installed-layout distinction is important: runtime paths in the plugin are resolved relative to the installed plugin root, not this development repository.
+Installation copies `common/plugin/{runtime,schemas,workflow}` and the selected locale's `templates/` and `messages/` into `.agents/idea2go/`. Exactly five localized skills, including `agents/openai.yaml` and `allow_implicit_invocation: false`, go into `.agents/skills/`. The installer creates `.agents/STATUS.json`, `.agents/TRACE.json`, `.agents/config.json`, `.codex/hooks.json`, `.codex/config.toml`, and `Idea2Go-Validator`. It returns `targetRoot`, `resourceRoot`, `skillsRoot`, `hooksPath`, `codexConfigPath`, and `validatorPath`; no marketplace path is returned. The Idea2Go config retains locale and independent `webSearch.<stage>` booleans; the Codex config contains only the selected model and effort. Runtime modules stay at their existing source paths. Internal `pluginRoot` parameters and `PLUGIN_ROOT` still mean the resource root resolved relative to the runtime file; they do not depend on a Codex plugin API.
 
 ## Main runtime components
 
 ### Hook boundary
 
-[`common/plugin/hooks/hooks.json`](common/plugin/hooks/hooks.json) registers two command hooks:
+[`common/plugin/hooks/hooks.json`](common/plugin/hooks/hooks.json) is the generator input for two project command hooks. Its `command` fields are handler paths relative to the resource root, not executable shell commands. The installer preserves events, matcher, timeout and status messages, and substitutes shell-quoted canonical absolute paths to the installing Bun executable and final handlers in `.codex/hooks.json`:
 
-- `UserPromptSubmit` invokes [`user-prompt-submit.mjs`](common/plugin/runtime/user-prompt-submit.mjs). Non-Idea2Go prompts continue normally. The closed grammar in [`command-parser.mjs`](common/plugin/runtime/command-parser.mjs) accepts the short `$idea2go-approve` and `$idea2go-reject` forms and the corresponding plugin-qualified `$idea2go-workflow:idea2go-*` forms emitted by Codex skill selection; valid inputs are executed and blocked from reaching the model, while malformed decision candidates are rejected.
+- `UserPromptSubmit` invokes [`user-prompt-submit.mjs`](common/plugin/runtime/user-prompt-submit.mjs). Non-Idea2Go prompts continue normally. The closed grammar in [`command-parser.mjs`](common/plugin/runtime/command-parser.mjs) accepts the short `$idea2go-approve` and `$idea2go-reject` forms with the old qualified forms accepted only for compatibility; valid inputs are executed and blocked from reaching the model, while malformed decision candidates are rejected.
 - `PreToolUse` invokes [`pre-tool-use.mjs`](common/plugin/runtime/pre-tool-use.mjs) for `Bash`, `apply_patch`, `Edit`, and `Write`. It fails closed when it cannot prove a write is safe, permits only the current draft artifact, rejects artifact deletion or moves, and accepts only a conservative set of read-only shell commands.
 
 Both hooks receive JSON on standard input and return Codex hook JSON on standard output. Hook trust remains under Codex and user control.
@@ -98,8 +98,8 @@ Locale selection happens once at installation. English and Russian installations
 ### Decision invocation
 
 1. The human submits exactly `$idea2go-approve` or `$idea2go-reject`, either as plain text or by selecting the corresponding Idea2Go skill in Codex.
-2. `UserPromptSubmit` receives either the short form or Codex's plugin-qualified form, recognizes the candidate, and loads the workflow definition.
-3. The command parser maps both exact forms to `approve` or `reject` without accepting a stage argument or another plugin namespace.
+2. `UserPromptSubmit` receives the short command (legacy qualified forms remain compatible), recognizes the candidate, and loads the workflow definition.
+3. The command parser maps exact forms to `approve` or `reject` without accepting a stage argument or another plugin namespace.
 4. The controller reads and validates `STATUS.json` and `TRACE.json`. State-changing commands are rejected in `bypassPermissions` mode.
 5. The controller uses `STATUS.json.currentStage` as the decision target. For `approve`, the validator parses all artifacts through that stage, checks earlier approved artifacts and stored links, then records IDs, the content digest, and normalized links in `TRACE.json`.
 6. Rejection removes the rejected stage's links from `TRACE.json`; ordinary write failures restore the previous trace before the command exits.
@@ -118,14 +118,13 @@ Locale selection happens once at installation. English and Russian installations
 
 ### Installation
 
-1. [`install.sh`](install.sh) checks the operating system and Codex CLI, locates Bun 1.4+, and asks permission before installing or upgrading Bun.
-2. The shell installer asks for the locale and passes it to [`install.mjs`](install.mjs), which asks for a model, a compatible reasoning effort, and permission for focused Internet search. Direct Bun invocation accepts the same four values as CLI options or asks for any omitted selection.
-3. [`installer-lib.mjs`](installer-lib.mjs) validates compatible model and effort values, verifies every owned target is absent, and checks that existing `.agents/`, `.agents/plugins/`, and `.codex/` parents are real directories.
-4. Common files, selected localized files, the uniform initial web-search policy, and the Codex model configuration are assembled in a temporary directory inside the target project.
-5. The staged files are renamed into `.agents/` and `.codex/`; partial commits are rolled back without removing unrelated content from either existing directory.
-6. The installer registers the repository marketplace and `idea2go-workflow@idea2go-local` through the Codex CLI. A registration failure leaves the installed files in place and prints supported manual commands.
-7. When the installer itself is located at the target root, successful registration is followed by cleanup using the shipped `distribution-manifest.json`. Before deleting anything, the installer validates the complete schema version 1 manifest, unique canonical relative paths within the fixed cleanup areas, and SHA-256 syntax. Only listed regular files with matching hashes are unlinked; changed files, unknown content, and symlinks are preserved. Parent directories are checked with `lstat`, and only empty directories associated with listed files are removed using `rmdir`. The manifest, installed `.agents/` and `.codex/` trees, `README.md`, `LICENSE`, and `.git/` remain. Missing, unreadable, or invalid manifests skip all cleanup with a warning and leave the installed plugin available. External-source installations and registration failures skip cleanup.
-8. Cleanup returns `{ removed, preserved, warnings }`: removed file paths, preserved paths within cleanup areas (an unknown directory is reported once without traversal), and warning messages. Missing files and removed empty directories are not counted; skipped cleanup returns empty path arrays. `install.mjs` reports counts and warnings, then prints the locale-specific quick reference covering hook trust, stage order, `STATUS.json`, authoring skills, `$idea2go-approve`, and `$idea2go-reject`.
+1. With no arguments, [`install.sh`](install.sh) prints an example command and asks whether to continue interactively; refusal, Enter, or EOF exits before setup. With arguments or after confirmation, it checks the operating system, locates Bun 1.4+, and asks permission before installing or upgrading Bun. Installation never invokes Codex.
+2. [`install.mjs`](install.mjs) accepts the target (defaulting to the current directory) and accepts or asks for the locale, model, compatible reasoning effort, and Internet-search permission.
+3. [`installer-lib.mjs`](installer-lib.mjs) canonicalizes the target and validates selections and owned paths before writing. Existing `.agents/`, `.agents/skills/`, and `.codex/` parents must be ordinary directories. Only owned resource/state/config files, the five skill directories, and the Validator conflict. A legacy `.agents/plugins/idea2go-workflow` installation stops with an explicit no-migration error; no global registration is changed.
+4. The installer assembles all resources, selected localized files, model config, and generated project hooks in a temporary directory inside the target. The generated commands reference final paths, including correctly quoted spaces, Cyrillic text, and apostrophes.
+5. A second preflight precedes commit. Staged targets are renamed into place; a partial commit rolls back only its targets and removes only empty parent directories it created. In-place installation keeps the existing special backup/restore handling for the distribution's own `.codex/config.toml`. There is no user-config merge.
+6. Successful transactional in-place installation is followed by cleanup using the shipped `distribution-manifest.json`. Before deleting anything, the installer validates the complete schema version 1 manifest, unique canonical relative paths within fixed cleanup areas, and SHA-256 syntax. Only listed regular files with matching hashes are unlinked; changed files, unknown content, and symlinks are preserved. Parent directories are checked with `lstat`, and only empty directories associated with listed files are removed using `rmdir`. The manifest, installed `.agents/` and `.codex/` trees, `README.md`, `LICENSE`, and `.git/` remain. Invalid or missing manifests skip cleanup with a warning. Failed transactions and external installations do not clean distribution sources.
+7. Cleanup returns `{ removed, preserved, warnings }`. The CLI reports paths to the installed resources, skills, hooks, configuration and Validator, followed by counts, warnings, and localized workflow instructions. Users open a new session, verify project trust, and review both hook definitions with `/hooks`. The installer does not grant trust.
 
 ## Key design decisions
 
@@ -135,14 +134,14 @@ Locale selection happens once at installation. English and Russian installations
 - **Declarative stage order:** the workflow file drives stage lookup, successors, artifact paths, schemas, and `currentStage` decision targeting. Runtime semantic parsers still define the three v1 record shapes.
 - **Localized presentation, stable data:** language-specific assets are selected mechanically at install time while persisted identifiers and runtime semantics remain language-neutral.
 - **Crash-resistant runtime writes:** exclusive transition locking, optimistic status revisions, synced temporary files, atomic per-file renames, and trace rollback on ordinary status-write failure avoid partially written runtime JSON.
-- **No runtime package dependencies:** the plugin uses Bun's built-in Node.js compatibility modules and an in-repository schema subset, reducing installation surface and keeping hooks self-contained.
+- **No runtime package dependencies:** the package uses Bun's built-in Node.js compatibility modules and an in-repository schema subset, reducing installation surface and keeping hooks self-contained.
 
 ## External dependencies and integrations
 
 - Bun 1.4.0 or newer is required by [`package.json`](package.json) and enforced by the installer.
-- Codex CLI provides plugin marketplace registration, plugin discovery, skill invocation, hook execution, hook trust, and the hook payload/response contract.
+- Codex provides native project skill discovery, project configuration, hook execution and trust, and the hook payload/response contract; no marketplace or plugin cache is involved. See [skills](https://learn.chatgpt.com/docs/build-skills) and [hooks](https://learn.chatgpt.com/docs/hooks).
 - The installer and deterministic runtime have no third-party package dependencies and make no network calls during normal operation. Each authoring skill separately instructs Codex whether to perform focused Internet research according to `.agents/config.json`; this policy does not remove the network tool itself.
-- The integration test expects a `codex` executable and uses a temporary `CODEX_HOME` so it does not change the developer's normal Codex configuration.
+- The integration tests expect a `codex` executable with `skills/list`, `hooks/list`, and project hook support (verified with 0.151.0), plus permission to listen on loopback, and use a temporary `CODEX_HOME` so they do not change the developer's normal Codex configuration.
 
 ## Build and validation notes
 
@@ -150,7 +149,7 @@ There is no compilation or bundling step. Run these checks from the repository r
 
 - `bun test` runs the complete Bun test suite.
 - `bun run test:unit` runs the non-integration tests in `tests/*.test.mjs`.
-- `bun run test:integration` exercises repository-local marketplace resolution, plugin installation, skill discovery, and real hook execution through the installed plugin.
+- `bun run test:integration` uses the real Codex app-server to inspect project skills and both hook definitions, approve exact hook hashes in a disposable profile, and run actual prompt/tool events through installed handlers. A scripted loopback Responses endpoint supplies authoring patches and the untrusted decision-skill response; it tests host wiring and fallback instruction delivery, not a remote model's reasoning.
 - `bun run manifest:update` builds the versioned cleanup reference from Git-tracked regular files in the allowed distribution areas, using their current working-tree bytes. Add new files to Git tracking first, run the command after all source/test/documentation changes, then review and commit the manifest together with the distribution. Installation never invokes this generator.
 
 Run the interactive installer from a target project with `/path/to/install.sh`. Direct `bun /path/to/install.mjs` remains available and supports `--locale`, `--model`, `--reasoning-effort`, and `--web-search` for non-interactive use.
@@ -161,6 +160,9 @@ When changing a schema, template, or workflow entry, update both locales and the
 
 ## Known constraints
 
+- Hook commands contain absolute Bun and handler paths. Moving a project or Bun requires manually updating `.codex/hooks.json` and reviewing the new hook hashes.
+- Codex parent-directory discovery follows Git repository boundaries. Start from the installed root for projects without Git; the installer does not initialize Git or change global discovery settings.
+- Legacy plugin installations are not migrated. Disable old Idea2Go in the active profile before enabling project hooks to prevent duplicate processing; follow the manual transition in [README.md](README.md).
 - Version 1 has no rollback from an approved stage.
 - Adding a stage is not purely a workflow JSON change. The initial `STATUS.json`, status schema, localized assets, artifact schema, and—when introducing a new record shape or prefix—the artifact parser must also change.
 - The repository schema validator implements only the JSON Schema keywords used by the checked-in schemas; it is not a general Draft 2020-12 implementation.

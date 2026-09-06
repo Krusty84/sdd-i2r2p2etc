@@ -6,8 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$PLUGIN_ROOT/runtime/user-prompt-submit.mjs\"",
-            "commandWindows": "bun \"%PLUGIN_ROOT%\\runtime\\user-prompt-submit.mjs\"",
+            "command": "runtime/user-prompt-submit.mjs",
             "timeout": 10,
             "statusMessage": "Processing Idea2Go command"
           }
@@ -20,8 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$PLUGIN_ROOT/runtime/pre-tool-use.mjs\"",
-            "commandWindows": "bun \"%PLUGIN_ROOT%\\runtime\\pre-tool-use.mjs\"",
+            "command": "runtime/pre-tool-use.mjs",
             "timeout": 10,
             "statusMessage": "Checking Idea2Go filesystem policy"
           }

@@ -3,11 +3,11 @@
   "files": [
     {
       "path": "ARCHITECTURE.md",
-      "sha256": "1dd3af035c1a056428cbcc4758aed05105ff1d5822f065aef22c8dcac16514ec"
+      "sha256": "e182a727a3d58b64706d3c6fc7518eddc3a3ce394c2cd2bb3ebdf191952e51f8"
     },
     {
       "path": "HOW_TO_ADD_A_NEW_STAGE.md",
-      "sha256": "32e50d4e16e698ac544656297631aba5315d154aeec7e5a7ffa663ff8a55bcb6"
+      "sha256": "115f17f59679f73c86e2ee4fa6687b1cdf4abc21d3abf60b2292800108320dfa"
     },
     {
       "path": "common/config/STATUS.json",
@@ -18,16 +18,8 @@
       "sha256": "b91854e0089409fb83954b0cb1ada72d77a6a8eb808d4a4c20385bfb3b0f7348"
     },
     {
-      "path": "common/config/marketplace.json",
-      "sha256": "a2f5cbc674c9eb3785f48a056db76dc31279606752d92f6935f729df92cd89cd"
-    },
-    {
-      "path": "common/plugin/.codex-plugin/plugin.json",
-      "sha256": "938a5bf2d5bd5d6cc6bc347f1d429481a75ec680e0c6b4a85f727a20f64c7453"
-    },
-    {
       "path": "common/plugin/hooks/hooks.json",
-      "sha256": "438074886a438c47c1319947b7d09e7d1d4da8422a063eb349e4fac570965294"
+      "sha256": "fbc22630f1d8d53baf4d3a4ed618c34a115d544ef8b870fcd3a3cced41de186e"
     },
     {
       "path": "common/plugin/runtime/artifact-parser.mjs",
@@ -119,19 +111,19 @@
     },
     {
       "path": "common/utility/Idea2Go-Validator",
-      "sha256": "738623f7a1dddbb36b8b1819cf47e19d9a79e37ac717df3d00328cc89b4798d1"
+      "sha256": "77b0500baf76398dc188413f453794318a8ae282e02f882bffaff8f185cc2eed"
     },
     {
       "path": "install.mjs",
-      "sha256": "bb374d99434a28dd9c6ca493dbf6be85f4654b3bd91440c56278e00f041d550b"
+      "sha256": "8e3fb78648aec308d02b8516b5e53c4bbac006bf4e21d6d3bf4f2e30137f2176"
     },
     {
       "path": "install.sh",
-      "sha256": "7b66ebcb53ce9c36cc848467e81b15ab34aa1eb1a26982dcc42390e76f8be0cc"
+      "sha256": "0f572661f1e9a60ca3702b4794f8a7ee096e4b092607d8500d6f46776c62e5ef"
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "89c2b60b50669cdb3eaa37825ba4e24d938bae67e48ada60f15e882bb2ef98d8"
+      "sha256": "990024bef94194722c3f25cfd617b4ffaa4f983150f5cbe775b1f2c2bdb10642"
     },
     {
       "path": "locales/en/messages/messages.json",
@@ -139,7 +131,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-approve/SKILL.md",
-      "sha256": "875d2f242559086a9d05752fc0ba456c5fa3665a576517f10374447da3713304"
+      "sha256": "70dda1a3eae8a86b8d67fb5f4585050466261ff817494946fc12947f11307693"
     },
     {
       "path": "locales/en/skills/idea2go-approve/agents/openai.yaml",
@@ -147,7 +139,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-idea/SKILL.md",
-      "sha256": "8893e534cc9e9a1e981be043b12f431bccf586dd41284e6f3918548c2da15c4e"
+      "sha256": "a59c53283a27500eb6589df0ebdc406a2e62a9e621cda39a1680ea849db8f500"
     },
     {
       "path": "locales/en/skills/idea2go-idea/agents/openai.yaml",
@@ -155,7 +147,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-reject/SKILL.md",
-      "sha256": "6ac4c35f389bd1531169dade9db258ba4e4c5e1287476d51ea43fa79538bced6"
+      "sha256": "38ba7965416a180579445d62cab816166a41f9c329f0519b9d023428464a34c7"
     },
     {
       "path": "locales/en/skills/idea2go-reject/agents/openai.yaml",
@@ -163,7 +155,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-requirements/SKILL.md",
-      "sha256": "8af0eb85174392861b6a4c51150462d9212df517b2d8974deccac9884004c79b"
+      "sha256": "2a8fe18df0db824fba44be0a5c7abaa0db16555bb01039eaf632d7ac071d6fba"
     },
     {
       "path": "locales/en/skills/idea2go-requirements/agents/openai.yaml",
@@ -171,7 +163,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-tasks/SKILL.md",
-      "sha256": "039642b6cc2e5cb3c0b344904400e0bec104c67406342edaeb3afaccdf6eddaa"
+      "sha256": "779915dd55938e4ec0ad686f0e1225946cb7e6ac8f37eeba6498d82c7f56cc70"
     },
     {
       "path": "locales/en/skills/idea2go-tasks/agents/openai.yaml",
@@ -195,7 +187,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-approve/SKILL.md",
-      "sha256": "03ff312f73a50738bc45dbea6e42eef3c472be83a39aea0f60135d2d89d11c71"
+      "sha256": "69808b44465749e82c037c1b8fbf4ea378620fafff81019820a5a2a531117e04"
     },
     {
       "path": "locales/ru/skills/idea2go-approve/agents/openai.yaml",
@@ -203,7 +195,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-idea/SKILL.md",
-      "sha256": "8fe98cd3e5a530bb333b34ccd2f9a3ae471bae5c7803e430769d02952516500d"
+      "sha256": "a3665988c9ce038a526800798aacadb29d5c51f72a407622541460d69a5d8255"
     },
     {
       "path": "locales/ru/skills/idea2go-idea/agents/openai.yaml",
@@ -211,7 +203,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-reject/SKILL.md",
-      "sha256": "00d24183ece17abc792ec0c0772ef26920b7401dabeb2961c7f127e71fe26516"
+      "sha256": "a92f60c8011240cdaee8731d059b368b8c51e448d1a1022a64afa40196f4516c"
     },
     {
       "path": "locales/ru/skills/idea2go-reject/agents/openai.yaml",
@@ -219,7 +211,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/SKILL.md",
-      "sha256": "35c0ba12db6a3cf967a0cb9aa282b03ee8bd12ce96581f4bab1286db95ad0460"
+      "sha256": "6502b92b5c28f04abb5415c95cbb1047160a7eebba3b614742ecf7d475892f99"
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/agents/openai.yaml",
@@ -227,7 +219,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-tasks/SKILL.md",
-      "sha256": "69ee2134c08aa104a721044e991358564a7a06029196b078492670f6c758dc03"
+      "sha256": "a39811a9b17032951ebd5c5a6d5f73f641fcbeab5afe8a7036e363e95cf6ff50"
     },
     {
       "path": "locales/ru/skills/idea2go-tasks/agents/openai.yaml",
@@ -259,7 +251,7 @@
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "9f9ad4d0e06453753a7b6c0805788e6de0731de3836b5ac11933ab127e200ed2"
+      "sha256": "f72e00410611cf861a979f0b01ace1a73b7e99efd0ad3d895b53a3191e75dc63"
     },
     {
       "path": "tests/hooks.test.mjs",
@@ -271,15 +263,23 @@
     },
     {
       "path": "tests/install-script.test.mjs",
-      "sha256": "a6fa5d15fc5cd3175f0bdd0539ac80dbb03c53d7d0d8e145b9a853d0412d1a6e"
+      "sha256": "906160a8cd23669cf4ec5e11ebfa19278c05fd4aafe4c2f4392819f2c5be9286"
+    },
+    {
+      "path": "tests/installation-transaction.test.mjs",
+      "sha256": "f39a9053bdda2e18bd59da108e6f590e7b65ec8d185b6268a6df80328329b7d5"
     },
     {
       "path": "tests/installer.test.mjs",
-      "sha256": "d24baaeec18ee1d93ae6bcb4c6719a153ce843509af1380adc7ac380e4a866cd"
+      "sha256": "96b43dae9953de8e17f404ae97ac32e4694b2432efc11d7a05e87f17e0594656"
     },
     {
       "path": "tests/integration/codex-cli.test.mjs",
-      "sha256": "528c7395c5be967c5e31c7a2b93539125836d9229e692420b9e007e2a5773796"
+      "sha256": "18b1ab01a62e60a5776fded8aa6e057d5a12b289d1f775790cc9fdaf48b0ce10"
+    },
+    {
+      "path": "tests/integration/codex-driver.mjs",
+      "sha256": "43c03fb40f628c4aaa8e385101abd83e1a1382e72819a7b954c443558bb71bc0"
     },
     {
       "path": "tests/standalone-validator.test.mjs",

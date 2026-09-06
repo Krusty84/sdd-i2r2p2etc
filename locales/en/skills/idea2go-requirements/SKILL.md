@@ -21,7 +21,7 @@ Before any stage work:
 2. Read `.agents/config.json` and verify that `webSearch.requirements` is a boolean. If `webSearch` is absent in a legacy installation, treat `webSearch.requirements` as `false`.
 3. Verify that `currentStage` is `requirements`.
 4. Verify that `idea.state` is `approved` and `requirements.state` is `draft`.
-5. Read `docs/IDEA.md` and `.agents/plugins/idea2go-workflow/templates/requirements.md`.
+5. Read `docs/IDEA.md` and `.agents/idea2go/templates/requirements.md`.
 6. If `docs/REQUIREMENTS.md` exists, preserve every stable `REQ-*` identifier.
 
 If any precondition fails, do not modify an artifact.

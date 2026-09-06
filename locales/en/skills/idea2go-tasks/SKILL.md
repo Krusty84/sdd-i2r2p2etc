@@ -21,7 +21,7 @@ Before any stage work:
 2. Read `.agents/config.json` and verify that `webSearch.tasks` is a boolean. If `webSearch` is absent in a legacy installation, treat `webSearch.tasks` as `false`.
 3. Verify that `currentStage` is `tasks`.
 4. Verify that `idea.state` and `requirements.state` are `approved`, and `tasks.state` is `draft`.
-5. Read `docs/IDEA.md`, `docs/REQUIREMENTS.md`, and `.agents/plugins/idea2go-workflow/templates/tasks.md`.
+5. Read `docs/IDEA.md`, `docs/REQUIREMENTS.md`, and `.agents/idea2go/templates/tasks.md`.
 6. If `docs/TASKS.md` exists, preserve every stable `TASK-*` identifier.
 
 If any precondition fails, do not modify an artifact.

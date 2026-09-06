@@ -1,212 +1,168 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm
-} from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { access, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
-import {
-  copyDistribution,
-  createInstalledProject,
-  readJson,
-  removeProject,
-  VALID_IDEA_EN,
-  writeArtifact
-} from "../helpers.mjs";
+import { installToProject, SKILL_NAMES } from "../../installer-lib.mjs";
+import { copyDistribution, readJson, VALID_IDEA_EN, VALID_IDEA_RU,
+  VALID_REQUIREMENTS_EN, VALID_TASKS_EN, writeArtifact } from "../helpers.mjs";
+import { codexClient, configureProfile, message, modelFixture, patchReply, trustHooks, trustProjects } from "./codex-driver.mjs";
 
-function run(command, args, { cwd, env, stdin } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, ...env },
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", chunk => { stdout += chunk; });
-    child.stderr.on("data", chunk => { stderr += chunk; });
-    child.on("error", reject);
-    child.on("close", code => {
-      if (code === 0) {
-        resolve({ stdout, stderr });
-      } else {
-        reject(new Error(`${command} exited with ${code}: ${stderr || stdout}`));
-      }
-    });
-    child.stdin.end(stdin ?? "");
+async function fixture() {
+  const base = await realpath(await mkdtemp(path.join(os.tmpdir(), "idea2go-codex-")));
+  const home = path.join(base, "profile");
+  const outside = path.join(base, "outside");
+  await mkdir(home);
+  await mkdir(outside);
+  const model = modelFixture();
+  const clients = [];
+  onTestFinished(async () => {
+    clients.forEach(client => client.close());
+    model.close();
+    await rm(base, { recursive: true, force: true });
   });
+  await configureProfile(home, model);
+  return { base, home, outside, model, async connect(cwd) {
+    const client = await codexClient(home, cwd);
+    clients.push(client);
+    return client;
+  } };
 }
 
-async function runHook(script, cwd, payload) {
-  const result = await run(process.execPath, [script], {
-    cwd,
-    stdin: JSON.stringify(payload)
-  });
-  return JSON.parse(result.stdout);
+const ownSkills = listing => listing.data[0].skills.filter(skill => skill.name.startsWith("idea2go-"));
+const status = root => readJson(path.join(root, ".agents", "STATUS.json"));
+const hookRuns = (result, name) => result.events.filter(event => event.method === "hook/completed" && event.params.run.eventName === name);
+async function start(client, cwd) {
+  const result = await client.rpc("thread/start", { cwd, approvalPolicy: "on-request", sandbox: "workspace-write",
+    config: { "features.code_mode": false } });
+  return result.thread.id;
 }
-
-test("Codex CLI resolves, installs, and runs the repo-local .agents plugin", async () => {
-  const project = await createInstalledProject("en");
-  const codexHome = await mkdtemp(path.join(os.tmpdir(), "idea2go-codex-home-"));
-  onTestFinished(() => Promise.all([
-    removeProject(project.root),
-    rm(codexHome, { recursive: true, force: true })
-  ]));
-  const env = { CODEX_HOME: codexHome };
-
-  const version = await run("codex", ["--version"], { cwd: project.root, env });
-  assert.match(version.stdout, /^codex-cli 0\.147\.0|^codex-cli /);
-
-  const marketplaceResult = JSON.parse((await run(
-    "codex",
-    ["plugin", "marketplace", "add", project.root, "--json"],
-    { cwd: project.root, env }
-  )).stdout);
-  assert.equal(marketplaceResult.marketplaceName, "idea2go-local");
-  assert.equal(
-    await realpath(marketplaceResult.installedRoot),
-    await realpath(project.root)
-  );
-
-  const installResult = JSON.parse((await run(
-    "codex",
-    ["plugin", "add", "idea2go-workflow@idea2go-local", "--json"],
-    { cwd: project.root, env }
-  )).stdout);
-  const installedPath = installResult.installedPath;
-
-  const listing = JSON.parse((await run(
-    "codex",
-    ["plugin", "list", "--available", "--json"],
-    { cwd: project.root, env }
-  )).stdout);
-  assert.equal(
-    await realpath(listing.installed[0].source.path),
-    await realpath(project.pluginRoot)
-  );
-  assert.match(listing.installed[0].source.path, /\.agents\/plugins\/idea2go-workflow$/);
-
-  for (const skill of [
-    "idea2go-idea",
-    "idea2go-requirements",
-    "idea2go-tasks",
-    "idea2go-approve",
-    "idea2go-reject"
-  ]) {
-    await access(path.join(installedPath, "skills", skill, "SKILL.md"));
-    const metadata = await readFile(
-      path.join(installedPath, "skills", skill, "agents", "openai.yaml"),
-      "utf8"
-    );
-    assert.match(metadata, /allow_implicit_invocation:\s*false/);
+async function assertDiscovery(client, project, cwd = project.targetRoot) {
+  const listing = await client.rpc("skills/list", { cwds: [cwd], forceReload: true });
+  assert.deepEqual(listing.data[0].errors, []);
+  const skills = ownSkills(listing);
+  assert.deepEqual(skills.map(skill => skill.name).sort(), [...SKILL_NAMES].sort());
+  for (const skill of skills) {
+    assert.equal(skill.path, path.join(project.skillsRoot, skill.name, "SKILL.md"));
+    assert.equal(skill.scope, "repo");
+    assert.equal(skill.enabled, true);
+    assert.equal(skill.pluginId, null);
   }
+  const hooks = (await client.rpc("hooks/list", { cwds: [cwd] })).data[0];
+  assert.deepEqual(hooks.errors, []);
+  assert.deepEqual(hooks.hooks.map(hook => hook.eventName).sort(), ["preToolUse", "userPromptSubmit"]);
+  for (const hook of hooks.hooks) {
+    assert.equal(hook.source, "project");
+    assert.equal(hook.sourcePath, project.hooksPath);
+    assert.equal(hook.pluginId, null);
+    assert.equal(hook.timeoutSec, 10);
+  }
+  return { skills, hooks: hooks.hooks };
+}
 
-  const userPromptHook = path.join(installedPath, "runtime", "user-prompt-submit.mjs");
-  const statusResult = await runHook(userPromptHook, project.root, {
-    cwd: project.root,
-    prompt: "idea2go status",
-    permission_mode: "default"
-  });
-  assert.deepEqual(statusResult, { continue: true });
+test("Codex discovers project skills and both hooks, respects trust, and isolates EN/RU", async () => {
+  const f = await fixture();
+  const projects = [];
+  for (const [locale, dirname] of [["en", "EN owner's project"], ["ru", "RU проект с пробелами"]]) {
+    const root = path.join(f.base, dirname);
+    await mkdir(root);
+    execFileSync("git", ["init", "--quiet"], { cwd: root });
+    projects.push(await installToProject({ targetRoot: root, locale }));
+  }
+  const [en, ru] = projects;
+  const client = await f.connect(f.outside);
+  const untrusted = (await client.rpc("hooks/list", { cwds: [en.targetRoot] })).data[0];
+  assert.deepEqual(untrusted.hooks, []);
+  await trustProjects(f.home, projects.map(project => project.targetRoot));
+  const discovered = [];
+  for (const project of projects) {
+    const subdir = path.join(project.targetRoot, "nested", "work");
+    await mkdir(subdir, { recursive: true });
+    discovered.push(await assertDiscovery(client, project, subdir));
+    assert.ok(discovered.at(-1).hooks.every(hook => hook.trustStatus === "untrusted"));
+  }
+  await writeArtifact(en.targetRoot, "IDEA.md", VALID_IDEA_EN);
+  await writeArtifact(ru.targetRoot, "IDEA.md", VALID_IDEA_RU);
+  const before = await status(en.targetRoot);
+  const approve = discovered[0].skills.find(skill => skill.name === "idea2go-approve");
+  const warning = "Approval was not applied. Verify project trust and Idea2Go hooks with /hooks, then invoke $idea2go-approve again.";
+  f.model.replies.push(message(warning));
+  const denied = await client.turn(await start(client, en.targetRoot), "$idea2go-approve", approve);
+  assert.equal(denied.turn.status, "completed", JSON.stringify(denied));
+  assert.deepEqual(await status(en.targetRoot), before);
+  assert.equal(hookRuns(denied, "userPromptSubmit").length, 0);
+  const modelInput = JSON.stringify(f.model.requests.at(-1));
+  assert.ok(modelInput.includes("Tell the user that approval was not applied"), "Codex must load the actual decision skill fallback");
+  assert.ok(JSON.stringify(denied.events).includes(warning));
 
-  const illegalApproval = await runHook(userPromptHook, project.root, {
-    cwd: project.root,
-    prompt: "idea2go approve idea",
-    permission_mode: "default"
-  });
-  assert.deepEqual(illegalApproval, { continue: true });
-  assert.equal((await readJson(path.join(project.root, ".agents", "STATUS.json"))).revision, 0);
-  assert.deepEqual(await readJson(path.join(project.root, ".agents", "TRACE.json")), {
-    schemaVersion: 1,
-    links: []
-  });
+  await trustHooks(f.home, discovered.flatMap(result => result.hooks));
+  const untouched = await readFile(path.join(ru.targetRoot, ".agents", "STATUS.json"));
+  for (const [index, project] of projects.entries()) {
+    const fresh = await assertDiscovery(client, project);
+    assert.ok(fresh.hooks.every(hook => hook.trustStatus === "trusted"));
+    const requestsBefore = f.model.requests.length;
+    const cwd = path.join(project.targetRoot, "nested", "work");
+    const accepted = await client.turn(await start(client, cwd), "$idea2go-approve");
+    const runs = hookRuns(accepted, "userPromptSubmit");
+    assert.equal(runs.length, 1, JSON.stringify(accepted));
+    assert.equal(runs[0].params.run.sourcePath, project.hooksPath);
+    assert.equal(f.model.requests.length, requestsBefore, "Approval is handled by runtime before inference");
+    const updated = await status(project.targetRoot);
+    assert.equal(updated.revision, 1, JSON.stringify(accepted));
+    assert.equal(updated.stages.idea.state, "approved");
+    assert.equal(updated.stages.requirements.state, "draft");
+    if (index === 0) assert.deepEqual(await readFile(path.join(ru.targetRoot, ".agents", "STATUS.json")), untouched);
+  }
+  assert.deepEqual(ownSkills(await client.rpc("skills/list", { cwds: [f.outside], forceReload: true })), []);
+  assert.deepEqual((await client.rpc("hooks/list", { cwds: [f.outside] })).data[0].hooks, []);
+  await assert.rejects(access(path.join(f.home, "plugins", "cache")), { code: "ENOENT" });
+}, 60000);
 
-  await writeArtifact(project.root, "IDEA.md", VALID_IDEA_EN);
-  await runHook(userPromptHook, project.root, {
-    cwd: project.root,
-    prompt: "$idea2go-approve",
-    permission_mode: "default"
-  });
-  const approved = await readJson(path.join(project.root, ".agents", "STATUS.json"));
-  assert.equal(approved.revision, 1);
-  assert.equal(approved.stages.idea.state, "approved");
-  assert.equal(approved.stages.requirements.state, "draft");
-  assert.deepEqual(await readJson(path.join(project.root, ".agents", "TRACE.json")), {
-    schemaVersion: 1,
-    links: []
-  });
-
-  const preToolHook = path.join(installedPath, "runtime", "pre-tool-use.mjs");
-  const deniedWrite = await runHook(preToolHook, project.root, {
-    cwd: project.root,
-    tool_name: "apply_patch",
-    tool_input: {
-      command: "*** Begin Patch\n*** Update File: .agents/STATUS.json\n@@\n-old\n+new\n*** End Patch"
-    }
-  });
-  assert.equal(
-    deniedWrite.hookSpecificOutput.permissionDecision,
-    "deny"
-  );
-
-  const deniedTraceWrite = await runHook(preToolHook, project.root, {
-    cwd: project.root,
-    tool_name: "apply_patch",
-    tool_input: {
-      command: "*** Begin Patch\n*** Update File: .agents/TRACE.json\n@@\n-old\n+new\n*** End Patch"
-    }
-  });
-  assert.equal(
-    deniedTraceWrite.hookSpecificOutput.permissionDecision,
-    "deny"
-  );
-
-  const config = await readFile(path.join(codexHome, "config.toml"), "utf8");
-  assert.doesNotMatch(config, /danger-full-access|bypassPermissions|bypass-hook-trust/);
-  assert.doesNotMatch(config, /trusted.*hook|hook.*trusted/i);
-});
-
-test("a full in-place installation stays functional after manifest cleanup", async () => {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "idea2go-in-place-cli-"));
-  onTestFinished(() => rm(temporaryRoot, { recursive: true, force: true }));
-  const root = path.join(await realpath(temporaryRoot), "project");
-  const codexHome = path.join(temporaryRoot, "codex-home");
+test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and enforces actual tool hooks", async () => {
+  const f = await fixture();
+  const root = path.join(f.base, "Чистый проект ' lifecycle");
   await mkdir(root);
-  await mkdir(codexHome);
+  execFileSync("git", ["init", "--quiet"], { cwd: root });
   await copyDistribution(root);
-  const env = { CODEX_HOME: codexHome };
-  const manifest = await readFile(path.join(root, "distribution-manifest.json"));
-  const result = await run(process.execPath, [
-    path.join(root, "install.mjs"),
-    "--locale", "en", "--model", "gpt-5.6-sol",
-    "--reasoning-effort", "high", "--web-search", "false"
-  ], { cwd: root, env });
-
-  assert.match(result.stdout, /Codex registration completed/u);
-  assert.match(result.stdout, /Unchanged distribution files removed: \d+\./u);
-  for (const relative of ["tests", "common", "locales", "install.mjs", "package.json"]) {
+  const output = execFileSync(process.execPath, [path.join(root, "install.mjs"),
+    "--locale", "en", "--model", "gpt-5.6-sol", "--reasoning-effort", "high", "--web-search", "false"],
+  { cwd: root, env: { ...process.env, CODEX_HOME: f.home }, encoding: "utf8" });
+  assert.match(output, /Unchanged distribution files removed/u);
+  for (const relative of ["common", "locales", "tests", "install.mjs", "package.json"]) {
     await assert.rejects(access(path.join(root, relative)), { code: "ENOENT" });
   }
-  assert.deepEqual(await readFile(path.join(root, "distribution-manifest.json")), manifest);
-  const listing = JSON.parse((await run("codex", ["plugin", "list", "--available", "--json"], {
-    cwd: root, env
-  })).stdout);
-  const pluginRoot = path.join(root, ".agents", "plugins", "idea2go-workflow");
-  assert.equal(await realpath(listing.installed[0].source.path), await realpath(pluginRoot));
-  await access(path.join(pluginRoot, "skills", "idea2go-idea", "SKILL.md"));
-  const hook = path.join(pluginRoot, "runtime", "user-prompt-submit.mjs");
-  await runHook(hook, root, { cwd: root, prompt: "$idea2go-idea", permission_mode: "default" });
-  await writeArtifact(root, "IDEA.md", VALID_IDEA_EN);
-  await run(path.join(root, "Idea2Go-Validator"), [], { cwd: root, env });
-  await runHook(hook, root, { cwd: root, prompt: "$idea2go-approve", permission_mode: "default" });
-  const status = await readJson(path.join(root, ".agents", "STATUS.json"));
-  assert.equal(status.stages.idea.state, "approved");
-  assert.equal(status.stages.requirements.state, "draft");
-});
+  await trustProjects(f.home, [root]);
+  const client = await f.connect(root);
+  const project = { targetRoot: root, skillsRoot: path.join(root, ".agents", "skills"), hooksPath: path.join(root, ".codex", "hooks.json") };
+  const { skills, hooks } = await assertDiscovery(client, project);
+  await trustHooks(f.home, hooks);
+  const thread = await start(client, root);
+  for (const [index, [stage, content]] of [["idea", VALID_IDEA_EN], ["requirements", VALID_REQUIREMENTS_EN], ["tasks", VALID_TASKS_EN]].entries()) {
+    const artifact = `docs/${stage.toUpperCase()}.md`;
+    f.model.replies.push(patchReply(`*** Begin Patch\n*** Add File: ${artifact}\n${content.trimEnd().split("\n").map(line => "+" + line).join("\n")}\n*** End Patch`));
+    const authored = await client.turn(thread, `$idea2go-${stage}`, skills.find(skill => skill.name === `idea2go-${stage}`));
+    assert.equal(authored.turn.status, "completed", JSON.stringify(authored));
+    assert.equal(await readFile(path.join(root, artifact), "utf8"), content);
+    assert.equal(hookRuns(authored, "preToolUse").length, 1, JSON.stringify(authored));
+    assert.ok(JSON.stringify(f.model.requests).includes(`.agents/idea2go/templates/${stage}.md`));
+
+    if (stage === "idea") {
+      f.model.replies.push(patchReply("*** Begin Patch\n*** Add File: unrelated.txt\n+must be denied\n*** End Patch"));
+      const forbidden = await client.turn(thread, "Attempt the fixture patch outside the active artifact.");
+      assert.equal(hookRuns(forbidden, "preToolUse").length, 1, JSON.stringify(forbidden));
+      assert.ok(JSON.stringify(forbidden.events).includes("Idea2Go security policy"));
+      await assert.rejects(access(path.join(root, "unrelated.txt")), { code: "ENOENT" });
+    }
+    const accepted = await client.turn(thread, "$idea2go-approve");
+    assert.equal(hookRuns(accepted, "userPromptSubmit").length, 1);
+    const updated = await status(root);
+    assert.equal(updated.revision, index + 1, JSON.stringify(accepted));
+    assert.equal(updated.stages[stage].state, "approved");
+  }
+  execFileSync(process.execPath, [path.join(root, "Idea2Go-Validator")], { cwd: root });
+  assert.deepEqual((await readJson(path.join(root, ".agents", "TRACE.json"))).links, [
+    { source: "EXP-001", target: "REQ-001" }, { source: "REQ-001", target: "TASK-001" },
+  ]);
+}, 60000);

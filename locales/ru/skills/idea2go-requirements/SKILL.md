@@ -21,7 +21,7 @@ description: Подготовка проверяемой и трассируем
 2. Прочитать `.agents/config.json` и проверить, что `webSearch.requirements` содержит логическое значение. Если в ранее установленной версии объект `webSearch` отсутствует, считать `webSearch.requirements` равным `false`.
 3. Проверить, что `currentStage` равен `requirements`.
 4. Проверить, что `idea.state` равен `approved`, а `requirements.state` равен `draft`.
-5. Прочитать `docs/IDEA.md` и `.agents/plugins/idea2go-workflow/templates/requirements.md`.
+5. Прочитать `docs/IDEA.md` и `.agents/idea2go/templates/requirements.md`.
 6. Если `docs/REQUIREMENTS.md` существует, сохранить все стабильные идентификаторы `REQ-*`.
 
 Если предусловие не выполнено, не изменять артефакт.

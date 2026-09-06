@@ -24,7 +24,7 @@ export async function copyDistribution(targetRoot) {
 export async function createInstalledProject(locale = "en") {
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-project-"));
   const result = await installToProject({ targetRoot: root, locale });
-  return { root, ...result };
+  return { ...result, root: result.targetRoot, pluginRoot: result.resourceRoot };
 }
 
 export async function removeProject(root) {

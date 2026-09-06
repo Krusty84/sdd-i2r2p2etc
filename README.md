@@ -1,12 +1,12 @@
 # Human-Controlled Idea2Go Workflow for Codex CLI
 
-A repository-local Codex plugin for deterministic, human-governed Specification-Driven Development.
+A project-local Codex workflow package for deterministic, human-governed Specification-Driven Development.
 
 ## Features
 
 - Guides specifications through explicit `idea`, `requirements`, and `tasks` authoring skills.
 - Develops the IDEA through a mandatory plain-language opening, focused interview rounds, scoped Internet research, explicit alternatives and boundaries, and observable success criteria.
-- Keeps stage transitions under human control with exact `$idea2go-approve` and `$idea2go-reject` invocations, including the plugin-qualified forms emitted when those skills are selected through Codex.
+- Keeps stage transitions under human control with exact `$idea2go-approve` and `$idea2go-reject` invocations.
 - Exposes the current stage, revision, stage states, and artifact paths in `.agents/STATUS.json`.
 - Validates artifact structure, schemas, cross-stage references, transitive traceability, and requirement coverage on approval.
 - Installs the argument-free `Idea2Go-Validator` utility for read-only artifact validation outside Codex sessions.
@@ -14,9 +14,13 @@ A repository-local Codex plugin for deterministic, human-governed Specification-
 - Preserves stable `EXP-*`, `REQ-*`, and `TASK-*` identifiers and detects changes to frozen artifacts.
 - Restricts Codex writes to the active draft artifact while protecting workflow state and approved documents.
 - Supports English and Russian content without changing skill names, filenames, workflow states, or traceability identifiers.
-- Checks Codex and Bun, asks for the model, reasoning effort, and Internet-search permission, then installs transactionally under `.agents/` and `.codex/` and registers through a repository-local Codex marketplace.
+- Checks Bun, asks for the language, model, reasoning effort, and Internet-search permission, then installs project skills and hooks transactionally under `.agents/` and `.codex/` without plugin registration.
 
 ## Installation
+
+Installation needs macOS or Linux and Bun 1.4+. `install.sh` offers to install or update Bun
+when necessary. Codex is needed to use the workflow and run integration tests; the installer
+never executes Codex or changes its global configuration, registrations, or plugin cache.
 
 Run the interactive installer from the target project:
 
@@ -24,8 +28,12 @@ Run the interactive installer from the target project:
 /path/to/idea2go/install.sh
 ```
 
+Without arguments, the script first prints an example command with all installation options
+and asks whether to continue interactively. Answer `y` to start; `n`, Enter, or end of input
+exits before environment checks or installation. Supplying arguments skips this question.
+
 If the complete Idea2Go distribution was copied into the target project, run its local
-`./install.sh`. After the files are installed and Codex registration succeeds, this in-place
+`./install.sh`. After the transactional installation succeeds, this in-place
 mode automatically removes only regular files listed in the shipped
 `distribution-manifest.json` whose SHA-256 still matches the reference. Eligible paths are
 files under `tests/`, `common/`, and `locales/`, plus `install.mjs`, `install.sh`,
@@ -36,15 +44,14 @@ Changed files, unknown files and directories, and symbolic links remain. For exa
 test in `tests/`, extra files in `common/` or `locales/`, and edited package metadata or
 development documentation survive installation, along with their containing directories.
 Cleanup never follows symbolic links, including links in parent directories. The installed
-plugin under `.agents/plugins/idea2go-workflow/` retains only the selected locale.
+resources under `.agents/idea2go/` and skills under `.agents/skills/` retain only the selected locale.
 `README.md`, `LICENSE`, `distribution-manifest.json`, `.git/`, unrelated project files, and
 the installed `.agents/` and `.codex/` trees are kept. The installer reports removed and
 preserved paths as counts and prints any cleanup warnings.
 
 The entire manifest is validated before any deletion. If it is missing, unreadable, or
-invalid, all cleanup is skipped with a warning; the installed plugin remains available.
-If Codex registration fails, the distribution sources are also kept; use the printed manual
-registration commands. Running an installer located outside the target project never cleans
+invalid, all cleanup is skipped with a warning; the installed package remains available.
+Failed installations keep the distribution sources. Running an installer located outside the target project never cleans
 either the target's distribution-like paths or the installer's source tree.
 
 Distribution maintainers: after completing all source, test, and documentation changes,
@@ -69,9 +76,73 @@ The installer asks for the content language, Codex model, supported reasoning ef
 ```
 
 The selected model and effort are written to `.codex/config.toml`. Installation is create-only
-and stops without modifying the project when that file or another Idea2Go-owned target already
-exists. In in-place mode only, the copied distribution's own `.codex/config.toml` is replaced
+and stops before writing if `.codex/config.toml`, `.codex/hooks.json`, `.agents/idea2go`, one of
+the five Idea2Go skill directories, an Idea2Go state/config file, or `Idea2Go-Validator` already
+exists. Existing ordinary `.agents/skills/` and `.codex/` directories and unrelated content
+are allowed. User configurations are not merged. In in-place mode only, the copied distribution's own `.codex/config.toml` is replaced
 transactionally by the selected values.
+
+## Installed layout and trust
+
+```text
+<project>/
+├── .agents/
+│   ├── STATUS.json
+│   ├── TRACE.json
+│   ├── config.json
+│   ├── idea2go/
+│   │   ├── runtime/
+│   │   ├── schemas/
+│   │   ├── workflow/
+│   │   ├── templates/
+│   │   └── messages/
+│   └── skills/
+│       ├── idea2go-idea/
+│       ├── idea2go-requirements/
+│       ├── idea2go-tasks/
+│       ├── idea2go-approve/
+│       └── idea2go-reject/
+├── .codex/
+│   ├── config.toml
+│   └── hooks.json
+└── Idea2Go-Validator
+```
+
+Codex discovers the five [project skills](https://learn.chatgpt.com/docs/build-skills) in
+`.agents/skills/` and loads [project hooks](https://learn.chatgpt.com/docs/hooks) beside its
+configuration. There is no plugin manifest, marketplace, registration command, or installed
+`.agents/plugins/idea2go-workflow/` directory.
+
+After installation, open a **new Codex session in the project**, verify that the project is
+trusted, then use `/hooks` to review and trust both Idea2Go definitions: `UserPromptSubmit`
+and `PreToolUse`. Project trust and hook trust are separate; installation grants neither.
+Before hook trust, approval is not applied and the decision skill asks you to check trust
+and retry. For startup from a subdirectory, use a Git project so Codex discovers the parent
+project's skills and configuration. In a directory without Git, start Codex at the installed
+project root. The installer does not initialize Git or alter global root-discovery settings.
+
+Hook commands contain shell-quoted, canonical absolute paths to the Bun executable used for
+installation and the installed handlers. They do not rely on `PATH`, plugin variables, or
+the shell's working directory. **After moving an installed project**, update the handler
+paths in `.codex/hooks.json`, start a new session, and review/trust the changed definitions.
+If Bun moves, update its executable path too. Automatic relocation is not supported.
+
+## Manual transition from the old plugin format
+
+Automatic migration is not supported. If the old local Idea2Go plugin is detected, installation
+stops without changing its files, `STATUS`, `TRACE`, or documents.
+
+1. Back up the old project, including `.agents/`, `.codex/`, and `docs/`.
+2. Disable the old Idea2Go plugin in every Codex profile you will use for this project **before
+   enabling the new hooks**. Otherwise old and new hooks may process the same command twice.
+   The installer never disables or removes global registrations.
+3. Install the new format in a fresh project directory or checkout and verify the installed
+   locale and hook trust. Keep the old installation and its state as a separate backup.
+4. For the supported fresh workflow, bring reviewed artifact content through the stages in
+   order and approve each explicitly. Preserving an in-progress state requires a separately
+   reviewed manual transfer of matching state, trace, documents, and locale; the installer
+   does not perform or validate such a migration. Do not overwrite a new installation with
+   the entire old `.agents/` or `.codex/` tree.
 
 ## Using the workflow
 

@@ -2,8 +2,8 @@
 
 import process from "node:process";
 
-import { formatError, Idea2GoError } from "./.agents/plugins/idea2go-workflow/runtime/errors.mjs";
-import { validateExistingArtifacts } from "./.agents/plugins/idea2go-workflow/runtime/standalone-validator.mjs";
+import { formatError, Idea2GoError } from "./.agents/idea2go/runtime/errors.mjs";
+import { validateExistingArtifacts } from "./.agents/idea2go/runtime/standalone-validator.mjs";
 
 async function main() {
   if (process.argv.length > 2) {
