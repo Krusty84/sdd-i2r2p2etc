@@ -20,7 +20,7 @@ export function assertRegistryIntegrity(stageStatus, workflowStage) {
   const prefixPattern = new RegExp(`^${workflowStage.entityPrefix}-[0-9]{3,}$`, "u");
   const active = new Set(registry.activeIds);
   const retired = new Set(registry.retiredIds);
-  const issued = [...active, ...retired];
+  const issued = [...registry.activeIds, ...registry.retiredIds];
 
   for (const id of issued) {
     if (!prefixPattern.test(id)) {
@@ -38,16 +38,16 @@ export function assertRegistryIntegrity(stageStatus, workflowStage) {
     );
   }
 
-  const numbers = issued.map(numericPart).sort((left, right) => left - right);
-  const expected = Array.from({ length: registry.maxIssued }, (_, index) => index + 1);
+  const numbers = issued.map(numericPart);
 
   if (
-    numbers.length !== expected.length ||
-    numbers.some((number, index) => number !== expected[index])
+    !Number.isSafeInteger(registry.maxIssued) || registry.maxIssued < 0 ||
+    new Set(numbers).size !== numbers.length ||
+    numbers.some(number => !Number.isSafeInteger(number) || number < 1 || number > registry.maxIssued)
   ) {
     throw new Idea2GoError(
       "IDEA2GO-STATE-003",
-      `${workflowStage.id} registry does not account for every issued identifier.`
+      `${workflowStage.id} registry contains invalid, duplicate, or out-of-range identifier numbers.`
     );
   }
 
@@ -87,16 +87,11 @@ export function recordApprovalIdentifiers({
   }
 
   const newIds = entityIds.filter(id => !active.has(id));
-  const newNumbers = newIds.map(numericPart).sort((left, right) => left - right);
-  const expectedNumbers = Array.from(
-    { length: newIds.length },
-    (_, index) => previous.maxIssued + index + 1
-  );
 
-  if (newNumbers.some((number, index) => number !== expectedNumbers[index])) {
+  if (newIds.some(id => numericPart(id) <= previous.maxIssued)) {
     throw new Idea2GoError(
       "IDEA2GO-TRACE-007",
-      `New ${workflowStage.entityPrefix} identifiers must start at ${String(previous.maxIssued + 1).padStart(3, "0")} without gaps.`
+      `New ${workflowStage.entityPrefix} identifier numbers must exceed ${previous.maxIssued}; gaps are allowed.`
     );
   }
 
@@ -106,12 +101,14 @@ export function recordApprovalIdentifiers({
     }
   }
 
-  nextStatus.stages[workflowStage.id].registry = {
-    maxIssued: previous.maxIssued + newIds.length,
+  const registry = {
+    maxIssued: Math.max(previous.maxIssued, ...entityIds.map(numericPart)),
     activeIds: sortIds(entityIds),
     retiredIds: sortIds(retired),
     approvalDigest: digest
   };
+  assertRegistryIntegrity({ ...nextStatus.stages[workflowStage.id], registry }, workflowStage);
+  nextStatus.stages[workflowStage.id].registry = registry;
 }
 
 export function assertApprovedArtifactUnchanged({

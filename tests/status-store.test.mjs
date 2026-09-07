@@ -11,6 +11,34 @@ import {
 } from "../common/plugin/runtime/status-store.mjs";
 import { createInstalledProject, removeProject } from "./helpers.mjs";
 
+test("reads existing v1 registries and sparse registries without rewriting STATUS", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const statusPath = path.join(project.root, ".agents", "STATUS.json");
+  const initial = JSON.parse(await readFile(statusPath, "utf8"));
+  for (const [maxIssued, active, retired] of [
+    [3, [2, 3], [1]],
+    [8, [2, 8], [5]],
+    [8, [2], [5]]
+  ]) {
+    const saved = structuredClone(initial);
+    saved.currentStage = "tasks";
+    for (const [stage, prefix] of [["idea", "EXP"], ["requirements", "REQ"], ["tasks", "TASK"]]) {
+      saved.stages[stage].state = "approved";
+      saved.stages[stage].registry = {
+        maxIssued,
+        activeIds: active.map(number => `${prefix}-${String(number).padStart(3, "0")}`),
+        retiredIds: retired.map(number => `${prefix}-${String(number).padStart(3, "0")}`),
+        approvalDigest: "a".repeat(64)
+      };
+    }
+    const bytes = JSON.stringify(saved) + "\n\n";
+    await writeFile(statusPath, bytes);
+    assert.deepEqual(await readStatus(statusPath, { pluginRoot: project.pluginRoot }), saved);
+    assert.equal(await readFile(statusPath, "utf8"), bytes);
+  }
+});
+
 test("rejects malformed STATUS.json", async () => {
   const project = await createInstalledProject();
   onTestFinished(() => removeProject(project.root));

@@ -83,7 +83,7 @@ If `webSearch.tasks` is `false`, do not use Internet search during this stage. I
 
 ## 8. Artifact Rules
 
-Use the canonical template. Do not rename, delete, or reorder mandatory sections. Preserve existing IDs and allocate new IDs after the greatest existing numeric value.
+Use the canonical template. Do not rename, delete, or reorder mandatory sections. Preserve existing IDs and allocate new IDs above both the greatest ID number in the current draft and the stage's saved `registry.maxIssued` in `.agents/STATUS.json`. Gaps are allowed; do not fill them by renumbering remaining records.
 
 Each task must describe one coherent implementation outcome and contain enough context to execute it without re-analyzing the full specification:
 
@@ -97,7 +97,9 @@ Do not use vague statements such as “implement the feature,” “everything w
 
 ## 9. Traceability Rules
 
-Every `TASK-*` references existing `REQ-*` IDs and reports the exact transitive `EXP-*` set. Every approved requirement must be covered. IDs are unique, stable, never reused, and never renumbered.
+Every `TASK-*` references existing `REQ-*` IDs and reports the exact transitive `EXP-*` set. Every approved requirement must be covered. IDs are unique, stable, and never renumbered.
+
+Do not reuse known deleted IDs. The runtime records IDs only on approval, preserves registered `retiredIds`, and rejects their reuse. It does not keep a complete history of draft deletions and reuse before the first approval; do not promise deterministic detection of that history. Reject does not register draft IDs.
 
 ## 10. Prohibited Actions
 

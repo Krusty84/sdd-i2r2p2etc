@@ -137,13 +137,15 @@ Stop the interview when the idea can be restated in the user's own words, the us
 
 ## 8. Artifact Rules
 
-Use the canonical template. Do not rename, delete, or reorder mandatory sections. Replace its example placeholders, preserve existing IDs, and allocate new IDs after the greatest existing numeric value.
+Use the canonical template. Do not rename, delete, or reorder mandatory sections. Replace its example placeholders, preserve existing IDs, and allocate new IDs above both the greatest ID number in the current draft and the stage's saved `registry.maxIssued` in `.agents/STATUS.json`. Gaps are allowed; do not fill them by renumbering remaining records.
 
 Do not add architecture decisions, data schemas, or library names unless they are explicit user constraints. Record considered solutions and alternatives under “Considered Alternatives” with the reason for choosing or rejecting them. A lack of technical preferences is not a gap or a blocking open question. Include a material external fact in the relevant section only with a direct source link; keep the agent's inference as an assumption or open question. Do not require metrics: when the user gives no numeric measure, describe an observable qualitative result.
 
 ## 9. Traceability Rules
 
-Each `EXP-*` record represents one distinct user expectation. IDs are language-neutral, unique, stable, never reused, and never renumbered.
+Each `EXP-*` record represents one distinct user expectation. IDs are language-neutral, unique, stable, and never renumbered.
+
+Do not reuse known deleted IDs. The runtime records IDs only on approval, preserves registered `retiredIds`, and rejects their reuse. It does not keep a complete history of draft deletions and reuse before the first approval; do not promise deterministic detection of that history. Reject does not register draft IDs.
 
 ## 10. Prohibited Actions
 

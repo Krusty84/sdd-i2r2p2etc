@@ -3,11 +3,11 @@
   "files": [
     {
       "path": "ARCHITECTURE.md",
-      "sha256": "e182a727a3d58b64706d3c6fc7518eddc3a3ce394c2cd2bb3ebdf191952e51f8"
+      "sha256": "85aca6e7daaa155d57aa2b497ca2bb659e1774c22afdb7fad528124670cb5070"
     },
     {
       "path": "HOW_TO_ADD_A_NEW_STAGE.md",
-      "sha256": "115f17f59679f73c86e2ee4fa6687b1cdf4abc21d3abf60b2292800108320dfa"
+      "sha256": "a1fa579b011a219042090c302ff20fafea45f003e5acf436c8a86ce4cc32214d"
     },
     {
       "path": "common/config/STATUS.json",
@@ -39,7 +39,7 @@
     },
     {
       "path": "common/plugin/runtime/identity-registry.mjs",
-      "sha256": "e4957ecbbae221564736ed718cce6277a0c1cdad0ced4589eb42562b4520dcb0"
+      "sha256": "71c95d6cdb2038da232a878789743e7ca8d25116db4e5e88d9ad03a1ee450e04"
     },
     {
       "path": "common/plugin/runtime/pre-tool-use.mjs",
@@ -115,7 +115,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "8e3fb78648aec308d02b8516b5e53c4bbac006bf4e21d6d3bf4f2e30137f2176"
+      "sha256": "ff4fd9f90ca6a13e19551f807e78996506eb3be029d7ceb07d8dad4589191dce"
     },
     {
       "path": "install.sh",
@@ -139,7 +139,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-idea/SKILL.md",
-      "sha256": "a59c53283a27500eb6589df0ebdc406a2e62a9e621cda39a1680ea849db8f500"
+      "sha256": "72dbbd0178632a23883125a7c126e57a67123141533ec03ea8c06d66123a31ba"
     },
     {
       "path": "locales/en/skills/idea2go-idea/agents/openai.yaml",
@@ -155,7 +155,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-requirements/SKILL.md",
-      "sha256": "2a8fe18df0db824fba44be0a5c7abaa0db16555bb01039eaf632d7ac071d6fba"
+      "sha256": "673fca0e67cc78ab6f2a2be5fce8d22529ac8625b849ed19c7fd7eaf95a27b90"
     },
     {
       "path": "locales/en/skills/idea2go-requirements/agents/openai.yaml",
@@ -163,7 +163,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-tasks/SKILL.md",
-      "sha256": "779915dd55938e4ec0ad686f0e1225946cb7e6ac8f37eeba6498d82c7f56cc70"
+      "sha256": "97bdd1a18121ec954f5ed37a8e5d390053af9af94988938a57079d8b6e6ce030"
     },
     {
       "path": "locales/en/skills/idea2go-tasks/agents/openai.yaml",
@@ -195,7 +195,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-idea/SKILL.md",
-      "sha256": "a3665988c9ce038a526800798aacadb29d5c51f72a407622541460d69a5d8255"
+      "sha256": "dc200e911948da642926d335473cc90b8ac8ed1bfae180d9d033c7812a349998"
     },
     {
       "path": "locales/ru/skills/idea2go-idea/agents/openai.yaml",
@@ -211,7 +211,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/SKILL.md",
-      "sha256": "6502b92b5c28f04abb5415c95cbb1047160a7eebba3b614742ecf7d475892f99"
+      "sha256": "b3f02f77b232ae869f32dcc53d51644c2416fd22c34745e52d9461ba0ee8847d"
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/agents/openai.yaml",
@@ -219,7 +219,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-tasks/SKILL.md",
-      "sha256": "a39811a9b17032951ebd5c5a6d5f73f641fcbeab5afe8a7036e363e95cf6ff50"
+      "sha256": "bee33adcddf68996a395f38430c05f41fa0755d5e113ac3f22a13180231a3b03"
     },
     {
       "path": "locales/ru/skills/idea2go-tasks/agents/openai.yaml",
@@ -247,7 +247,7 @@
     },
     {
       "path": "tests/controller.test.mjs",
-      "sha256": "456056c9cf5be90d759a0d083e7004e09a99172b8fa5d33d22f4cfff8216c18c"
+      "sha256": "e9f009dcf9b1656c2060fbb81c6b6b25f8b788dd18347de9932d3f016842acbe"
     },
     {
       "path": "tests/helpers.mjs",
@@ -259,7 +259,7 @@
     },
     {
       "path": "tests/identity-registry.test.mjs",
-      "sha256": "e8533fcd045113ae0c736a383c18e7b13634f5374ba0a6ee30393b6a95a55890"
+      "sha256": "ea43bcad2e40d8948bd451d714ffbdd4de1bbfe7ed40fcbefe376e56ab423c9d"
     },
     {
       "path": "tests/install-script.test.mjs",
@@ -291,7 +291,7 @@
     },
     {
       "path": "tests/status-store.test.mjs",
-      "sha256": "409ca68769a97538f61c722399c67ffbac06fbf68173f8644f291893960e6c41"
+      "sha256": "a08fa7e4f2706a110be9f8c434b76d43b5a7cfe6c34d9a5eb3866f76baed30c8"
     },
     {
       "path": "tests/trace-store.test.mjs",
