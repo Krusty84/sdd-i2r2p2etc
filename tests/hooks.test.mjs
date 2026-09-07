@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
@@ -38,9 +38,9 @@ function runHook(script, payload, cwd) {
   });
 }
 
-function patchPayload(root, command) {
+function patchPayload(cwd, command) {
   return {
-    cwd: root,
+    cwd,
     tool_name: "apply_patch",
     tool_input: { command }
   };
@@ -148,6 +148,96 @@ test("PreToolUse allows only the active draft artifact for apply_patch", async (
   assert.equal(isDenied(traversal), true);
 });
 
+for (const operation of ["Add", "Update"]) {
+  for (const [cwd, target, allowed] of [
+    [".", "docs/IDEA.md", true],
+    ["nested", "../docs/IDEA.md", true],
+    ["nested", "docs/IDEA.md", false],
+    ["nested", "<project>/docs/IDEA.md", true],
+    ["nested/work", "../../docs/IDEA.md", true],
+    [".", "../IDEA.md", false],
+    ["nested", "../../IDEA.md", false],
+    ["nested/work", "../../../IDEA.md", false],
+    ["nested", "<project>/../IDEA.md", false]
+  ]) {
+    test(`PreToolUse resolves ${operation} File from ${cwd}: ${target}`, async () => {
+      const project = await createInstalledProject();
+      onTestFinished(() => removeProject(project.root));
+      await mkdir(path.join(project.root, "nested", "work"), { recursive: true });
+      assert.equal((await readJson(path.join(project.root, ".agents", "STATUS.json"))).stages.idea.state, "draft");
+      if (operation === "Update") {
+        await writeArtifact(project.root, "IDEA.md", "old\n");
+        await mkdir(path.join(project.root, "nested", "docs"));
+        await writeFile(path.join(project.root, "nested", "docs", "IDEA.md"), "old\n");
+      }
+
+      const body = operation === "Add" ? "+new" : "@@\n-old\n+new";
+      const result = await evaluateToolUse(patchPayload(path.join(project.root, cwd),
+        `*** Begin Patch\n*** ${operation} File: ${target.replace("<project>", project.root)}\n${body}\n*** End Patch`));
+      if (allowed) {
+        assert.deepEqual(result, {});
+      } else {
+        assert.equal(isDenied(result), true);
+        assert.match(result.hookSpecificOutput.permissionDecisionReason,
+          target === "docs/IDEA.md" ? /only docs\/IDEA\.md/ : /Path escapes the project/);
+      }
+    });
+  }
+
+  test(`PreToolUse denies ${operation} File for protected targets from a subdirectory`, async () => {
+    const project = await createInstalledProject();
+    onTestFinished(() => removeProject(project.root));
+    const cwd = path.join(project.root, "nested");
+    await mkdir(cwd);
+    for (const target of ["../.agents/STATUS.json", "../.agents/TRACE.json", "../docs/REQUIREMENTS.md", "../src/app.js"]) {
+      const body = operation === "Add" ? "+new" : "@@\n-old\n+new";
+      const result = await evaluateToolUse(patchPayload(cwd,
+        `*** Begin Patch\n*** ${operation} File: ${target}\n${body}\n*** End Patch`));
+      assert.equal(isDenied(result), true, target);
+      assert.match(result.hookSpecificOutput.permissionDecisionReason, /only docs\/IDEA\.md/);
+    }
+  });
+}
+
+test("PreToolUse allows adding IDEA from a subdirectory before docs exists", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const cwd = path.join(project.root, "nested");
+  await mkdir(cwd);
+  await assert.rejects(access(path.join(project.root, "docs")), { code: "ENOENT" });
+  assert.deepEqual(await evaluateToolUse(patchPayload(cwd,
+    "*** Begin Patch\n*** Add File: ../docs/IDEA.md\n+new\n*** End Patch")), {});
+});
+
+test("PreToolUse resolves patch paths from the canonical working directory", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const nested = path.join(project.root, "nested", "work");
+  const cwd = path.join(project.root, "alias");
+  await mkdir(nested, { recursive: true });
+  await symlink(nested, cwd);
+  assert.deepEqual(await evaluateToolUse(patchPayload(cwd,
+    "*** Begin Patch\n*** Add File: ../../docs/IDEA.md\n+new\n*** End Patch")), {});
+});
+
+test("PreToolUse denies Delete, Move, and mixed patches from a subdirectory", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const cwd = path.join(project.root, "nested");
+  await mkdir(cwd);
+  await writeArtifact(project.root, "IDEA.md", "old\n");
+  for (const [body, reason] of [
+    ["*** Delete File: ../docs/IDEA.md", /deleted or moved/],
+    ["*** Update File: ../docs/IDEA.md\n*** Move to: ../docs/moved.md\n@@\n-old\n+new", /deleted or moved/],
+    ["*** Add File: ../docs/IDEA.md\n+new\n*** Add File: docs/IDEA.md\n+forbidden", /only docs\/IDEA\.md/],
+    ["*** Update File: ../docs/IDEA.md\n@@\n-old\n+new\n*** Update File: ../.agents/STATUS.json\n@@\n-old\n+new", /only docs\/IDEA\.md/]
+  ]) {
+    const result = await evaluateToolUse(patchPayload(cwd, `*** Begin Patch\n${body}\n*** End Patch`));
+    assert.equal(isDenied(result), true, body);
+    assert.match(result.hookSpecificOutput.permissionDecisionReason, reason);
+  }
+});
+
 test("PreToolUse rejects symlink targets", async () => {
   const project = await createInstalledProject();
   const outside = await mkdtemp(path.join(os.tmpdir(), "idea2go-outside-"));
@@ -162,6 +252,47 @@ test("PreToolUse rejects symlink targets", async () => {
   assert.equal(isDenied(result), true);
   assert.match(result.hookSpecificOutput.permissionDecisionReason, /Symbolic links/);
 });
+
+for (const operation of ["Add", "Update"]) {
+  for (const component of ["file", "parent"]) {
+    test(`PreToolUse rejects ${operation} File through a symlink ${component} from a subdirectory`, async () => {
+      const project = await createInstalledProject();
+      const outside = await mkdtemp(path.join(os.tmpdir(), "idea2go-outside-"));
+      onTestFinished(() => Promise.all([removeProject(project.root), rm(outside, { recursive: true, force: true })]));
+      const cwd = path.join(project.root, "nested");
+      await mkdir(cwd);
+      await writeFile(path.join(outside, "IDEA.md"), "old\n");
+      if (component === "file") {
+        await mkdir(path.join(project.root, "docs"));
+        await symlink(path.join(outside, "IDEA.md"), path.join(project.root, "docs", "IDEA.md"));
+      } else {
+        await symlink(outside, path.join(project.root, "docs"));
+      }
+      const body = operation === "Add" ? "+new" : "@@\n-old\n+new";
+      const result = await evaluateToolUse(patchPayload(cwd,
+        `*** Begin Patch\n*** ${operation} File: ../docs/IDEA.md\n${body}\n*** End Patch`));
+      assert.equal(isDenied(result), true);
+      assert.match(result.hookSpecificOutput.permissionDecisionReason, /Symbolic links/);
+    });
+  }
+
+  test(`PreToolUse rejects ${operation} File through symlink aliases of the active artifact`, async () => {
+    const project = await createInstalledProject();
+    onTestFinished(() => removeProject(project.root));
+    const cwd = path.join(project.root, "nested");
+    await mkdir(cwd);
+    await writeArtifact(project.root, "IDEA.md", "old\n");
+    await symlink(path.join(project.root, "docs", "IDEA.md"), path.join(cwd, "IDEA.md"));
+    await symlink(path.join(project.root, "docs"), path.join(cwd, "docs"));
+    for (const target of ["IDEA.md", "docs/IDEA.md"]) {
+      const body = operation === "Add" ? "+new" : "@@\n-old\n+new";
+      const result = await evaluateToolUse(patchPayload(cwd,
+        `*** Begin Patch\n*** ${operation} File: ${target}\n${body}\n*** End Patch`));
+      assert.equal(isDenied(result), true, target);
+      assert.match(result.hookSpecificOutput.permissionDecisionReason, /Symbolic links/);
+    }
+  });
+}
 
 test("PreToolUse permits conservative read-only Bash and denies changing Bash", async () => {
   const project = await createInstalledProject();
@@ -426,10 +557,16 @@ test("PreToolUse keeps approved artifacts immutable", async () => {
     pluginRoot: project.pluginRoot
   });
 
-  const immutable = await evaluateToolUse(
-    patchPayload(project.root, "*** Begin Patch\n*** Update File: docs/IDEA.md\n@@\n-old\n+new\n*** End Patch")
-  );
-  assert.equal(isDenied(immutable), true);
+  await mkdir(path.join(project.root, "nested"));
+  for (const [cwd, target] of [[project.root, "docs/IDEA.md"], [path.join(project.root, "nested"), "../docs/IDEA.md"]]) {
+    for (const operation of ["Add", "Update"]) {
+      const body = operation === "Add" ? "+new" : "@@\n-old\n+new";
+      const immutable = await evaluateToolUse(patchPayload(cwd,
+        `*** Begin Patch\n*** ${operation} File: ${target}\n${body}\n*** End Patch`));
+      assert.equal(isDenied(immutable), true);
+      assert.match(immutable.hookSpecificOutput.permissionDecisionReason, /only docs\/REQUIREMENTS\.md/);
+    }
+  }
 
   const nextStage = await evaluateToolUse(
     patchPayload(project.root, "*** Begin Patch\n*** Add File: docs/REQUIREMENTS.md\n+text\n*** End Patch")

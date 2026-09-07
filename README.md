@@ -161,6 +161,13 @@ Read `.agents/STATUS.json` to inspect the current stage, revision, every stage s
 
 The stage states are `locked` (not available yet), `draft` (editable and awaiting a decision), and `approved` (accepted and immutable). Conversational phrases such as “looks good” never approve an artifact; only an explicit `$idea2go-approve` invocation changes the state. Both decision skills apply to the stage named by `currentStage` in `.agents/STATUS.json`.
 
+Relative `apply_patch` paths resolve from the tool's working directory (`cwd`), while the
+active artifact path is relative to the project root. From `nested/`, use
+`../docs/IDEA.md` (or its absolute path) to edit the root IDEA draft; `docs/IDEA.md`
+would target `nested/docs/IDEA.md` and is denied. Targets outside the project, symbolic
+links in the target or its parent directories, other files, approved artifacts, Delete,
+Move, and patches mixing allowed and forbidden targets remain blocked.
+
 Keep existing `EXP-*`, `REQ-*`, and `TASK-*` IDs when editing a draft. Gaps are allowed, with or without a preceding reject: `EXP-002` and `EXP-001, EXP-003` are valid sets. Approval does not renumber IDs or rewrite documents or references. New IDs must exceed the stage registry's saved `maxIssued`; approval updates this maximum by ID number, not record count. Registered retired IDs remain forbidden, and skipped numbers are not automatically retired.
 
 The runtime records IDs on approval, not on each draft edit or reject. It does not retain a complete history of deletion and reuse before the first approval, so it cannot guarantee deterministic detection of such reuse. Authors must preserve ID stability using the available draft and conversation context.

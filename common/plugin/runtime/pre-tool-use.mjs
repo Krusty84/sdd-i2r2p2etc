@@ -173,8 +173,10 @@ async function evaluatePatch(payload, policy) {
     return deny(`Idea2Go security policy: ${policy.stage.id} is not editable outside draft state.`);
   }
 
+  let cwd;
   let allowed;
   try {
+    cwd = await realpath(payload.cwd);
     allowed = await resolveProjectPath(policy.projectRoot, policy.stage.artifact);
   } catch (error) {
     return deny(`Idea2Go security policy: ${error.message}`);
@@ -187,7 +189,8 @@ async function evaluatePatch(payload, policy) {
 
     let resolved;
     try {
-      resolved = await resolveProjectPath(policy.projectRoot, target.path);
+      const absoluteTarget = path.resolve(cwd, target.path);
+      resolved = await resolveProjectPath(policy.projectRoot, absoluteTarget);
     } catch (error) {
       return deny(`Idea2Go security policy: ${error.message}`);
     }

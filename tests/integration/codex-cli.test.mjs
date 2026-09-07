@@ -120,6 +120,51 @@ test("Codex discovers project skills and both hooks, respects trust, and isolate
   await assert.rejects(access(path.join(f.home, "plugins", "cache")), { code: "ENOENT" });
 }, 60000);
 
+test("Codex applies patches relative to its nested cwd and preserves the active-artifact boundary", async () => {
+  const f = await fixture();
+  const root = path.join(f.base, "nested patch project");
+  const cwd = path.join(root, "nested");
+  await mkdir(cwd, { recursive: true });
+  execFileSync("git", ["init", "--quiet"], { cwd: root });
+  const project = await installToProject({ targetRoot: root, locale: "en" });
+  await trustProjects(f.home, [root]);
+  const client = await f.connect(cwd);
+  const { hooks } = await assertDiscovery(client, project, cwd);
+  await trustHooks(f.home, hooks);
+  const { thread } = await client.rpc("thread/start", {
+    cwd, approvalPolicy: "on-request", sandbox: "workspace-write",
+    // The hook must decide access to the parent artifact, independently of the tool sandbox.
+    config: { "features.code_mode": false, "sandbox_workspace_write.writable_roots": [root] }
+  });
+  assert.equal(thread.cwd, cwd);
+  assert.equal((await status(root)).stages.idea.state, "draft");
+  const statePaths = ["STATUS.json", "TRACE.json"].map(name => path.join(root, ".agents", name));
+  const snapshots = await Promise.all(statePaths.map(file => readFile(file)));
+  await assert.rejects(access(path.join(root, "docs")), { code: "ENOENT" });
+  const updated = VALID_IDEA_EN.replace("# Idea", "# Revised idea");
+
+  for (const [patch, expected, denied] of [
+    [`*** Add File: ../docs/IDEA.md\n${VALID_IDEA_EN.trimEnd().split("\n").map(line => "+" + line).join("\n")}`, VALID_IDEA_EN, false],
+    ["*** Update File: ../docs/IDEA.md\n@@\n-# Idea\n+# Revised idea", updated, false],
+    ["*** Add File: docs/IDEA.md\n+must be denied", updated, true]
+  ]) {
+    f.model.replies.push(patchReply(`*** Begin Patch\n${patch}\n*** End Patch`));
+    const result = await client.turn(thread.id, "Apply the fixture patch from the current nested directory.");
+    assert.equal(result.turn.status, "completed", JSON.stringify(result));
+    const runs = hookRuns(result, "preToolUse");
+    assert.equal(runs.length, 1, JSON.stringify(result));
+    assert.equal(runs[0].params.run.sourcePath, project.hooksPath);
+    if (denied) {
+      assert.match(JSON.stringify(result.events), /Idea2Go security policy: only docs\/IDEA\.md/);
+    }
+    assert.equal(await readFile(path.join(root, "docs", "IDEA.md"), "utf8"), expected);
+    await assert.rejects(access(path.join(cwd, "docs", "IDEA.md")), { code: "ENOENT" });
+    for (const [index, file] of statePaths.entries()) {
+      assert.deepEqual(await readFile(file), snapshots[index], `${patch}: ${file}`);
+    }
+  }
+}, 60000);
+
 test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and enforces actual tool hooks", async () => {
   const f = await fixture();
   const root = path.join(f.base, "Чистый проект ' lifecycle");

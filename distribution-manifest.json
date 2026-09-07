@@ -43,7 +43,7 @@
     },
     {
       "path": "common/plugin/runtime/pre-tool-use.mjs",
-      "sha256": "601d3bc7093647f1a21e7d8b64c97e235d8a72e0ee725ac21a0300a2a0f900a1"
+      "sha256": "9e7d613612dfc26dcb8ee89fc62661062faea847337450901ac90f98e3e1550d"
     },
     {
       "path": "common/plugin/runtime/project-root.mjs",
@@ -259,7 +259,7 @@
     },
     {
       "path": "tests/hooks.test.mjs",
-      "sha256": "394add39d7659c91fa78308e92917ba4b7ce5f2eaff4a3eb9f9cd7d681c75e22"
+      "sha256": "4d9fbeae8f0b9b37cc32bc203232a5ce49b839d7d136fd69f01e2e5e7bbc5858"
     },
     {
       "path": "tests/identity-registry.test.mjs",
@@ -279,7 +279,7 @@
     },
     {
       "path": "tests/integration/codex-cli.test.mjs",
-      "sha256": "18b1ab01a62e60a5776fded8aa6e057d5a12b289d1f775790cc9fdaf48b0ce10"
+      "sha256": "916118eaaf369c9bc8fba877f4179c48279a16554e17c6fbb0c59cf35d193390"
     },
     {
       "path": "tests/integration/codex-driver.mjs",
