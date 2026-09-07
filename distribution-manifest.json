@@ -23,7 +23,7 @@
     },
     {
       "path": "common/plugin/runtime/artifact-parser.mjs",
-      "sha256": "1306106469eae1f09ece0c4b1ecd24f62e2f04204a72dbccb4c67d3f53a100ce"
+      "sha256": "04c054e11a1f70672b4c244f95abb1b9767d0109d63592f137fdabb4cca5a45b"
     },
     {
       "path": "common/plugin/runtime/command-parser.mjs",
@@ -242,6 +242,10 @@
       "sha256": "47a9948ddd7b69e693fa7d4026d0a4b38643d5e2eb2929fb4d220f58fe201e55"
     },
     {
+      "path": "tests/artifact-fill.test.mjs",
+      "sha256": "161267ac061eaad9ff0f31bedb66da89e6339c9810f1bd9b90af982f303b5cc2"
+    },
+    {
       "path": "tests/command-parser.test.mjs",
       "sha256": "e287b39b44e7a65fa373eff53fb7374469fb21ac00a2c19a2f1d7cfc45a17522"
     },
@@ -251,7 +255,7 @@
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "f72e00410611cf861a979f0b01ace1a73b7e99efd0ad3d895b53a3191e75dc63"
+      "sha256": "cb2ebaec063f7c96501d39d6756951d48dbb04169021c6acacec04e11200bda7"
     },
     {
       "path": "tests/hooks.test.mjs",

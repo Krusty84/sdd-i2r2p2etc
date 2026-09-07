@@ -67,6 +67,88 @@ function requiredHeadings(markdown) {
     .map(line => line.trim());
 }
 
+function contentBlocks(markdown) {
+  const blocks = [];
+  let section = "";
+  let record = "";
+  let field = "";
+  let current = null;
+  let blockIndex = 0;
+  let itemIndex = 0;
+
+  function flush() {
+    if (current) {
+      blocks.push({
+        key: JSON.stringify([section, Boolean(record), field]),
+        location: [record || section, field, current.location].filter(Boolean).join(" / "),
+        value: current.lines.join("\n").trim().replace(/\s+/gu, " ")
+      });
+      current = null;
+    }
+  }
+
+  for (let line of markdown.split(/\r?\n/)) {
+    const heading = line.match(/^(#{1,6})[ \t]+(.+)$/u);
+    const label = line.match(/^\*\*([^*\n]+):\*\*[ \t]*(.*)$/u);
+    if (heading || label) {
+      flush();
+      blockIndex = 0;
+      itemIndex = 0;
+      if (heading) {
+        const recordId = heading[1] === "###"
+          ? heading[2].match(/^((?:EXP|REQ|TASK)-[0-9]{3,})[ \t]+—/u)?.[1] ?? ""
+          : "";
+        if (heading[1].length <= 2 || recordId) {
+          if (heading[1].length <= 2) section = heading[2].trim();
+          record = recordId;
+          field = "";
+        }
+        continue;
+      }
+      field = label[1].trim();
+      line = label[2];
+    }
+
+    // Tables describe traceability, not content to be filled in.
+    if (!line.trim() || /^\s*\|/u.test(line)) {
+      flush();
+      continue;
+    }
+
+    const item = line.match(/^\s*(?:[-*+]|[0-9]+[.)])[ \t]+(.+)$/u);
+    if (item) {
+      flush();
+      current = { location: `list item ${++itemIndex}`, lines: [item[1]] };
+    } else {
+      current ??= { location: `block ${++blockIndex}`, lines: [] };
+      current.lines.push(line);
+    }
+  }
+  flush();
+  return blocks;
+}
+
+function assertTemplateContent(content, template) {
+  const prompts = new Map();
+  for (const block of contentBlocks(template)) {
+    // Angle placeholders retain their existing check; reference IDs are examples.
+    if (/<[^>\n]+>/u.test(block.value) || /^(?:EXP|REQ|TASK)-[0-9]{3,}$/u.test(block.value)) {
+      continue;
+    }
+    if (!prompts.has(block.key)) prompts.set(block.key, new Set());
+    prompts.get(block.key).add(block.value);
+  }
+
+  for (const block of contentBlocks(content)) {
+    if (/^(?:\.\.\.|…)$/u.test(block.value) || prompts.get(block.key)?.has(block.value)) {
+      throw new Idea2GoError(
+        "IDEA2GO-VALIDATION-002",
+        `${block.location}: template placeholder has not been replaced: ${block.value}`
+      );
+    }
+  }
+}
+
 function assertTemplateStructure(content, template) {
   const expected = requiredHeadings(template);
   const actual = requiredHeadings(content);
@@ -100,6 +182,8 @@ function assertTemplateStructure(content, template) {
       );
     }
   }
+
+  assertTemplateContent(content, template);
 }
 
 function splitRecords(content, prefix) {

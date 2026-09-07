@@ -180,6 +180,22 @@ ignored, while a later artifact without its required earlier stages is rejected.
 is read-only: it does not approve stages or modify `.agents/STATUS.json` or `.agents/TRACE.json`.
 It exits with status `0` on success and `1` on validation or project-discovery errors.
 
+Approval and `Idea2Go-Validator` share the same deterministic checks for completeness,
+structure, and links. For IDEA, REQUIREMENTS, and TASKS in either locale, they reject
+unreplaced `<…>` placeholders, unchanged content instructions from the installed canonical
+template, and fields or individual list items containing only `...` or `…`, even beside
+filled items. Error `IDEA2GO-VALIDATION-002` identifies the section or record ID and the
+problematic field, block, or list item. A failed approval leaves documents, STATUS, and
+TRACE byte-for-byte unchanged; the standalone utility writes nothing.
+
+Template instructions are compared as whole paragraphs or list items in the corresponding
+section and record field, trimming outer whitespace and collapsing whitespace sequences.
+Headings, field labels, sample IDs, and traceability table rows are excluded. A longer block
+that mentions an instruction, ordinary sentences with ellipses, `x`, and appropriate
+`None.` / `Нет.` answers remain allowed. These checks do not assess meaning or text quality,
+require a minimum length, or impose a Given / When / Then format. Content review remains
+the human reviewer's responsibility.
+
 ## Internet search by stage
 
 Edit the `webSearch` values in `.agents/config.json` to control focused Internet research independently for each authoring stage:
