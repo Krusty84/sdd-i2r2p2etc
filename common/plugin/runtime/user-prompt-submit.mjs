@@ -34,7 +34,7 @@ export async function handleUserPromptSubmit(payload) {
   }
 
   if (!command) {
-    let message = "Malformed Idea2Go command. Use: $idea2go-approve or $idea2go-reject.";
+    let message = "Malformed Idea2Go command. Use: $idea2go-approve, $idea2go-reject, or $idea2go-reject idea|requirements|tasks (one stage, lowercase, entire message).";
     try {
       const projectRoot = await findProjectRoot(payload.cwd);
       const messages = await loadRuntimeMessages(projectRoot);

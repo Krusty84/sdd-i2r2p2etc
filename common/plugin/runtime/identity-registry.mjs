@@ -58,11 +58,8 @@ export function assertRegistryIntegrity(stageStatus, workflowStage) {
     );
   }
 
-  if (
-    state === "locked" &&
-    (registry.maxIssued !== 0 || issued.length !== 0 || registry.approvalDigest !== null)
-  ) {
-    throw new Idea2GoError("IDEA2GO-STATE-003", `${workflowStage.id} is locked but has registry data.`);
+  if (state === "locked" && registry.approvalDigest !== null) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", `${workflowStage.id} is locked but has an approval digest.`);
   }
 }
 

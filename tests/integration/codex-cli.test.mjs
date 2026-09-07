@@ -97,6 +97,16 @@ test("Codex discovers project skills and both hooks, respects trust, and isolate
   assert.ok(modelInput.includes("Tell the user that approval was not applied"), "Codex must load the actual decision skill fallback");
   assert.ok(JSON.stringify(denied.events).includes(warning));
 
+  const reject = discovered[0].skills.find(skill => skill.name === "idea2go-reject");
+  const reopenWarning = "Reopening was not applied. Verify project and hook trust with /hooks, then repeat $idea2go-reject idea.";
+  f.model.replies.push(message(reopenWarning));
+  const unhandledReopen = await client.turn(await start(client, en.targetRoot), "$idea2go-reject idea", reject);
+  assert.equal(unhandledReopen.turn.status, "completed", JSON.stringify(unhandledReopen));
+  assert.equal(hookRuns(unhandledReopen, "userPromptSubmit").length, 0);
+  assert.deepEqual(await status(en.targetRoot), before);
+  assert.ok(JSON.stringify(f.model.requests.at(-1)).includes("Tell the user that rejection or reopening was not applied"));
+  assert.ok(JSON.stringify(unhandledReopen.events).includes(reopenWarning));
+
   await trustHooks(f.home, discovered.flatMap(result => result.hooks));
   const untouched = await readFile(path.join(ru.targetRoot, ".agents", "STATUS.json"));
   for (const [index, project] of projects.entries()) {
@@ -210,4 +220,60 @@ test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and e
   assert.deepEqual((await readJson(path.join(root, ".agents", "TRACE.json"))).links, [
     { source: "EXP-001", target: "REQ-001" }, { source: "REQ-001", target: "TASK-001" },
   ]);
+
+  const complete = await status(root);
+  const tracePath = path.join(root, ".agents", "TRACE.json");
+  const traceBefore = await readFile(tracePath);
+  const artifacts = ["IDEA", "REQUIREMENTS", "TASKS"].map(name => path.join(root, "docs", `${name}.md`));
+  const documents = await Promise.all(artifacts.map(file => readFile(file)));
+  const requestsBefore = f.model.requests.length;
+  const reopened = await client.turn(thread, "$idea2go-workflow:idea2go-reject requirements");
+  const runs = hookRuns(reopened, "userPromptSubmit");
+  assert.equal(runs.length, 1, JSON.stringify(reopened));
+  assert.equal(runs[0].params.run.sourcePath, project.hooksPath);
+  assert.equal(f.model.requests.length, requestsBefore, "Reopening is applied by the real hook before inference");
+  assert.match(JSON.stringify(reopened.events), /requirements.*reopened/);
+  assert.match(JSON.stringify(reopened.events), /All documents are preserved unchanged/);
+  assert.match(JSON.stringify(reopened.events), /\$idea2go-requirements/);
+  const revised = await status(root);
+  assert.equal(revised.revision, 4);
+  assert.equal(revised.currentStage, "requirements");
+  assert.deepEqual(revised.stages.idea, complete.stages.idea);
+  assert.equal(revised.stages.requirements.state, "draft");
+  assert.equal(revised.stages.tasks.state, "locked");
+  for (const stage of ["requirements", "tasks"]) {
+    assert.deepEqual(revised.stages[stage].registry, { ...complete.stages[stage].registry, approvalDigest: null });
+  }
+  assert.deepEqual((await readJson(tracePath)).links, []);
+  for (const [index, file] of artifacts.entries()) assert.deepEqual(await readFile(file), documents[index]);
+
+  for (const stage of ["IDEA", "TASKS"]) {
+    f.model.replies.push(patchReply(`*** Begin Patch\n*** Update File: docs/${stage}.md\n@@\n-# ${stage === "IDEA" ? "Idea" : "Tasks"}\n+# forbidden\n*** End Patch`));
+    const denied = await client.turn(thread, "Attempt the fixture patch outside the reopened draft.");
+    assert.equal(hookRuns(denied, "preToolUse").length, 1, JSON.stringify(denied));
+    assert.match(JSON.stringify(denied.events), /only docs\/REQUIREMENTS\.md/);
+  }
+  f.model.replies.push(patchReply("*** Begin Patch\n*** Update File: docs/REQUIREMENTS.md\n@@\n-This preserves human governance.\n+This preserves explicit human governance during revision.\n*** End Patch"));
+  const authored = await client.turn(thread, "$idea2go-requirements", skills.find(skill => skill.name === "idea2go-requirements"));
+  assert.equal(authored.turn.status, "completed", JSON.stringify(authored));
+  assert.equal(hookRuns(authored, "preToolUse").length, 1, JSON.stringify(authored));
+  assert.equal(await readFile(artifacts[1], "utf8"), VALID_REQUIREMENTS_EN.replace(
+    "This preserves human governance.", "This preserves explicit human governance during revision."
+  ));
+  assert.deepEqual(await status(root), revised, "Authoring does not register IDs or change state");
+  for (const [index, file] of artifacts.entries()) {
+    if (index !== 1) assert.deepEqual(await readFile(file), documents[index]);
+  }
+  for (const [index, stage] of ["requirements", "tasks"].entries()) {
+    const requests = f.model.requests.length;
+    const approved = await client.turn(thread, "$idea2go-approve");
+    assert.equal(hookRuns(approved, "userPromptSubmit").length, 1, JSON.stringify(approved));
+    assert.equal(f.model.requests.length, requests);
+    const updated = await status(root);
+    assert.equal(updated.revision, 5 + index);
+    assert.equal(updated.stages[stage].state, "approved");
+    if (stage === "requirements") assert.equal(updated.stages.tasks.state, "draft");
+  }
+  assert.deepEqual(await readFile(tracePath), traceBefore);
+  execFileSync(process.execPath, [path.join(root, "Idea2Go-Validator")], { cwd: root });
 }, 60000);

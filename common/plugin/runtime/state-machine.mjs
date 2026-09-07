@@ -2,12 +2,17 @@ import { Idea2GoError } from "./errors.mjs";
 
 const ACTIONS = Object.freeze({
   reject: Object.freeze({ from: "draft", to: "draft" }),
-  approve: Object.freeze({ from: "draft", to: "approved" })
+  approve: Object.freeze({ from: "draft", to: "approved" }),
+  reopen: Object.freeze({ from: "approved", to: "draft" })
 });
 
-function allowedAction(state) {
+function allowedAction(state, stageId) {
   if (state === "draft") {
     return "$idea2go-approve or $idea2go-reject";
+  }
+
+  if (state === "approved") {
+    return `$idea2go-reject ${stageId}`;
   }
 
   return "none";
@@ -33,13 +38,22 @@ export function transition({ status, workflow, stageId, action }) {
         "Transition not allowed:",
         `${stageId}.${stageStatus.state} -> ${action}`,
         "",
-        `Allowed action: ${allowedAction(stageStatus.state)}`
+        `Allowed action: ${allowedAction(stageStatus.state, stageId)}`
       ].join("\n")
     );
   }
 
   const next = structuredClone(status);
   next.stages[stageId].state = rule.to;
+
+  if (action === "reopen") {
+    const stageIndex = workflow.stages.findIndex(stage => stage.id === stageId);
+    for (const stage of workflow.stages.slice(stageIndex)) {
+      next.stages[stage.id].state = stage.id === stageId ? "draft" : "locked";
+      next.stages[stage.id].registry.approvalDigest = null;
+    }
+    next.currentStage = stageId;
+  }
 
   if (action === "approve" && workflowStage.nextStage) {
     const nextStageStatus = next.stages[workflowStage.nextStage];

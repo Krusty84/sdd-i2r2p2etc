@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { formatMessage, Idea2GoError } from "./errors.mjs";
@@ -119,7 +120,7 @@ export async function executeControlCommand({
   try {
     return await withStatusLock(statusPath, async () => {
       const status = await readStatus(statusPath, { pluginRoot, workflow });
-      const stageId = status.currentStage;
+      const stageId = command.action === "reopen" ? command.stageId : status.currentStage;
       const next = transition({
         status,
         workflow,
@@ -127,7 +128,22 @@ export async function executeControlCommand({
         action: command.action
       });
       const trace = await readTrace(tracePath, { pluginRoot, workflow });
+      const traceContent = await readFile(tracePath);
       let nextTrace = null;
+
+      if (command.action === "reopen") {
+        const lastApproved = workflow.stages.findLast(stage =>
+          status.stages[stage.id].state === "approved"
+        );
+        const validation = await validateArtifact({
+          projectRoot,
+          pluginRoot,
+          workflow,
+          stageId: lastApproved.id
+        });
+        assertFrozenArtifacts(status, workflow, validation);
+        assertStoredTraceMatches(trace, validation.links);
+      }
 
       if (command.action === "approve") {
         const validation = await validateArtifact({
@@ -159,7 +175,7 @@ export async function executeControlCommand({
         };
       }
 
-      if (command.action === "reject") {
+      if (command.action === "reject" || command.action === "reopen") {
         nextTrace = removeStageLinks(trace, workflow, stageId);
       }
 
@@ -178,7 +194,7 @@ export async function executeControlCommand({
       } catch (error) {
         if (traceChanged) {
           try {
-            await writeTraceAtomic(tracePath, trace, { pluginRoot, workflow });
+            await writeTraceAtomic(tracePath, trace, { pluginRoot, workflow, content: traceContent });
           } catch (rollbackError) {
             throw new Idea2GoError(
               "IDEA2GO-TRACE-010",
@@ -190,10 +206,16 @@ export async function executeControlCommand({
         throw error;
       }
 
+      const subsequentStages = workflow.stages
+        .slice(workflow.stages.findIndex(stage => stage.id === stageId) + 1)
+        .map(stage => stage.id);
       return {
         message: [
           formatMessage(messages, `${command.action}Succeeded`, {
-            stage: stageId
+            stage: stageId,
+            subsequent: subsequentStages.length > 0
+              ? formatMessage(messages, "reapprovalRequired", { stages: subsequentStages.join(", ") })
+              : formatMessage(messages, "noSubsequentStages")
           }),
           "",
           formatNextStep(next, workflow, messages)

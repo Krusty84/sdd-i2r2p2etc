@@ -573,3 +573,39 @@ test("PreToolUse keeps approved artifacts immutable", async () => {
   );
   assert.deepEqual(nextStage, {});
 });
+
+for (const namespace of ["", "idea2go-workflow:"]) {
+  test(`UserPromptSubmit handles ${namespace || "short"} reopen and blocks malformed or forbidden decisions`, async () => {
+    const project = await createInstalledProject();
+    onTestFinished(() => removeProject(project.root));
+    await writeArtifact(project.root, "IDEA.md", VALID_IDEA_EN);
+    await executeControlCommand({ cwd: project.root, pluginRoot: project.pluginRoot, command: { action: "approve" } });
+    const hook = path.join(project.pluginRoot, "runtime", "user-prompt-submit.mjs");
+    const reject = `$${namespace}idea2go-reject`;
+    const files = [".agents/STATUS.json", ".agents/TRACE.json", "docs/IDEA.md"].map(file => path.join(project.root, file));
+    for (const [prompt, mode, code] of [
+      [`${reject} requirements`, "default", "IDEA2GO-STATE-001"],
+      [`${reject} tasks`, "default", "IDEA2GO-STATE-001"],
+      [`${reject} architecture`, "default", "IDEA2GO-STATE-005"],
+      [`${reject} IDEA`, "default", "IDEA2GO-STATE-005"],
+      [`${reject} idea now`, "default", "IDEA2GO-STATE-005"],
+      [`${reject} idea\n$idea2go-approve`, "default", "IDEA2GO-STATE-005"],
+      [`$${namespace}idea2go-approve idea`, "default", "IDEA2GO-STATE-005"],
+      [`${reject} idea`, "bypassPermissions", "IDEA2GO-SECURITY-001"]
+    ]) {
+      const before = await Promise.all(files.map(file => readFile(file)));
+      const result = await runHook(hook, { cwd: project.root, prompt, permission_mode: mode }, project.root);
+      assert.equal(result.decision, "block", prompt);
+      assert.ok(result.reason.includes(code), result.reason);
+      assert.deepEqual(await Promise.all(files.map(file => readFile(file))), before);
+    }
+    const result = await runHook(hook, { cwd: project.root, prompt: `${reject} idea` }, project.root);
+    assert.equal(result.decision, "block");
+    assert.match(result.reason, /idea.*reopened/);
+    const saved = await readJson(files[0]);
+    assert.equal(saved.currentStage, "idea");
+    assert.equal(saved.stages.idea.state, "draft");
+    assert.equal(saved.stages.requirements.state, "locked");
+    assert.equal(saved.revision, 2);
+  });
+}

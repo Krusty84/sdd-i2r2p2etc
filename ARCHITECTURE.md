@@ -7,7 +7,7 @@ This repository packages Idea2Go, a project-local Codex workflow package for a h
 The system deliberately separates content generation from workflow control:
 
 - Three localized Codex skills author Markdown artifacts; the IDEA skill develops the user's intent through an interactive interview, while two localized decision skills expose explicit approval and rejection invocations.
-- Locale-neutral JavaScript runtime code parses decision invocations, resolves them against `STATUS.json.currentStage`, validates artifacts, changes workflow state, and enforces write policy.
+- Locale-neutral JavaScript runtime code parses decision invocations, resolves them against `STATUS.json.currentStage` or an explicit stage to reopen, validates artifacts, changes workflow state, and enforces write policy.
 - The human is the only source of state-changing skill invocations. Conversational approval is never interpreted as a transition.
 
 The installed project state lives in `.agents/STATUS.json`; each stage entry names its generated artifact. Validated traceability links live beside it in `.agents/TRACE.json`; generated specifications live in `docs/`. The installer creates service files under `.agents/` and the selected Codex model configuration in `.codex/config.toml`, but it does not create `docs/` or any artifact.
@@ -48,8 +48,13 @@ Both hooks receive JSON on standard input and return Codex hook JSON on standard
 | --- | --- | --- |
 | `reject` | `draft` | Current stage remains editable in `draft`. |
 | `approve` | `draft` | The artifact is validated and frozen, the current stage becomes `approved`, and the declared next stage becomes `draft`. |
+| `reopen` (internal action for `$idea2go-reject <stage>`) | `approved` | The selected stage becomes the current `draft`; every later stage becomes `locked`. Earlier approvals and all document bytes remain intact. |
 
 The last stage can end in `approved`. Earlier stages must be approved, later stages must be locked, and the current stage must be `draft` unless the final stage is already `approved`. These cross-stage invariants are checked by [`status-store.mjs`](common/plugin/runtime/status-store.mjs), not only by the transition function.
+
+Reopening works both after completion and with a later unfinished draft, including reopening
+an earlier approved stage during revision. Every later stage must pass ordinary approval
+again; saved dependent documents are checked and revised when their stage becomes draft.
 
 [`common/plugin/workflow/workflow.json`](common/plugin/workflow/workflow.json) declares stage order and each stage's skill, artifact, template, schema, identifier prefix, and successor:
 
@@ -68,6 +73,16 @@ The last stage can end in `approved`. Earlier stages must be approved, later sta
 Each stage keeps a version 1 identity registry with `maxIssued`, `activeIds`, `retiredIds`, and a SHA-256 `approvalDigest`. [`identity-registry.mjs`](common/plugin/runtime/identity-registry.mjs) allows gaps for all prefixes: `EXP-002` or `EXP-001, EXP-003` can be approved without renumbering or rewriting artifacts or references. Approval records exactly the artifact's active IDs and sets `maxIssued` to the maximum of its previous value and the approved ID numbers, not the record count. It preserves registered retired IDs and retires previously active IDs now absent; skipped numbers are not automatically retired. IDs new to the saved registry must exceed its previous `maxIssued`, and registered retired IDs cannot be reused.
 
 Registry integrity accepts both existing contiguous version 1 registries and sparse registries, while rejecting invalid numbers, numeric duplicates, active/retired overlap, and numbers above `maxIssued`. The proposed registry is checked before state or trace writes. Digest checks continue to detect changes to approved artifacts. Rejection keeps the current stage in draft without registering its IDs. The runtime does not keep a complete history of draft edits, so it cannot deterministically detect deletion and reuse before the first approval.
+
+Reopening preserves `maxIssued`, `activeIds`, and `retiredIds` on every stage and clears
+`approvalDigest` on the selected and all later stages. A locked stage may have ID history
+but cannot have an approval digest; all other registry checks remain in force. IDs are
+registered only on approval, using the existing retirement and increasing-number rules.
+`removeStageLinks()` removes every edge touching the reopened or later stages, retaining
+only relationships between stages that stay approved. Ordinary STATUS write failures,
+including revision conflicts, restore the original TRACE bytes through the existing
+atomic writer, preserving noncanonical whitespace too. This uses the existing lock and
+per-file writes, with no new persistent files or transaction system; `schemaVersion` stays 1.
 
 ### Artifact and traceability validation
 
@@ -99,12 +114,12 @@ Locale selection happens once at installation. English and Russian installations
 
 ### Decision invocation
 
-1. The human submits exactly `$idea2go-approve` or `$idea2go-reject`, either as plain text or by selecting the corresponding Idea2Go skill in Codex.
+1. The human submits exactly `$idea2go-approve`, `$idea2go-reject`, or `$idea2go-reject idea|requirements|tasks` (one stage), either as plain text or by selecting the corresponding Idea2Go skill in Codex. No additional confirmation is requested.
 2. `UserPromptSubmit` receives the short command (legacy qualified forms remain compatible), recognizes the candidate, and loads the workflow definition.
-3. The command parser maps exact forms to `approve` or `reject` without accepting a stage argument or another plugin namespace.
+3. The command parser maps argument-free forms to `approve` or `reject`, and reject with a stage argument to internal `reopen`. Qualified reject supports the same argument. Incorrect case, unknown stages, extra arguments or text, and approve with arguments are rejected.
 4. The controller reads and validates `STATUS.json` and `TRACE.json`. State-changing commands are rejected in `bypassPermissions` mode.
-5. The controller uses `STATUS.json.currentStage` as the decision target. For `approve`, the validator parses all artifacts through that stage, checks earlier approved artifacts and stored links, then records IDs, the content digest, and normalized links in `TRACE.json`.
-6. Rejection removes the rejected stage's links from `TRACE.json`; ordinary write failures restore the previous trace before the command exits.
+5. The controller uses `STATUS.json.currentStage` for argument-free commands and the specified stage for `reopen`. For `approve`, the validator parses all artifacts through the current stage, checks earlier approved artifacts and stored links, then records IDs, the content digest, and normalized links in `TRACE.json`. For `reopen`, it validates through the last currently approved stage, checks every approved digest and the complete saved TRACE before any write. The linear invariant makes approved stages a prefix, so incomplete draft and locked artifacts are excluded.
+6. Reject and reopen remove links touching the selected stage or any later stage from `TRACE.json`; ordinary STATUS write failures restore the previous trace bytes before the command exits.
 7. The next status is committed under the revision lock.
 8. The hook returns a localized result and blocks the original control command from model processing.
 
@@ -165,11 +180,11 @@ When changing a schema, template, or workflow entry, update both locales and the
 - Hook commands contain absolute Bun and handler paths. Moving a project or Bun requires manually updating `.codex/hooks.json` and reviewing the new hook hashes.
 - Codex parent-directory discovery follows Git repository boundaries. Start from the installed root for projects without Git; the installer does not initialize Git or change global discovery settings.
 - Legacy plugin installations are not migrated. Disable old Idea2Go in the active profile before enabling project hooks to prevent duplicate processing; follow the manual transition in [README.md](README.md).
-- Version 1 has no rollback from an approved stage.
+- Revision invalidates every later approval; there is no selective impact analysis, document versioning, snapshot restoration, or automatic editing of dependent artifacts. The standalone Validator still checks all existing documents and can report stale dependent references during revision; approve checks only through the current stage.
 - Adding a stage is not purely a workflow JSON change. The initial `STATUS.json`, status schema, localized assets, artifact schema, and—when introducing a new record shape or prefix—the artifact parser must also change.
 - The repository schema validator implements only the JSON Schema keywords used by the checked-in schemas; it is not a general Draft 2020-12 implementation.
-- The hook guard observes only the Codex tool events and command forms configured in `hooks.json`. It is not an operating-system sandbox. External filesystem changes to earlier approved artifacts are detected by digest checks during a later approval transition.
-- The strict `PreToolUse` policy denies filesystem-changing shell commands throughout an installed Idea2Go project and allows matched writes only to the current artifact while its stage is in `draft`. After final approval, matched write tools remain read-only under this policy.
+- The hook guard observes only the Codex tool events and command forms configured in `hooks.json`. It is not an operating-system sandbox. External filesystem changes to approved artifacts are detected by digest checks during a later approval or reopening transition.
+- The strict `PreToolUse` policy denies filesystem-changing shell commands throughout an installed Idea2Go project and allows matched writes only to the current artifact while its stage is in `draft`, including a reopened stage. After final approval, matched write tools remain read-only until an approved stage is explicitly reopened.
 - An abrupt process termination can leave `STATUS.json.lock`; recovery currently requires confirming no transition is running and removing the stale lock manually.
 - Installation is create-only. Existing owned targets, including `.codex/config.toml`, cause preflight failure; there is no config merge, upgrade, repair, or uninstall flow. The only exception is the distribution's own `.codex/config.toml` during an in-place copied-distribution install; it is transactionally replaced with the selected model configuration.
 - Cleanup hashes detect changes against the shipped reference; the manifest is not a signed authenticity guarantee. Cleanup assumes no concurrent filesystem mutation: parent and file checks reduce races but path-based filesystem calls cannot make checking and deletion atomic. Stale hashes conservatively preserve files, so changed documentation, metadata, user files, links, and their directories can remain after installation.

@@ -7,6 +7,7 @@ A project-local Codex workflow package for deterministic, human-governed Specifi
 - Guides specifications through explicit `idea`, `requirements`, and `tasks` authoring skills.
 - Develops the IDEA through a mandatory plain-language opening, focused interview rounds, scoped Internet research, explicit alternatives and boundaries, and observable success criteria.
 - Keeps stage transitions under human control with exact `$idea2go-approve` and `$idea2go-reject` invocations.
+- Reopens an approved stage with `$idea2go-reject idea|requirements|tasks`, preserving documents and ID history while requiring approval of every later stage again.
 - Exposes the current stage, revision, stage states, and artifact paths in `.agents/STATUS.json`.
 - Validates artifact structure, schemas, cross-stage references, transitive traceability, and requirement coverage on approval.
 - Installs the argument-free `Idea2Go-Validator` utility for read-only artifact validation outside Codex sessions.
@@ -159,7 +160,47 @@ For each stage, use the same decision loop:
 
 Read `.agents/STATUS.json` to inspect the current stage, revision, every stage state, and the corresponding artifact path.
 
-The stage states are `locked` (not available yet), `draft` (editable and awaiting a decision), and `approved` (accepted and immutable). Conversational phrases such as “looks good” never approve an artifact; only an explicit `$idea2go-approve` invocation changes the state. Both decision skills apply to the stage named by `currentStage` in `.agents/STATUS.json`.
+The stage states are `locked` (unavailable for editing), `draft` (editable and awaiting a decision), and `approved` (accepted and frozen until explicitly reopened). Conversational phrases such as “looks good” never approve an artifact; only an explicit `$idea2go-approve` invocation approves it. Without an argument, both decision skills apply to the stage named by `currentStage` in `.agents/STATUS.json`. `$idea2go-approve` never accepts arguments.
+
+### Revising an approved specification
+
+Send one exact command: `$idea2go-reject idea`, `$idea2go-reject requirements`, or
+`$idea2go-reject tasks`. The stage must already be `approved`. The command itself is the
+decision; there is no second confirmation. Legacy qualified invocations such as
+`$idea2go-workflow:idea2go-reject requirements` accept the same optional stage argument;
+argument-free qualified approve/reject calls remain compatible. Unknown stages, extra
+arguments, extra text, and incorrect case are rejected.
+
+For example, after completing all stages, `$idea2go-reject requirements` leaves:
+
+```text
+idea: approved
+requirements: draft
+tasks: locked
+currentStage: requirements
+```
+
+Earlier approvals remain intact, the chosen stage becomes the current draft, and every
+later stage becomes locked, even if it was an unfinished draft. Revision increases once.
+All Markdown documents remain byte-for-byte unchanged. Invoke the authoring skill named
+in the result, review the draft, and approve it normally. Approving REQUIREMENTS unlocks
+TASKS; use the saved TASKS document as the basis for checking references and making revisions.
+Every later stage requires approval again, regardless of how small the change is. During
+revision, another explicit reject with a stage argument can reopen an earlier approved stage.
+Reopening draft or locked stages is an error.
+
+Before reopening, the runtime validates all currently approved artifacts, compares their
+approval digests, and checks stored TRACE links. External changes to approved documents
+block the command. Incomplete draft and locked documents do not block this preflight.
+The chosen and later stages retain `maxIssued`, `activeIds`, and `retiredIds`; their
+`approvalDigest` values are cleared. TRACE retains only links between stages that remain
+approved. A locked stage may therefore retain ID history, but no approval digest.
+The next approval records removed previously approved IDs as retired, preserves surviving
+IDs, and requires new numbers above `maxIssued`. Reopening never permits retired ID reuse.
+Draft edits do not register IDs. No document snapshots or automatic dependent-document edits
+are created. Commands remain disabled in `bypassPermissions` mode.
+
+### Editing drafts
 
 Relative `apply_patch` paths resolve from the tool's working directory (`cwd`), while the
 active artifact path is relative to the project root. From `nested/`, use
@@ -186,6 +227,11 @@ templates, JSON schemas, and cross-stage traceability rules. Missing future arti
 ignored, while a later artifact without its required earlier stages is rejected. The utility
 is read-only: it does not approve stages or modify `.agents/STATUS.json` or `.agents/TRACE.json`.
 It exits with status `0` on success and `1` on validation or project-discovery errors.
+
+During revision it still checks every existing document. Between changing REQUIREMENTS
+and adapting TASKS it may report temporarily stale task references; this is expected.
+Approval checks only the current stage and its predecessors, so requirements can be
+approved before those saved tasks are updated.
 
 Approval and `Idea2Go-Validator` share the same deterministic checks for completeness,
 structure, and links. For IDEA, REQUIREMENTS, and TASKS in either locale, they reject

@@ -557,9 +557,9 @@ Skills этапа `idea` менять необязательно, если их 
 
 ### 12.1. Parser команд
 
-`$idea2go-approve` и `$idea2go-reject` не содержат ID этапа. Контроллер определяет цель через `STATUS.json.currentStage`, поэтому добавление `architecture` не требует изменения грамматики команд.
+`$idea2go-approve` и `$idea2go-reject` без аргумента используют `STATUS.json.currentStage`. Дополнительный аргумент `$idea2go-reject <stage>` открывает указанный approved-этап для пересмотра, поэтому добавить `architecture` в закрытый список допустимых аргументов.
 
-В [`common/plugin/runtime/command-parser.mjs`](common/plugin/runtime/command-parser.mjs) менять ничего не требуется: parser принимает только два универсальных decision skill. Тесты контроллера должны подтвердить, что последовательные вызовы `$idea2go-approve` применяются к `idea`, `requirements`, `architecture` и `tasks` по мере изменения `currentStage`.
+Обновить [`common/plugin/runtime/command-parser.mjs`](common/plugin/runtime/command-parser.mjs), сообщения о грамматике и обе локали существующего reject skill. Сохранить аргументы пересмотра в квалифицированной форме `$idea2go-workflow:idea2go-reject architecture`. Approve по-прежнему не принимает аргументов. Тесты контроллера должны подтвердить последовательное утверждение всех четырёх этапов и пересмотр `architecture`: последующие этапы блокируются, история ID сохраняется, approvalDigest очищается, связи с ними удаляются из TRACE.
 
 ### 12.2. Установка, манифест дистрибутива и справка
 
@@ -607,7 +607,7 @@ Skills этапа `idea` менять необязательно, если их 
 
 | Файл | Что проверить |
 |---|---|
-| `tests/command-parser.test.mjs` | Decision skills принимаются без stage-аргумента, а варианты с аргументом отклоняются. |
+| `tests/command-parser.test.mjs` | Decision skills принимаются без аргумента; reject также принимает один допустимый этап для пересмотра в короткой и квалифицированной формах. Approve с аргументом отклоняется. |
 | `tests/state-machine.test.mjs` | Approval `requirements` открывает только `architecture`; approval `architecture` открывает только `tasks`. |
 | `tests/status-store.test.mjs` | STATUS.json без `architecture` отклоняется; допустимые состояния четырёх этапов принимаются. |
 | `tests/traceability.test.mjs` | Полный граф `EXP → REQ → ARC → TASK`, висячие ссылки, неверные транзитивные множества и отсутствие покрытия. |
@@ -704,7 +704,7 @@ rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \
 4. Определить политику для проектов, уже дошедших до `tasks`:
    - до начала `tasks` можно открыть `architecture` и оставить `tasks` locked;
    - для `tasks.draft` нужно решить, что делать с уже созданным `TASKS.md`;
-   - `tasks.approved` нельзя молча откатывать, поскольку текущая модель не поддерживает rollback утверждённых этапов.
+   - `tasks.approved` нельзя молча открывать для пересмотра: существующий `$idea2go-reject tasks` требует явного решения пользователя и не является миграцией топологии процесса.
 5. Перестроить `TRACE.json` при approve `ARCHITECTURE.md`.
 6. Записать новый STATUS.json атомарно и увеличить revision по определённому миграционному правилу.
 7. Обновить версии форматов, если требуется отличать старую и новую топологию.

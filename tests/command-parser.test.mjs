@@ -55,3 +55,24 @@ test("decision skills do not require a stage argument", () => {
   assert.deepEqual(parseControlCommand("$idea2go-approve"), { action: "approve" });
   assert.equal(parseControlCommand("$idea2go-approve architecture"), null);
 });
+
+for (const namespace of ["", "idea2go-workflow:"]) {
+  test(`${namespace || "short"} reject accepts exactly one lowercase stage`, () => {
+    const reject = `$${namespace}idea2go-reject`;
+    for (const stageId of ["idea", "requirements", "tasks"]) {
+      assert.deepEqual(parseControlCommand(`${reject} ${stageId}`), { action: "reopen", stageId });
+      assert.deepEqual(parseControlCommand(`${reject}\t${stageId}\n`), { action: "reopen", stageId });
+      assert.equal(parseControlCommand(`$${namespace}idea2go-approve ${stageId}`), null);
+    }
+    assert.deepEqual(parseControlCommand(`${reject}\n`), { action: "reject" });
+    for (const value of [
+      `${reject} architecture`, `${reject} IDEA`, `${reject} Requirements`,
+      `${reject} tasks now`, `${reject} idea tasks`, `${reject} idea\nplease revise`,
+      `${reject}\n$idea2go-approve`, `${reject.toUpperCase()} idea`, ` ${reject} idea`,
+      `please ${reject} idea`, `${reject} idea.`
+    ]) {
+      assert.equal(parseControlCommand(value), null, value);
+      if (!value.startsWith("please")) assert.equal(isControlCommandCandidate(value), true, value);
+    }
+  });
+}

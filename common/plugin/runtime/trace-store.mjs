@@ -89,13 +89,13 @@ export function assertStoredTraceMatches(trace, links) {
   }
 }
 
-export async function writeTraceAtomic(tracePath, trace, { pluginRoot, workflow }) {
+export async function writeTraceAtomic(tracePath, trace, { pluginRoot, workflow, content }) {
   const schema = await loadTraceSchema(pluginRoot);
   assertSchema(trace, schema, "IDEA2GO-TRACE-009");
   assertTraceIntegrity(trace, workflow);
 
   const tempPath = `${tracePath}.tmp`;
-  const content = `${JSON.stringify(trace, null, 2)}\n`;
+  content ??= `${JSON.stringify(trace, null, 2)}\n`;
   let tempHandle;
 
   try {

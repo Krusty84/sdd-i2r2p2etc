@@ -147,6 +147,23 @@ for (const prefix of ["EXP", "REQ", "TASK"]) {
     }
   });
 
+  test(`${prefix}: locked retains ID history but cannot retain an approval digest`, () => {
+    const locked = {
+      ...status({ maxIssued: 8, activeIds: ids([2]), retiredIds: ids([1, 5]) }).stages.idea,
+      state: "locked"
+    };
+    assert.doesNotThrow(() => assertRegistryIntegrity(locked, stage));
+    for (const invalid of [
+      { approvalDigest: "a".repeat(64) }, { maxIssued: 1 },
+      { activeIds: ids([1, 2]) }, { retiredIds: ids([1, 1]) },
+      { activeIds: [`${prefix}-002`, `${prefix}-0002`] }
+    ]) {
+      assert.throws(() => assertRegistryIntegrity({
+        ...locked, registry: { ...locked.registry, ...invalid }
+      }, stage), error => error.code === "IDEA2GO-STATE-003");
+    }
+  });
+
   for (const [name, registry] of [
     ["zero", { maxIssued: 1, activeIds: ids([0]) }],
     ["unsafe number", { maxIssued: 9007199254740992, activeIds: ids([9007199254740992]) }],
