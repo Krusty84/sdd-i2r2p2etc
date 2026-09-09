@@ -1,0 +1,195 @@
+{
+  "name": "idea2go-workspace",
+  "displayName": "Idea2Go Workspace",
+  "description": "Sidebar + trace graph + agent UI for the SDD (idea → requirements → tasks) workflow",
+  "version": "1.1.1",
+  "publisher": "AlexeySedoykin",
+  "engines": {
+    "vscode": "^1.92.0"
+  },
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "workspaceContains:.agents/STATUS.json",
+    "onView:sdd.sidebar",
+    "onView:sdd.chat"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sdd",
+          "title": "SDD",
+          "icon": "media/sdd.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "sdd-chatPanel",
+          "title": "Idea2Go Chat",
+          "icon": "media/sdd.svg"
+        }
+      ]
+    },
+    "views": {
+      "sdd": [
+        {
+          "type": "webview",
+          "id": "sdd.sidebar",
+          "name": "SDD",
+          "retainContextWhenHidden": true
+        }
+      ],
+      "sdd-chatPanel": [
+        {
+          "type": "webview",
+          "id": "sdd.chat",
+          "name": "Idea2Go Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "sdd.openWorkspace",
+        "title": "SDD: Open Workspace",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "sdd.refresh",
+        "title": "SDD: Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sdd.review",
+        "title": "SDD: Review current stage with Codex"
+      },
+      {
+        "command": "sdd.approve",
+        "title": "SDD: Approve current stage"
+      },
+      {
+        "command": "sdd.reject",
+        "title": "SDD: Reject current draft"
+      },
+      {
+        "command": "sdd.reopen",
+        "title": "SDD: Reopen approved stage"
+      },
+      {
+        "command": "sdd.draftNext",
+        "title": "SDD: Draft current stage with Codex"
+      },
+      {
+        "command": "sdd.validate",
+        "title": "SDD: Validate artifacts"
+      },
+      {
+        "command": "sdd.showTrace",
+        "title": "SDD: Show trace for…"
+      },
+      {
+        "command": "sdd.askAgent",
+        "title": "SDD: Ask Codex"
+      },
+      {
+        "command": "sdd.connect",
+        "title": "SDD: Connect Codex app-server"
+      },
+      {
+        "command": "sdd.disconnect",
+        "title": "SDD: Disconnect Codex app-server"
+      },
+      {
+        "command": "sdd.stop",
+        "title": "SDD: Stop Codex turn"
+      },
+      {
+        "command": "sdd.newSession",
+        "title": "SDD: New Codex session"
+      },
+      {
+        "command": "sdd.showLogs",
+        "title": "SDD: Show Codex logs"
+      },
+      {
+        "command": "sdd.showDiff",
+        "title": "SDD: Show turn diff"
+      },
+      {
+        "command": "sdd.selectProject",
+        "title": "SDD: Select project folder"
+      },
+      {
+        "command": "sdd.openChat",
+        "title": "SDD: Open Idea2Go Chat",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "sdd.retryTrustSetup",
+        "title": "SDD: Повторить настройку доверия"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "sdd.openWorkspace",
+          "when": "view == sdd.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sdd.refresh",
+          "when": "view == sdd.sidebar",
+          "group": "navigation@2"
+        },
+        {
+          "command": "sdd.openChat",
+          "when": "view == sdd.sidebar",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SDD",
+      "properties": {
+        "sdd.codexPath": {
+          "type": "string",
+          "default": "codex",
+          "scope": "machine-overridable",
+          "description": "Codex executable name on PATH or its absolute path. Used without a shell."
+        },
+        "sdd.model": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Optional model override. Empty inherits Codex project configuration; reconnect after changing."
+        }
+      }
+    }
+  },
+  "type": "commonjs",
+  "license": "MIT",
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sdd",
+    "codex",
+    "idea2go",
+    "specifications"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Artifacts can be inspected; Codex requires a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "scripts": {
+    "build": "node scripts/build.js",
+    "vscode:prepublish": "npm run build",
+    "test": "npm run build && node --test test/*.test.js",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  }
+}

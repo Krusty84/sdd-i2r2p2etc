@@ -226,12 +226,11 @@ test("rejects unsupported model and reasoning selections before writing", async 
   await missing(path.join(root, ".codex"));
 });
 
-test("IDEA guidance starts from the user's free-form idea and researches context", async () => {
+test("IDEA guidance retains research and user-intent boundaries", async () => {
   const cases = [
     {
       locale: "en",
       patterns: [
-        /make the first user-facing message a single request/u,
         /at least one focused Internet search/u,
         /The user, not the agent, opens this topic/u,
         /Considered Alternatives/u,
@@ -242,7 +241,6 @@ test("IDEA guidance starts from the user's free-form idea and researches context
     {
       locale: "ru",
       patterns: [
-        /первым пользовательским сообщением попросить/u,
         /как минимум один целевой поиск в интернете/u,
         /Пользователь открывает эту тему, не агент/u,
         /Рассмотренные варианты/u,

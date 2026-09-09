@@ -62,6 +62,32 @@ async function assertDiscovery(client, project, cwd = project.targetRoot) {
   return { skills, hooks: hooks.hooks };
 }
 
+test("Codex loads IDEA instructions from a text invocation with an idea and follow-up answer", async () => {
+  const f = await fixture();
+  for (const locale of ["ru", "en"]) {
+    const root = path.join(f.base, locale);
+    await mkdir(root);
+    const project = await installToProject({ targetRoot: root, locale });
+    await trustProjects(f.home, [root]);
+    const client = await f.connect(root);
+    const { skills, hooks } = await assertDiscovery(client, project);
+    await trustHooks(f.home, hooks);
+    const skill = skills.find(skill => skill.name === "idea2go-idea");
+    const guidance = await readFile(skill.path, "utf8");
+    const thread = await start(client, root);
+    const messages = ["Нужно сделать приложение на базе LangChain", "Для сотрудников поддержки: искать ответы в документах."];
+    for (const text of messages) {
+      const result = await client.turn(thread, `$idea2go-idea\n\n[Idea2Go Chat context]\nCurrent Idea2Go stage: idea (draft). Artifact: docs/IDEA.md.\n\nUser message:\n${text}`);
+      assert.equal(result.turn.status, "completed");
+      const modelText = f.model.requests.at(-1).input.flatMap(item => item.content || []).map(part => part.text || "").join("\n");
+      assert.ok(modelText.includes(guidance), "the real host must load the installed skill even without a structured skill input");
+      assert.ok(modelText.includes(text), "the model receives the user's complete stage input");
+      assert.ok(modelText.includes(messages[0]), "the original idea remains in conversation context");
+    }
+    assert.equal((await status(root)).currentStage, "idea");
+  }
+}, 60000);
+
 test("Codex discovers project skills and both hooks, respects trust, and isolates EN/RU", async () => {
   const f = await fixture();
   const projects = [];

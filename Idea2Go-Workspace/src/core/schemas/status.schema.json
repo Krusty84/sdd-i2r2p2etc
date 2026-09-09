@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "status.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "revision",
+    "currentStage",
+    "stages"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "currentStage": {
+      "enum": [
+        "idea",
+        "requirements",
+        "tasks"
+      ]
+    },
+    "stages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "idea",
+        "requirements",
+        "tasks"
+      ],
+      "properties": {
+        "idea": {
+          "$ref": "#/$defs/stage"
+        },
+        "requirements": {
+          "$ref": "#/$defs/stage"
+        },
+        "tasks": {
+          "$ref": "#/$defs/stage"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "artifact",
+        "registry"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "locked",
+            "draft",
+            "approved"
+          ]
+        },
+        "artifact": {
+          "type": "string",
+          "pattern": "^docs/[A-Z]+\\.md$"
+        },
+        "registry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maxIssued",
+            "activeIds",
+            "retiredIds",
+            "approvalDigest"
+          ],
+          "properties": {
+            "maxIssued": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "activeIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*-[0-9]{3,}$"
+              }
+            },
+            "retiredIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*-[0-9]{3,}$"
+              }
+            },
+            "approvalDigest": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

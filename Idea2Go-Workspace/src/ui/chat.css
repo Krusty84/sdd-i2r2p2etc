@@ -1,0 +1,54 @@
+#chat { padding: 12px; display: flex; flex-direction: column; gap: 16px; font-size: 13px; line-height: 1.55; }
+.msg { display: flex; flex-direction: column; gap: 5px; align-self: flex-start; max-width: 92%; min-width: 0; }
+.msg .speaker { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; }
+.msg .avatar { width: 18px; height: 18px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.msg.agent .avatar { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.msg .body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card, transparent); }
+.msg.user { align-self: flex-end; max-width: 85%; margin-top: 8px; }
+.msg.user .speaker { justify-content: flex-end; }
+.msg.user .body { background: var(--vscode-input-background); color: var(--vscode-input-foreground); border-top-right-radius: 2px; }
+.msg.agent .body { border-left: 3px solid var(--accent); border-top-left-radius: 2px; }
+.msg.system { align-self: stretch; max-width: none; flex-direction: row; align-items: baseline; gap: 8px; color: var(--muted); font-size: 11px; }
+.msg.system .speaker { flex: none; }
+.msg.system .body { padding: 0; border: 0; background: none; }
+.msg .body .id { cursor: pointer; text-decoration: underline dotted; }
+.composer { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+.slash { display: flex; gap: 6px; flex-wrap: wrap; }
+.slash .chip { font-family: var(--mono); }
+.input { display: flex; flex-direction: column; gap: 5px; background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 8px; padding: 8px 10px; }
+.input:focus-within { border-color: var(--accent); }
+.input textarea { display: block; background: none; border: 0; outline: 0; color: var(--vscode-input-foreground); font: inherit; line-height: 1.5; resize: none; width: 100%; padding: 0; margin: 0; min-height: 80px; max-height: min(240px, 35vh); overflow-y: auto; }
+.composer-hint { font-size: 11px; }
+.ctx { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 18px; }
+.stage-context { font-weight: 600; white-space: nowrap; }
+.ctx .chip { font-family: var(--mono); }
+.empty { padding: 12px 20px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.connection { display: flex; align-items: center; gap: 6px; padding: 8px; font-size: 11px; flex-wrap: wrap; }
+.connection button { font-size: 11px; padding: 2px 6px; }
+.spacer { flex: 1; }
+.banner { padding: 8px 12px; border-top: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.composer-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.session, .activity { font-size: 10px; overflow-wrap: anywhere; }
+.activity { max-height: 52px; overflow: auto; padding: 4px 12px; }
+.request { padding: 10px 12px; border: 1px solid var(--accent); margin: 6px; font-size: 12px; }
+.request pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
+.request label { display: block; margin: 10px 0 6px; }
+.request input { width: 100%; margin: 6px 0 10px; padding: 5px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--border); }
+.answer-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.plan { margin: 4px 12px; font-size: 11px; max-height: 100px; overflow: auto; }
+.inline-id { padding: 0; border: 0; background: none; font-size: inherit; }
+
+body { overflow: hidden; }
+#app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.connection { flex: none; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; padding: 4px 8px; }
+#conversation { flex: 1; min-height: 0; overflow: auto; }
+.composer { flex: none; padding: 8px 12px; border-top: 1px solid var(--border); gap: 6px; }
+.entry { display: flex; align-items: stretch; gap: 6px; }
+.entry .input { flex: 1; min-width: 0; }
+.composer-actions { flex-wrap: nowrap; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+.ctx { font-size: 11px; }
+.stage-actions { display: flex; gap: 6px; }
+@media (max-height: 360px) { .slash, .ctx .muted, .composer-hint { display: none; } .composer { padding: 5px 12px; gap: 4px; } .input { padding: 6px 8px; } .input textarea { min-height: 48px; max-height: 28vh; } }
+@media (max-width: 350px) { .connection .session { display: none; } .composer { padding: 4px; } .composer-actions button { padding: 3px 6px; } }
+
+.notices { flex: none; max-height: 25vh; overflow: auto; }

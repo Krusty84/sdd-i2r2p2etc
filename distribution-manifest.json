@@ -139,7 +139,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-idea/SKILL.md",
-      "sha256": "72dbbd0178632a23883125a7c126e57a67123141533ec03ea8c06d66123a31ba"
+      "sha256": "e521d38a88f9ec911ecf67322473c382d59caa502b68f35f98df5b7b1d8ed815"
     },
     {
       "path": "locales/en/skills/idea2go-idea/agents/openai.yaml",
@@ -195,7 +195,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-idea/SKILL.md",
-      "sha256": "dc200e911948da642926d335473cc90b8ac8ed1bfae180d9d033c7812a349998"
+      "sha256": "734d4e0dd4bec90f58ddc69b045065f93b263fc5d43c4e474a0cdeae42d69bae"
     },
     {
       "path": "locales/ru/skills/idea2go-idea/agents/openai.yaml",
@@ -275,11 +275,11 @@
     },
     {
       "path": "tests/installer.test.mjs",
-      "sha256": "96b43dae9953de8e17f404ae97ac32e4694b2432efc11d7a05e87f17e0594656"
+      "sha256": "5cb6b880b367134ffb4a0bb717d4d57b9347f210be6f827174490e731f3013c5"
     },
     {
       "path": "tests/integration/codex-cli.test.mjs",
-      "sha256": "8293d4b38601b28f0bc776101757330bce3a265943eec88555de5cd39f39465a"
+      "sha256": "6002f770458532dda0d6e0e2d217b2a7a5d713e43438aeee32bd0a24a630752a"
     },
     {
       "path": "tests/integration/codex-driver.mjs",

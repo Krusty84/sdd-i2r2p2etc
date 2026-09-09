@@ -1,0 +1,29 @@
+:root {
+  --exp: var(--vscode-charts-yellow, #dcdcaa);
+  --req: var(--vscode-charts-blue, #4fc1ff);
+  --task: var(--vscode-charts-purple, #c586c0);
+  --ok: var(--vscode-testing-iconPassed, #89d185);
+  --warn: var(--vscode-errorForeground, #f14c4c);
+  --muted: var(--vscode-descriptionForeground);
+  --border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128,128,128,.35)));
+  --card: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  --accent: var(--vscode-focusBorder, #0078d4);
+  --sel: var(--vscode-list-activeSelectionBackground, #04395e);
+  --mono: var(--vscode-editor-font-family, ui-monospace, Menlo, monospace);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0; color: var(--vscode-foreground); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size, 13px); }
+button { font: inherit; color: inherit; background: var(--vscode-button-secondaryBackground); border: 1px solid var(--border); border-radius: 2px; padding: 3px 10px; cursor: pointer; }
+button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border-color: transparent; }
+button.primary:hover { background: var(--vscode-button-hoverBackground); }
+button.ghost { background: none; border-color: transparent; color: var(--muted); }
+button[disabled] { opacity: .5; cursor: not-allowed; }
+.mono { font-family: var(--mono); }
+.id { font-family: var(--mono); font-size: 11px; }
+.id.EXP { color: var(--exp); } .id.REQ { color: var(--req); } .id.TASK { color: var(--task); }
+.muted { color: var(--muted); }
+.warn { color: var(--warn); } .ok { color: var(--ok); }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 9px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 11px; cursor: pointer; border: 1px solid transparent; }
+.chip.on { background: var(--sel); color: var(--vscode-list-activeSelectionForeground, #fff); border-color: var(--accent); }
+.hidden { display: none !important; }

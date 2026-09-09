@@ -1,0 +1,14 @@
+.vscode/**
+scripts/**
+test/**
+src/ui/*.css
+src/ui/sidebar.js
+src/ui/chat.js
+src/ui/workspace.js
+src/ui/*.svg
+src/core/schemas/**
+src/util/validate.js
+src/core/extension.js
+.gitignore
+**/.DS_Store
+**/*.vsix

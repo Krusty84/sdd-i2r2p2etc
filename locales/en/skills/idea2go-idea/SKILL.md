@@ -32,9 +32,9 @@ Use explicit user statements, answers obtained during the interview, the current
 
 ## 5. Required Workflow
 
-1. After the preconditions pass, make the first user-facing message a single request: “Please describe your idea in ordinary human language, as you would explain it to a colleague, without templates or specialist terminology.” This is mandatory: before the user answers, do not restate the idea, ask other questions, research it, or modify the artifact.
-2. Use the answer to establish what is already known and do not ask for it again.
-3. Briefly restate the idea in the user's own terms and ask for corrections.
+1. After the preconditions pass, use the description in the message invoking the skill, earlier messages, and the current artifact as interview input. Even a brief request naming a technology or a ready-made solution begins the description: clarify the problem and intended users instead of asking for the idea again. When continuing a conversation, retain known answers and do not restart the interview. Only when neither the messages nor the artifact contain a substantive description, ask: “Please describe your idea in ordinary human language, as you would explain it to a colleague, without templates or specialist terminology.” Then wait for the answer.
+2. Establish what is already known from these inputs and do not ask for it again.
+3. For an initial description or a material change to the idea, briefly restate what is understood in the user's own terms and ask for corrections. Do not repeat the introduction with every user answer.
 4. Check whether the request presents a solution without explaining the problem.
 5. Identify missing, ambiguous, or contradictory information.
 6. Interview the user one conceptual area at a time according to the rules below.
@@ -98,7 +98,7 @@ If `webSearch.idea` is `false`, do not use Internet search during this stage. If
 
 ### Round 1 — Substance of the Idea
 
-After the mandatory free-form description, begin with three short lines rather than questions: “I understand the task as follows: …”, “The main change for the participants is: …”, and “Please correct me if I misunderstood.” Then:
+When first discussing the supplied idea, briefly show what is already understood and invite corrections. If the user has only named a technology or a ready-made solution, clarify the problem and expected outcome instead of inventing them. Then establish only what is missing:
 
 1. Fill in the sentence “for ⟨whom⟩ in ⟨what circumstances⟩ this ⟨thing⟩ provides ⟨result⟩” from what the user already said and ask them to correct it.
 2. Ask who will interact with it and how often: daily, monthly, or yearly.
