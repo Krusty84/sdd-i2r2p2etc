@@ -23,7 +23,7 @@
     },
     {
       "path": "common/plugin/runtime/artifact-parser.mjs",
-      "sha256": "04c054e11a1f70672b4c244f95abb1b9767d0109d63592f137fdabb4cca5a45b"
+      "sha256": "8da2b5a77af17b63d55d9bdcef615c2f57d10f96f7e903306d434d2161a3b7bb"
     },
     {
       "path": "common/plugin/runtime/command-parser.mjs",
@@ -87,7 +87,7 @@
     },
     {
       "path": "common/plugin/schemas/requirements.schema.json",
-      "sha256": "184b4054d7ee065f286ea20af679566036487f0c8171aa75174734785ebd7e66"
+      "sha256": "4c9f40c6c87cb1f435cc6410ddc4ef504e85bfff4f133f1c6e472824a0e8b206"
     },
     {
       "path": "common/plugin/schemas/status.schema.json",
@@ -139,7 +139,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-idea/SKILL.md",
-      "sha256": "e521d38a88f9ec911ecf67322473c382d59caa502b68f35f98df5b7b1d8ed815"
+      "sha256": "9909742fd0dd5febd6a2097efdb9cc29edf1d3a3b0b761f6e740e5d8f5f7c5aa"
     },
     {
       "path": "locales/en/skills/idea2go-idea/agents/openai.yaml",
@@ -155,7 +155,7 @@
     },
     {
       "path": "locales/en/skills/idea2go-requirements/SKILL.md",
-      "sha256": "673fca0e67cc78ab6f2a2be5fce8d22529ac8625b849ed19c7fd7eaf95a27b90"
+      "sha256": "8f1bd8dcfda3a25daaf687aedb74e034bf5e6788ebdc7c58a82fc9c0ff024bb0"
     },
     {
       "path": "locales/en/skills/idea2go-requirements/agents/openai.yaml",
@@ -171,11 +171,11 @@
     },
     {
       "path": "locales/en/templates/idea.md",
-      "sha256": "6f32648fd5799ec854d1259f47a88dcb93df05aa015d41d0e53c39911ec8d3cd"
+      "sha256": "db03666909584ac45f0db344b5e2fa17767bce0763e7e4757ffb6641bcc8c24b"
     },
     {
       "path": "locales/en/templates/requirements.md",
-      "sha256": "da3f28eb3e83fa82d4d61606a5710e205e941c298250333651e83210bf8a5a27"
+      "sha256": "8b5e0687d63ba82d148514bdef87fddd024ede41cff6fa5aaebb11549265fb3b"
     },
     {
       "path": "locales/en/templates/tasks.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-idea/SKILL.md",
-      "sha256": "734d4e0dd4bec90f58ddc69b045065f93b263fc5d43c4e474a0cdeae42d69bae"
+      "sha256": "124aa2c6e2c6442f8e69b7b2bf83d15680e03d7438b1183288629af65b221a4a"
     },
     {
       "path": "locales/ru/skills/idea2go-idea/agents/openai.yaml",
@@ -211,7 +211,7 @@
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/SKILL.md",
-      "sha256": "b3f02f77b232ae869f32dcc53d51644c2416fd22c34745e52d9461ba0ee8847d"
+      "sha256": "c3d13d533d280620c17c5468e77f20ca98bd732a4a87947e499d3418026d924d"
     },
     {
       "path": "locales/ru/skills/idea2go-requirements/agents/openai.yaml",
@@ -227,11 +227,11 @@
     },
     {
       "path": "locales/ru/templates/idea.md",
-      "sha256": "5f28dd7fd27e803c76d4fd8af7a5ba59d24883da56f8b403cac861b78539755a"
+      "sha256": "cd47ce314da5b5a3147613e77feb13b868fd608e52c0fdb75605cefe8307d893"
     },
     {
       "path": "locales/ru/templates/requirements.md",
-      "sha256": "00dbc4afbf415842e708b33f86b54edb20cea288e43ee17bc02aec7e1b05e6b5"
+      "sha256": "bc9c925b9945bc34f96fa85d073c36b9d3d74cc61423930b2976c0aaf09465d6"
     },
     {
       "path": "locales/ru/templates/tasks.md",
@@ -243,7 +243,7 @@
     },
     {
       "path": "tests/artifact-fill.test.mjs",
-      "sha256": "161267ac061eaad9ff0f31bedb66da89e6339c9810f1bd9b90af982f303b5cc2"
+      "sha256": "ef1c802938eaeeeca91b5f5c1cf4c9e095110b16a08737e0b2cca5567bd0c204"
     },
     {
       "path": "tests/command-parser.test.mjs",
@@ -251,11 +251,11 @@
     },
     {
       "path": "tests/controller.test.mjs",
-      "sha256": "949cf69996925689c27313a39566b6ecd3428a8fc62edbf5e4755705e7f777dc"
+      "sha256": "9ffe62ff27164ac79884d0dfa395709f1b7174ff731221542b49a2de629e2ae3"
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "cb2ebaec063f7c96501d39d6756951d48dbb04169021c6acacec04e11200bda7"
+      "sha256": "53f164622fa2cc4310ae927ca73aadeb69e99f47f5130587eea923e3dd5b2eab"
     },
     {
       "path": "tests/hooks.test.mjs",
@@ -279,7 +279,7 @@
     },
     {
       "path": "tests/integration/codex-cli.test.mjs",
-      "sha256": "6002f770458532dda0d6e0e2d217b2a7a5d713e43438aeee32bd0a24a630752a"
+      "sha256": "dc713778310509d6bc0ac000a5514cf9fb8b90d8a9e829813d56d5b0121962d9"
     },
     {
       "path": "tests/integration/codex-driver.mjs",

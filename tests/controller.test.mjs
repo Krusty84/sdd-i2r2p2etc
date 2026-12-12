@@ -345,7 +345,7 @@ test("the next approval fails if an earlier artifact changes after approval", as
   await writeArtifact(
     project.root,
     "IDEA.md",
-    VALID_IDEA_EN.replace("Keep planning artifacts", "Keep all planning artifacts")
+    VALID_IDEA_EN.replace("Developers and reviewers.", "Developers, reviewers, and auditors.")
   );
 
   await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);

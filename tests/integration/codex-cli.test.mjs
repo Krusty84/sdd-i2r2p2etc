@@ -279,12 +279,12 @@ test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and e
     assert.equal(hookRuns(denied, "preToolUse").length, 1, JSON.stringify(denied));
     assert.match(JSON.stringify(denied.events), /only docs\/REQUIREMENTS\.md/);
   }
-  f.model.replies.push(patchReply("*** Begin Patch\n*** Update File: docs/REQUIREMENTS.md\n@@\n-This preserves human governance.\n+This preserves explicit human governance during revision.\n*** End Patch"));
+  f.model.replies.push(patchReply("*** Begin Patch\n*** Update File: docs/REQUIREMENTS.md\n@@\n-- Conversational approval does not change state.\n+- Conversational approval leaves the stage and revision unchanged.\n*** End Patch"));
   const authored = await client.turn(thread, "$idea2go-requirements", skills.find(skill => skill.name === "idea2go-requirements"));
   assert.equal(authored.turn.status, "completed", JSON.stringify(authored));
   assert.equal(hookRuns(authored, "preToolUse").length, 1, JSON.stringify(authored));
   assert.equal(await readFile(artifacts[1], "utf8"), VALID_REQUIREMENTS_EN.replace(
-    "This preserves human governance.", "This preserves explicit human governance during revision."
+    "Conversational approval does not change state.", "Conversational approval leaves the stage and revision unchanged."
   ));
   assert.deepEqual(await status(root), revised, "Authoring does not register IDs or change state");
   for (const [index, file] of artifacts.entries()) {

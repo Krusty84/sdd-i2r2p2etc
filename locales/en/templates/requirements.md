@@ -12,10 +12,6 @@
 
 The system shall ...
 
-**Rationale:**
-
-Explain why the requirement exists.
-
 **Acceptance Criteria:**
 
 - ...

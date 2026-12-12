@@ -276,7 +276,7 @@ export function parseRequirements(content, template) {
 
   return {
     requirements: records.map(record => {
-      const [expectations, statement, rationale, criteria] = checkedFields(record, labels);
+      const [expectations, statement, criteria] = checkedFields(record, labels);
       return {
         id: record.id,
         title: record.title,
@@ -286,7 +286,6 @@ export function parseRequirements(content, template) {
           `${record.id} source expectations`
         ),
         statement: meaningful(statement),
-        rationale: meaningful(rationale),
         acceptanceCriteria: parseList(criteria, `${record.id} acceptance criteria`)
       };
     })

@@ -4,10 +4,6 @@
 
 Describe the problem or opportunity.
 
-## Goals
-
-Describe the outcomes the user expects.
-
 ## Actors
 
 List the relevant users, systems, or external actors.

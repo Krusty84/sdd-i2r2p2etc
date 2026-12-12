@@ -18,7 +18,6 @@
           "title",
           "expectations",
           "statement",
-          "rationale",
           "acceptanceCriteria"
         ],
         "properties": {
@@ -40,10 +39,6 @@
             }
           },
           "statement": {
-            "type": "string",
-            "minLength": 1
-          },
-          "rationale": {
             "type": "string",
             "minLength": 1
           },

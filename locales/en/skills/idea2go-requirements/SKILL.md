@@ -36,7 +36,7 @@ Use the approved IDEA, explicit user clarifications, the existing requirements a
 2. Identify ambiguity, contradictions, and missing acceptance detail.
 3. Apply the Internet research policy below.
 4. If a material ambiguity prevents a correct requirement from being written without inventing product behavior, ask the user focused clarification questions and wait for the answers before writing the artifact.
-5. For non-material ambiguity, choose the most conservative interpretation compatible with the IDEA and mark it explicitly as a proposal in the rationale.
+5. For non-material ambiguity, choose the most conservative interpretation compatible with the IDEA and mark it explicitly as a proposal in the final summary.
 6. Write atomic, testable requirements.
 7. Link every requirement to one or more existing expectations and cover every `EXP-*`.
 8. Update only `docs/REQUIREMENTS.md` and preserve the template structure.
@@ -99,8 +99,8 @@ Never modify `.agents/**`, `docs/IDEA.md`, another Idea2Go artifact, project sou
 
 ## 11. Completion Criteria
 
-Every requirement is testable, has acceptance criteria and rationale, references valid expectations, and leaves no known contradiction unresolved or hidden. When `webSearch.requirements` is `true`, relevant external constraints have been researched and material sources have been cited.
+Every requirement is testable, has acceptance criteria, references valid expectations, and leaves no known contradiction unresolved or hidden. When `webSearch.requirements` is `true`, relevant external constraints have been researched and material sources have been cited.
 
 ## 12. Output
 
-If clarification is necessary, ask the questions and leave the artifact unchanged in that turn. Once the answers are sufficient, write only `docs/REQUIREMENTS.md`. Summarize what changed, list assumptions and unresolved conflicts separately, and ask the user to review the result. Tell them to invoke `$idea2go-approve` explicitly to validate and approve the current stage, or `$idea2go-reject` to keep it in draft for revision.
+If clarification is necessary, ask the questions and leave the artifact unchanged in that turn. Once the answers are sufficient, write only `docs/REQUIREMENTS.md`. In the final summary, describe the changes and list each proposal and assumption with its `REQ-*` ID. List unresolved conflicts separately and ask the user to review the result. Tell them to invoke `$idea2go-approve` explicitly to validate and approve the current stage, or `$idea2go-reject` to keep it in draft for revision.

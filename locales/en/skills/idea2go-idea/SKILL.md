@@ -41,7 +41,7 @@ Use explicit user statements, answers obtained during the interview, the current
 7. Once there is enough context for a meaningful query, apply the Internet research policy below before ending the interview.
 8. When research is enabled, show the relevant findings and distinguish external facts from inferences and recommendations.
 9. Separate facts, assumptions, constraints, and open questions.
-10. Capture explicit user expectations with stable `EXP-*` identifiers.
+10. Record each explicit user expectation with a stable `EXP-*` identifier. State the expected outcome in “Expectation” and explain why it matters in “Rationale”.
 11. Update only `docs/IDEA.md` and preserve the template structure.
 
 ## 6. User-Editable Behavior

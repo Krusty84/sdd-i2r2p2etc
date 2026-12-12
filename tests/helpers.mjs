@@ -46,10 +46,6 @@ export const VALID_IDEA_EN = `# Idea
 
 Teams lose decisions between planning and implementation.
 
-## Goals
-
-Keep planning artifacts consistent and reviewable.
-
 ## Actors
 
 Developers and reviewers.
@@ -112,10 +108,6 @@ export const VALID_REQUIREMENTS_EN = `# Requirements
 
 The system shall change state only after an exact explicit Idea2Go decision skill invocation.
 
-**Rationale:**
-
-This preserves human governance.
-
 **Acceptance Criteria:**
 
 - Conversational approval does not change state.
@@ -169,10 +161,6 @@ export const VALID_IDEA_RU = `# Идея
 
 Решения теряются между планированием и реализацией.
 
-## Цели
-
-Сохранить согласованность артефактов.
-
 ## Участники
 
 Разработчики и ревьюеры.
@@ -221,10 +209,6 @@ export const VALID_REQUIREMENTS_RU = `# Требования
 **Требование:**
 
 Система меняет состояние только после явного вызова навыка решения Idea2Go.
-
-**Обоснование:**
-
-Это сохраняет контроль человека над процессом.
 
 **Критерии приёмки:**
 

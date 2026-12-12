@@ -169,11 +169,34 @@ for (const locale of ["en", "ru"]) {
 }
 
 for (const locale of ["en", "ru"]) {
+  const rationale = locale === "en" ? "**Rationale:**" : "**Обоснование:**";
+
+  test(`${locale} idea: rejects the old goals section and requires expectation rationale`, async () => {
+    const project = await prepare(locale, 0);
+    const idea = valid[locale][0];
+    const goals = locale === "en" ? "## Goals" : "## Цели";
+    const actors = locale === "en" ? "## Actors" : "## Участники";
+    await writeArtifact(project.root, "IDEA.md", idea.replace(actors, `${goals}\n\nx\n\n${actors}`));
+    await assertRejected(project, [goals]);
+    await writeArtifact(project.root, "IDEA.md", idea.replace(rationale, ""));
+    await assertRejected(project, ["EXP-001"]);
+  });
+
+  test(`${locale} requirements: rejects the old rationale field and requires acceptance criteria`, async () => {
+    const project = await prepare(locale, 1);
+    const requirements = valid[locale][1];
+    const criteria = locale === "en" ? "**Acceptance Criteria:**" : "**Критерии приёмки:**";
+    await writeArtifact(project.root, "REQUIREMENTS.md", requirements.replace(criteria, `${rationale}\n\nx\n\n${criteria}`));
+    await assertRejected(project, ["REQ-001"]);
+    await writeArtifact(project.root, "REQUIREMENTS.md", requirements.replace(criteria, ""));
+    await assertRejected(project, ["REQ-001"]);
+  });
+
   test(`${locale} idea: checks every prose section against its own template block`, async () => {
     const template = await readFile(path.join(SOURCE_ROOT, "locales", locale, "templates", "idea.md"), "utf8");
     const sections = locale === "en"
-      ? ["Problem", "Goals", "Actors", "Considered Alternatives", "Constraints", "Assumptions", "Out of Scope", "Open Questions"]
-      : ["Проблема", "Цели", "Участники", "Рассмотренные варианты", "Ограничения", "Допущения", "Вне области проекта", "Открытые вопросы"];
+      ? ["Problem", "Actors", "Considered Alternatives", "Constraints", "Assumptions", "Out of Scope", "Open Questions"]
+      : ["Проблема", "Участники", "Рассмотренные варианты", "Ограничения", "Допущения", "Вне области проекта", "Открытые вопросы"];
     for (const section of sections) {
       const body = new RegExp(`(?<=## ${section}\\n\\n)[\\s\\S]*?(?=\\n## |$)`, "u");
       const prompt = template.match(body)[0].trim();
@@ -183,8 +206,8 @@ for (const locale of ["en", "ru"]) {
       );
     }
     const [filled, prompt] = samples[locale][0];
-    const goals = locale === "en" ? "Keep planning artifacts consistent and reviewable." : "Сохранить согласованность артефактов.";
-    assert.doesNotThrow(() => parseIdea(valid[locale][0].replace(goals, prompt), template), "a prompt in another section is not a match");
+    const actors = locale === "en" ? "Developers and reviewers." : "Разработчики и ревьюеры.";
+    assert.doesNotThrow(() => parseIdea(valid[locale][0].replace(actors, prompt), template), "a prompt in another section is not a match");
     assert.doesNotThrow(() => parseIdea(valid[locale][0].replace(filled, `### ${prompt}\n\n${filled}`), template), "headings are not content prompts");
     for (const section of locale === "en" ? ["Constraints", "Open Questions"] : ["Ограничения", "Открытые вопросы"]) {
       const body = new RegExp(`(?<=## ${section}\\n\\n)[\\s\\S]*?(?=\\n## |$)`, "u");
