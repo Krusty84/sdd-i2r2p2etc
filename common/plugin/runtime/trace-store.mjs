@@ -1,9 +1,9 @@
-import {
-  open,
-  readFile,
-  rename,
-  unlink
-} from "node:fs/promises";
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Idea2GoError } from "./errors.mjs";
@@ -14,6 +14,9 @@ function linkKey(link) {
 }
 
 function assertTraceIntegrity(trace, workflow) {
+  if (!Number.isSafeInteger(trace.revision)) {
+    throw new Idea2GoError("IDEA2GO-TRACE-009", "Invalid TRACE.json revision.");
+  }
   const allowedPairs = new Set(
     workflow.stages.slice(0, -1).map((stage, index) =>
       `${stage.entityPrefix}\0${workflow.stages[index + 1].entityPrefix}`
@@ -53,10 +56,9 @@ async function loadTraceSchema(pluginRoot) {
   }
 }
 
-export async function readTrace(tracePath, { pluginRoot, workflow }) {
-  let raw;
+export async function readTrace(tracePath, { pluginRoot, workflow, raw }) {
   try {
-    raw = await readFile(tracePath, "utf8");
+    raw ??= await readFile(tracePath, "utf8");
   } catch (error) {
     throw new Idea2GoError("IDEA2GO-TRACE-009", `Cannot read ${tracePath}: ${error.message}`);
   }
@@ -68,6 +70,9 @@ export async function readTrace(tracePath, { pluginRoot, workflow }) {
     throw new Idea2GoError("IDEA2GO-TRACE-009", `Malformed JSON in ${tracePath}: ${error.message}`);
   }
 
+  if (trace?.schemaVersion === 1) {
+    throw new Idea2GoError("IDEA2GO-TRACE-009", "TRACE.json v1 requires migration to v2.");
+  }
   const schema = await loadTraceSchema(pluginRoot);
   assertSchema(trace, schema, "IDEA2GO-TRACE-009");
   assertTraceIntegrity(trace, workflow);
@@ -86,41 +91,5 @@ export function assertStoredTraceMatches(trace, links) {
       "IDEA2GO-TRACE-010",
       "TRACE.json does not match the validated artifact relationships."
     );
-  }
-}
-
-export async function writeTraceAtomic(tracePath, trace, { pluginRoot, workflow, content }) {
-  const schema = await loadTraceSchema(pluginRoot);
-  assertSchema(trace, schema, "IDEA2GO-TRACE-009");
-  assertTraceIntegrity(trace, workflow);
-
-  const tempPath = `${tracePath}.tmp`;
-  content ??= `${JSON.stringify(trace, null, 2)}\n`;
-  let tempHandle;
-
-  try {
-    tempHandle = await open(tempPath, "wx", 0o600);
-    await tempHandle.writeFile(content, "utf8");
-    await tempHandle.sync();
-  } catch (error) {
-    await unlink(tempPath).catch(() => {});
-    throw error;
-  } finally {
-    await tempHandle?.close();
-  }
-
-  try {
-    await rename(tempPath, tracePath);
-    if (process.platform !== "win32") {
-      const directoryHandle = await open(path.dirname(tracePath), "r");
-      try {
-        await directoryHandle.sync();
-      } finally {
-        await directoryHandle.close();
-      }
-    }
-  } catch (error) {
-    await unlink(tempPath).catch(() => {});
-    throw error;
   }
 }

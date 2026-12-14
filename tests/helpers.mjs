@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -115,9 +120,8 @@ The system shall change state only after an exact explicit Idea2Go decision skil
 
 ## Traceability
 
-| Requirement | User Expectations |
-|---|---|
-| REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 `;
 
 export const VALID_TASKS_EN = `# Tasks
@@ -130,9 +134,8 @@ export const VALID_TASKS_EN = `# Tasks
 
 - REQ-001
 
-**Satisfies User Expectations:**
-
-- EXP-001
+<!-- IDEA2GO:EXPECTATIONS:START -->
+<!-- IDEA2GO:EXPECTATIONS:END -->
 
 **Objective:**
 
@@ -150,9 +153,8 @@ Implement exact command parsing and deterministic transitions.
 
 ## Traceability
 
-| Task | Requirements | User Expectations |
-|---|---|---|
-| TASK-001 | REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 `;
 
 export const VALID_IDEA_RU = `# Идея
@@ -217,9 +219,8 @@ export const VALID_REQUIREMENTS_RU = `# Требования
 
 ## Трассируемость
 
-| Требование | Ожидания пользователей |
-|---|---|
-| REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 `;
 
 export const VALID_TASKS_RU = `# Задачи
@@ -232,9 +233,8 @@ export const VALID_TASKS_RU = `# Задачи
 
 - REQ-001
 
-**Удовлетворяет ожидания пользователей:**
-
-- EXP-001
+<!-- IDEA2GO:EXPECTATIONS:START -->
+<!-- IDEA2GO:EXPECTATIONS:END -->
 
 **Цель:**
 
@@ -252,7 +252,6 @@ export const VALID_TASKS_RU = `# Задачи
 
 ## Трассируемость
 
-| Задача | Требования | Ожидания пользователей |
-|---|---|---|
-| TASK-001 | REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 `;

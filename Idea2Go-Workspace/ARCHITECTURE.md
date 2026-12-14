@@ -37,9 +37,9 @@ The directory structure does not enforce strict architectural layers: `extension
 
 ### SDD model and stage actions
 
-[loadModel()](src/core/model.js) reads STATUS, the workflow, TRACE, and Markdown artifacts. It checks stage order and state, identifier registries, approved documents, and stored relationships. Artifact errors become part of the model so the UI can display the affected document. A missing STATUS returns `null`; invalid foundational data can abort model loading.
+[loadModel()](src/core/model.js) reads STATUS, the workflow, TRACE, and Markdown artifacts. It checks stage order and state, identifier registries, approved documents, and stored relationships. Artifact errors become part of the model so the UI can display the affected document. A folder without a kit returns `null`. A missing STATUS in an installed project, a v1 file or an unfinished transaction blocks model loading.
 
-Rendering uses `parseArtifact()`, which tolerates incomplete text. It indexes record headings, document line positions, and references. Bundled runtime functions determine validity, so a node appearing in the graph does not by itself mean the document can be approved. The model combines relationships from TRACE and current documents, then computes gaps and coverage for the UI.
+Rendering uses `parseArtifact()`, which tolerates incomplete text. It indexes record headings, document line positions, and references. Bundled runtime functions determine validity, so a node appearing in the graph does not by itself mean the document can be approved. The model uses verified TRACE links and direct Markdown references. The shared runtime derives the expectations of each task.
 
 [approvalBlockers() and stagePrompt()](src/core/actions.js) produce preliminary constraints and action text. Before Approve, Reject, and Reopen, the controller rereads state and compares the stage and revision with those displayed; Approve also compares the document digest. These checks do not replace the installed runtime's validation and locking when writing state.
 
@@ -73,7 +73,7 @@ Browser code uses the DOM and `acquireVsCodeApi()`. Actions reach the Extension 
 3. `loadModel()` reads and validates files through [util/files.js](src/util/files.js) and [util/runtime.js](src/util/runtime.js).
 4. The result is written to the store, and subscribers update the views. A load counter prevents an older asynchronous result from replacing a newer one.
 
-Reading multiple files does not produce an atomic project snapshot. The watcher and subsequent reloads help expose updated state, but they do not form a transaction with an external editor or Codex.
+The shared reader checks the transaction journal and compares file bytes and the revision before accepting the model. During recovery a trusted user can send an explicit decision through the chat. The hook consumes it for recovery.
 
 ### Sending a message and executing an action
 

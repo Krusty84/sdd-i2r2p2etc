@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { Idea2GoError } from "./errors.mjs";
 
 function assertUnique(items, kind) {
@@ -11,8 +16,10 @@ function assertUnique(items, kind) {
   }
 }
 
-function sameSet(left, right) {
-  return left.length === right.length && left.every(value => right.includes(value));
+function compareIds(a, b) {
+  const [left, x] = a.split("-");
+  const [right, y] = b.split("-");
+  return left.localeCompare(right) || Number(x) - Number(y);
 }
 
 export function validateTraceability({ idea, requirements, tasks = null }) {
@@ -59,6 +66,7 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
 
   assertUnique(tasks.tasks, "task");
   const covered = new Set();
+  const expectationsByTask = new Map();
 
   for (const task of tasks.tasks) {
     const derivedExpectations = new Set();
@@ -76,15 +84,7 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
       requirement.expectations.forEach(id => derivedExpectations.add(id));
     }
 
-    const expected = [...derivedExpectations].sort();
-    const reported = [...task.expectations].sort();
-
-    if (!sameSet(expected, reported)) {
-      throw new Idea2GoError(
-        "IDEA2GO-TRACE-005",
-        `${task.id} must report transitive expectations: ${expected.join(", ")}.`
-      );
-    }
+    expectationsByTask.set(task.id, [...derivedExpectations].sort(compareIds));
   }
 
   const uncovered = requirements.requirements
@@ -97,6 +97,36 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
       `Requirements without an implementing task: ${uncovered.join(", ")}.`
     );
   }
+  return expectationsByTask;
+}
+
+// Never span another marker or heading if a draft has a missing end marker.
+export function clearGenerated(content) {
+  return content.replace(
+    /^(<!-- IDEA2GO:(TRACE|EXPECTATIONS):START -->\r?\n)(?:(?!<!-- IDEA2GO:|#)[^\n]*\n)*(?=^<!-- IDEA2GO:\2:END -->\r?$)/gmu,
+    "$1"
+  );
+}
+
+export function renderGenerated(draft, model, expectationsByTask, messages) {
+  const tasks = model.tasks;
+  const rows = [...(tasks ?? model.requirements)].sort((a, b) => compareIds(a.id, b.id));
+  const table = [
+    tasks ? messages.tasksTable : messages.requirementsTable,
+    tasks ? "|---|---|---|" : "|---|---|",
+    ...rows.map(row => {
+      const refs = [...(row.requirements ?? row.expectations)].sort(compareIds).join(", ");
+      const expectations = tasks ? ` ${expectationsByTask.get(row.id).join(", ")} |` : "";
+      return `| ${row.id} | ${refs} |${expectations}`;
+    })
+  ];
+  let index = 0;
+  return draft.replace(/^<!-- IDEA2GO:(TRACE|EXPECTATIONS):START -->(\r?\n)/gmu, (start, name, newline) => {
+    const lines = name === "TRACE" ? table : [
+      messages.taskExpectations, "", ...expectationsByTask.get(tasks[index++].id).map(id => `- ${id}`)
+    ];
+    return start + lines.join(newline) + newline;
+  });
 }
 
 export function buildTraceabilityGraph({ idea, requirements, tasks }) {
@@ -116,7 +146,7 @@ export function buildTraceabilityGraph({ idea, requirements, tasks }) {
       .filter(requirement => requirement.expectations.includes(expectation.id))
       .map(requirement => ({
         requirement: requirement.id,
-        tasks: [...(tasksByRequirement.get(requirement.id) ?? [])].sort()
+        tasks: [...(tasksByRequirement.get(requirement.id) ?? [])].sort(compareIds)
       }))
   }));
 }
@@ -137,7 +167,7 @@ export function buildTraceabilityLinks({ requirements = null, tasks = null }) {
   }
 
   return links.sort((left, right) =>
-    left.source.localeCompare(right.source) || left.target.localeCompare(right.target)
+    compareIds(left.source, right.source) || compareIds(left.target, right.target)
   );
 }
 

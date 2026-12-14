@@ -1,25 +1,36 @@
 # Human-Controlled Idea2Go Workflow for Codex CLI
 
-A project-local Codex workflow package for deterministic, human-governed Specification-Driven Development.
+Idea2Go helps teams turn an idea into reviewed requirements and implementation tasks in Codex.
+
+## What Is This?
+
+Three project skills help you write Markdown. Two hooks check edits and apply explicit
+decisions. A local runtime maintains the approval history and traceability graph.
 
 ## Features
 
 - Guides specifications through explicit `idea`, `requirements`, and `tasks` authoring skills.
 - Develops the IDEA through a mandatory plain-language opening, focused interview rounds, scoped Internet research, explicit alternatives and boundaries, and observable success criteria.
 - Keeps stage transitions under human control with exact `$idea2go-approve` and `$idea2go-reject` invocations.
-- Reopens an approved stage with `$idea2go-reject idea|requirements|tasks`, preserving documents and ID history while requiring approval of every later stage again.
+- Reopens an approved stage with `$idea2go-reject idea|requirements|tasks`, preserving author text and ID history while requiring approval of every later stage again.
 - Exposes the current stage, revision, stage states, and artifact paths in `.agents/STATUS.json`.
 - Validates artifact structure, schemas, cross-stage references, transitive traceability, and requirement coverage on approval.
-- Installs the argument-free `Idea2Go-Validator` utility for read-only artifact validation outside Codex sessions.
+- Generates traceability tables and task expectations on approval.
+- Recovers interrupted decisions before another change can run.
+- Installs `Idea2Go-Validator` for read-only checks of project state and documents.
 - Persists validated `EXP-*` → `REQ-*` → `TASK-*` relationships in the runtime-owned `.agents/TRACE.json` file.
 - Preserves stable `EXP-*`, `REQ-*`, and `TASK-*` identifiers and detects changes to frozen artifacts.
 - Restricts Codex writes to the active draft artifact while protecting workflow state and approved documents.
 - Supports English and Russian content without changing skill names, filenames, workflow states, or traceability identifiers.
 - Checks Bun, asks for the language, model, reasoning effort, and Internet-search permission, then installs project skills and hooks transactionally under `.agents/` and `.codex/` without plugin registration.
 
-## Installation
+## Who is it for?
 
-Installation needs macOS or Linux and Bun 1.4+. `install.sh` offers to install or update Bun
+For authors and reviewers who need to trace each task to approved user expectations.
+
+## How to install
+
+Use macOS or Linux with Bun 1.4+, system `flock` support and a local filesystem that supports directory sync. `install.sh` offers to install or update Bun
 when necessary. Codex is needed to use the workflow and run integration tests; the installer
 never executes Codex or changes its global configuration, registrations, or plugin cache.
 
@@ -83,7 +94,7 @@ exists. Existing ordinary `.agents/skills/` and `.codex/` directories and unrela
 are allowed. User configurations are not merged. In in-place mode only, the copied distribution's own `.codex/config.toml` is replaced
 transactionally by the selected values.
 
-## Installed layout and trust
+### Installed layout and trust
 
 ```text
 <project>/
@@ -128,7 +139,14 @@ the shell's working directory. **After moving an installed project**, update the
 paths in `.codex/hooks.json`, start a new session, and review/trust the changed definitions.
 If Bun moves, update its executable path too. Automatic relocation is not supported.
 
-## Manual transition from the old plugin format
+### State format v2
+
+STATUS and TRACE must both use `schemaVersion: 2` and the same `revision`.
+Version 1 requires a separate migration. Keep the existing project and its backup intact.
+Changing a version number does not migrate registries, documents or digests.
+The workflow, configuration and distribution manifest still use version 1.
+
+### Manual transition from the old plugin format
 
 Automatic migration is not supported. If the old local Idea2Go plugin is detected, installation
 stops without changing its files, `STATUS`, `TRACE`, or documents.
@@ -145,7 +163,7 @@ stops without changing its files, `STATUS`, `TRACE`, or documents.
    does not perform or validate such a migration. Do not overwrite a new installation with
    the entire old `.agents/` or `.codex/` tree.
 
-## Using the workflow
+## How to use
 
 Enter every `$idea2go-*` invocation in the Codex chat for the installed project. Do not run it in the terminal. Each decision skill invocation must be the entire message, in lowercase, with no extra text.
 
@@ -161,6 +179,30 @@ For each stage, use the same decision loop:
 Read `.agents/STATUS.json` to inspect the current stage, revision, every stage state, and the corresponding artifact path.
 
 The stage states are `locked` (unavailable for editing), `draft` (editable and awaiting a decision), and `approved` (accepted and frozen until explicitly reopened). Conversational phrases such as “looks good” never approve an artifact; only an explicit `$idea2go-approve` invocation approves it. Without an argument, both decision skills apply to the stage named by `currentStage` in `.agents/STATUS.json`. `$idea2go-approve` never accepts arguments.
+
+### Traceability and decisions
+
+Keep only direct references in author fields. List source `EXP-*` IDs in each requirement
+and implemented `REQ-*` IDs in each task. Cover every expectation and requirement.
+Keep the paired `IDEA2GO:TRACE` comments in each traceability section and the paired
+`IDEA2GO:EXPECTATIONS` comments after each task's requirements. Leave each pair empty.
+
+On approval, the runtime calculates the union of each task's expectations, sorts the
+IDs by number and fills only the generated blocks. It records the SHA-256 digest of the final Markdown
+bytes. TRACE contains only approved adjacent links.
+Each decision advances both JSON revisions once. Plain rejection leaves Markdown intact.
+
+### Interrupted decisions
+
+If a decision stops, run `./Idea2Go-Validator`. It never writes files.
+If it reports an unfinished transaction, send a valid decision command in Codex.
+That command only recovers the project. Read the reported revision before making
+a new decision. If the operation is still running, wait for it to finish.
+
+The runtime restores the previous bytes if STATUS was not replaced. Otherwise it
+checks the committed files. If a journal or file fails verification, stop editing.
+Keep `.agents/TRANSACTION.json`, the project files and any temporary files for
+inspection. Do not remove the journal to unlock the project.
 
 ### Revising an approved specification
 
@@ -182,7 +224,7 @@ currentStage: requirements
 
 Earlier approvals remain intact, the chosen stage becomes the current draft, and every
 later stage becomes locked, even if it was an unfinished draft. Revision increases once.
-All Markdown documents remain byte-for-byte unchanged. Invoke the authoring skill named
+The runtime clears paired generated blocks in the reopened document and all later documents. Author text remains byte-for-byte unchanged. Invoke the authoring skill named
 in the result, review the draft, and approve it normally. Approving REQUIREMENTS unlocks
 TASKS; use the saved TASKS document as the basis for checking references and making revisions.
 Every later stage requires approval again, regardless of how small the change is. During
@@ -197,8 +239,7 @@ The chosen and later stages retain `maxIssued`, `activeIds`, and `retiredIds`; t
 approved. A locked stage may therefore retain ID history, but no approval digest.
 The next approval records removed previously approved IDs as retired, preserves surviving
 IDs, and requires new numbers above `maxIssued`. Reopening never permits retired ID reuse.
-Draft edits do not register IDs. No document snapshots or automatic dependent-document edits
-are created. Commands remain disabled in `bypassPermissions` mode.
+Draft edits do not register IDs. The runtime keeps original bytes only during the transaction. Commands remain disabled in `bypassPermissions` mode.
 
 ### Editing drafts
 
@@ -209,11 +250,11 @@ would target `nested/docs/IDEA.md` and is denied. Targets outside the project, s
 links in the target or its parent directories, other files, approved artifacts, Delete,
 Move, and patches mixing allowed and forbidden targets remain blocked.
 
-Keep existing `EXP-*`, `REQ-*`, and `TASK-*` IDs when editing a draft. Gaps are allowed, with or without a preceding reject: `EXP-002` and `EXP-001, EXP-003` are valid sets. Approval does not renumber IDs or rewrite documents or references. New IDs must exceed the stage registry's saved `maxIssued`; approval updates this maximum by ID number, not record count. Registered retired IDs remain forbidden, and skipped numbers are not automatically retired.
+Keep existing `EXP-*`, `REQ-*`, and `TASK-*` IDs when editing a draft. Gaps are allowed, with or without a preceding reject: `EXP-002` and `EXP-001, EXP-003` are valid sets. Approval preserves IDs and direct references. New IDs must exceed the stage registry's saved `maxIssued`; approval updates this maximum by ID number, not record count. Registered retired IDs remain forbidden, and skipped numbers are not automatically retired.
 
 The runtime records IDs on approval, not on each draft edit or reject. It does not retain a complete history of deletion and reuse before the first approval, so it cannot guarantee deterministic detection of such reuse. Authors must preserve ID stability using the available draft and conversation context.
 
-## Validating artifacts outside Codex
+### Checking project integrity
 
 Run the installed utility from the project root without arguments:
 
@@ -221,25 +262,23 @@ Run the installed utility from the project root without arguments:
 ./Idea2Go-Validator
 ```
 
-The utility finds the Idea2Go project from the current directory and validates every existing
-workflow artifact through the latest stage found in `docs/`. It uses the installed localized
-templates, JSON schemas, and cross-stage traceability rules. Missing future artifacts are
-ignored, while a later artifact without its required earlier stages is rejected. The utility
-is read-only: it does not approve stages or modify `.agents/STATUS.json` or `.agents/TRACE.json`.
-It exits with status `0` on success and `1` on validation or project-discovery errors.
+The utility finds the project from the current directory. It checks workflow order,
+status, registries, digests, TRACE, revisions and generated blocks. It also checks
+each existing draft and locked document against the templates and its dependencies.
+You can omit future documents. You cannot omit an approved document or a predecessor.
 
-During revision it still checks every existing document. Between changing REQUIREMENTS
-and adapting TASKS it may report temporarily stale task references; this is expected.
-Approval checks only the current stage and its predecessors, so requirements can be
-approved before those saved tasks are updated.
+Exit code `0` means that the checks passed. Code `1` indicates an error, a pending
+transaction, a busy project or no documents. Fix stale references before approving
+their document. A stale later document causes a warning during approval of an earlier
+stage and an error in the standalone validator until updated.
 
 Approval and `Idea2Go-Validator` share the same deterministic checks for completeness,
 structure, and links. For IDEA, REQUIREMENTS, and TASKS in either locale, they reject
 unreplaced `<…>` placeholders, unchanged content instructions from the installed canonical
 template, and fields or individual list items containing only `...` or `…`, even beside
 filled items. Error `IDEA2GO-VALIDATION-002` identifies the section or record ID and the
-problematic field, block, or list item. A failed approval leaves documents, STATUS, and
-TRACE byte-for-byte unchanged; the standalone utility writes nothing.
+problematic field, block, or list item. A validation failure leaves documents, STATUS, and
+TRACE byte-for-byte unchanged. The standalone utility writes nothing.
 
 Template instructions are compared as whole paragraphs or list items in the corresponding
 section and record field, trimming outer whitespace and collapsing whitespace sequences.
@@ -249,7 +288,7 @@ that mentions an instruction, ordinary sentences with ellipses, `x`, and appropr
 require a minimum length, or impose a Given / When / Then format. Content review remains
 the human reviewer's responsibility.
 
-## Internet search by stage
+### Internet search by stage
 
 Edit the `webSearch` values in `.agents/config.json` to control focused Internet research independently for each authoring stage:
 

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -24,7 +29,8 @@ async function snapshot(root) {
   return result;
 }
 
-for (const relative of [".agents/idea2go", ...SKILL_NAMES.map(name => `.agents/skills/${name}`),
+for (const relative of [".agents/idea2go", ".agents/TRANSACTION.json", ".agents/TRANSACTION.json.tmp",
+  ...SKILL_NAMES.map(name => `.agents/skills/${name}`),
   ".agents/STATUS.json", ".agents/TRACE.json", ".agents/config.json", ".codex/config.toml", ".codex/hooks.json", "Idea2Go-Validator"]) {
   test(`create-only conflict preserves every byte: ${relative}`, async () => {
     const root = await fixture();
@@ -49,6 +55,15 @@ for (const relative of [".agents", ".agents/skills", ".codex"]) {
     assert.deepEqual(await fs.readdir(outside), ["keep"]);
   });
 }
+
+test("a v1 project must be migrated explicitly before installation", async () => {
+  const root = await fixture();
+  await fs.mkdir(path.join(root, ".agents"));
+  await fs.writeFile(path.join(root, ".agents/STATUS.json"), '{"schemaVersion":1}');
+  const before = await snapshot(root);
+  await assert.rejects(installToProject({ targetRoot: root, locale: "en" }), /requires migration/);
+  assert.deepEqual(await snapshot(root), before);
+});
 
 test("unrelated old plugins paths are not owned by a project installation", async () => {
   for (const kind of ["directory", "file", "symlink"]) {

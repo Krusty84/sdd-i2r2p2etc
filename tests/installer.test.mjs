@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -94,11 +99,13 @@ test("installs the selected model, effort, locale, and web-search policy", async
     /^model = "gpt-5\.6-luna"\nmodel_reasoning_effort = "medium"$/mu
   );
   assert.deepEqual(await readJson(path.join(enRoot, ".agents", "TRACE.json")), {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    revision: 0,
     links: []
   });
   assert.deepEqual(await readJson(path.join(ruRoot, ".agents", "TRACE.json")), {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    revision: 0,
     links: []
   });
   assert.deepEqual(

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // Codex conversation in the VS Code Panel.
 (function () {
   const vscode = acquireVsCodeApi();

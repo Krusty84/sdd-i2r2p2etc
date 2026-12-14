@@ -18,6 +18,5 @@ The system shall ...
 
 ## Traceability
 
-| Requirement | User Expectations |
-|---|---|
-| REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->

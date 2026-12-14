@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 
@@ -94,7 +99,7 @@ for (const prefix of ["EXP", "REQ", "TASK"]) {
         activeIds: ids([...numbers].sort((left, right) => left - right)),
         retiredIds: [], approvalDigest: "a".repeat(64)
       });
-      assertRegistryIntegrity(next.stages.idea, stage);
+      assertRegistryIntegrity({ ...next.stages.idea, state: "approved" }, stage);
     });
   }
 
@@ -121,7 +126,7 @@ for (const prefix of ["EXP", "REQ", "TASK"]) {
       maxIssued: 12, activeIds: ids([2]), retiredIds: ids([1, 5, 8, 10, 12]),
       approvalDigest: "c".repeat(64)
     });
-    assertRegistryIntegrity(removedHighest.stages.idea, stage);
+    assertRegistryIntegrity({ ...removedHighest.stages.idea, state: "approved" }, stage);
     assert.deepEqual(previous.stages.idea.registry.activeIds, ids([2, 8]));
   });
 

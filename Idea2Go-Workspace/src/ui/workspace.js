@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // Workspace webview (option 3a): stage strip · Board/Graph toggle · layered trace graph.
 // Graph = HTML nodes over an SVG edge layer; simple layered layout (columns = stages,
 // rows ordered by barycenter of parents). Pan with drag, zoom with wheel / buttons.

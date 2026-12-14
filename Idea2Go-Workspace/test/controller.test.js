@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -132,6 +137,21 @@ test('a decision from a stale webview cannot approve a different revision or art
   assert.match(store.get().error, /changed/);
   await ctl.handle({ type: 'action', action: 'approve', revision: model.revision, stage: model.currentStage, digest: 'old-digest' });
   assert.equal(calls.length, 0);
+});
+
+test('only an explicit decision can reach the recovery hook in a trusted workspace', async t => {
+  const { store, calls, agent } = await setup(t);
+  const ctl = createController({ store, getAgent: () => agent, output: { appendLine() {} },
+    reload: async () => store.set({ model: null, recoveryPending: true, error: 'Unfinished transaction' }) });
+  await ctl.ask('approve this');
+  await ctl.ask('$idea2go-approve tasks');
+  await ctl.ask('$idea2go-reject');
+  assert.deepEqual(calls, ['$idea2go-reject']);
+  vscode.workspace.isTrusted = false;
+  try {
+    await ctl.ask('$idea2go-approve');
+    assert.deepEqual(calls, ['$idea2go-reject']);
+  } finally { vscode.workspace.isTrusted = true; }
 });
 
 

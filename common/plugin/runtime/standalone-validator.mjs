@@ -1,52 +1,27 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { Idea2GoError } from "./errors.mjs";
-import { findProjectRoot, resolveProjectPath } from "./project-root.mjs";
-import { loadWorkflow, PLUGIN_ROOT } from "./status-store.mjs";
-import { validateArtifact } from "./validator.mjs";
+import { findProjectRoot } from "./project-root.mjs";
+import { withProjectLock } from "./transaction.mjs";
+import { readProject } from "./validator.mjs";
 
-async function artifactExists(projectRoot, artifact) {
-  try {
-    await resolveProjectPath(projectRoot, artifact, { mustExist: true });
-    return true;
-  } catch (error) {
-    if (error?.code === "ENOENT") {
-      return false;
-    }
-
-    throw error;
-  }
-}
-
-export async function validateExistingArtifacts({ cwd, pluginRoot = PLUGIN_ROOT }) {
+export async function validateExistingArtifacts({ cwd, pluginRoot }) {
   const projectRoot = await findProjectRoot(cwd);
-  const workflow = await loadWorkflow(pluginRoot);
-  const existingStages = [];
-
-  for (const stage of workflow.stages) {
-    if (await artifactExists(projectRoot, stage.artifact)) {
-      existingStages.push(stage);
+  return withProjectLock(projectRoot, async () => {
+    const { workflow, files, problems } = await readProject(projectRoot, pluginRoot);
+    if (problems.length) {
+      const details = problems.map(({ file, error }) => `${file}: ${error.message}`);
+      throw new Idea2GoError(problems[0].error.code ?? "IDEA2GO-VALIDATION-002", details.join("\n"));
     }
-  }
-
-  if (existingStages.length === 0) {
-    throw new Idea2GoError(
-      "IDEA2GO-VALIDATION-001",
-      "No Idea2Go artifacts found in docs."
-    );
-  }
-
-  const lastStage = existingStages.at(-1);
-  await validateArtifact({
-    projectRoot,
-    pluginRoot,
-    workflow,
-    stageId: lastStage.id
-  });
-
-  return {
-    projectRoot,
-    artifacts: existingStages.map(stage => ({
-      stage: stage.id,
-      path: stage.artifact
-    }))
-  };
+    const artifacts = workflow.stages
+      .filter(stage => files.has(stage.artifact))
+      .map(stage => ({ stage: stage.id, path: stage.artifact }));
+    if (!artifacts.length) {
+      throw new Idea2GoError("IDEA2GO-VALIDATION-001", "No Idea2Go artifacts found in docs.");
+    }
+    return { projectRoot, artifacts };
+  }, true);
 }

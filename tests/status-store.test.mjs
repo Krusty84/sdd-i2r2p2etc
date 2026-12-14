@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -5,13 +10,11 @@ import { onTestFinished, test } from "bun:test";
 
 import { executeControlCommand } from "../common/plugin/runtime/controller.mjs";
 import {
-  loadWorkflow,
-  readStatus,
-  writeStatusAtomic
+  readStatus
 } from "../common/plugin/runtime/status-store.mjs";
 import { createInstalledProject, removeProject } from "./helpers.mjs";
 
-test("reads existing v1 registries and sparse registries without rewriting STATUS", async () => {
+test("reads v2 registries and sparse registries without rewriting STATUS", async () => {
   const project = await createInstalledProject();
   onTestFinished(() => removeProject(project.root));
   const statusPath = path.join(project.root, ".agents", "STATUS.json");
@@ -23,6 +26,7 @@ test("reads existing v1 registries and sparse registries without rewriting STATU
   ]) {
     const saved = structuredClone(initial);
     saved.currentStage = "tasks";
+    saved.revision = 3;
     for (const [stage, prefix] of [["idea", "EXP"], ["requirements", "REQ"], ["tasks", "TASK"]]) {
       saved.stages[stage].state = "approved";
       saved.stages[stage].registry = {
@@ -53,7 +57,7 @@ test("rejects malformed STATUS.json", async () => {
 
 test("rejects unknown schema versions and missing stages", async () => {
   for (const mutation of [
-    value => { value.schemaVersion = 2; },
+    value => { value.schemaVersion = 3; },
     value => { delete value.stages.tasks; },
     value => { value.stages.idea.state = "review"; },
     value => { value.stages.idea.artifact = "docs/OTHER.md"; }
@@ -72,39 +76,13 @@ test("rejects unknown schema versions and missing stages", async () => {
   }
 });
 
-test("writes STATUS.json atomically and increments revision exactly once", async () => {
+test("reject advances both revisions exactly once without an artifact", async () => {
   const project = await createInstalledProject();
   onTestFinished(() => removeProject(project.root));
-  const statusPath = path.join(project.root, ".agents", "STATUS.json");
-  const workflow = await loadWorkflow(project.pluginRoot);
-  const current = await readStatus(statusPath, { pluginRoot: project.pluginRoot, workflow });
-  const next = structuredClone(current);
-  next.revision += 1;
-
-  await writeStatusAtomic(statusPath, next, {
-    expectedRevision: current.revision,
-    pluginRoot: project.pluginRoot,
-    workflow
-  });
-
-  const saved = await readStatus(statusPath, { pluginRoot: project.pluginRoot, workflow });
-  assert.equal(saved.revision, 1);
-  assert.equal(saved.stages.idea.state, "draft");
-  await assert.rejects(readFile(`${statusPath}.tmp`, "utf8"), { code: "ENOENT" });
-
-  const invalid = structuredClone(saved);
-  invalid.revision += 2;
-  const before = await readFile(statusPath, "utf8");
-
-  await assert.rejects(
-    writeStatusAtomic(statusPath, invalid, {
-      expectedRevision: saved.revision,
-      pluginRoot: project.pluginRoot,
-      workflow
-    }),
-    error => error.code === "IDEA2GO-STATE-004"
-  );
-  assert.equal(await readFile(statusPath, "utf8"), before);
+  await executeControlCommand({ cwd: project.root, command: { action: "reject" } });
+  for (const file of ["STATUS.json", "TRACE.json"]) {
+    assert.equal(JSON.parse(await readFile(path.join(project.root, ".agents", file))).revision, 1);
+  }
 });
 
 test("failed artifact validation leaves STATUS.json unchanged", async () => {

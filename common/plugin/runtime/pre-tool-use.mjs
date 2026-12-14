@@ -1,10 +1,16 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
 import { Idea2GoError } from "./errors.mjs";
 import { findProjectRoot, resolveProjectPath } from "./project-root.mjs";
-import { loadWorkflow, readStatus } from "./status-store.mjs";
+import { assertProjectValid, readProject } from "./validator.mjs";
+import { withProjectLock } from "./transaction.mjs";
 
 function allow() {
   return {};
@@ -131,11 +137,7 @@ function isReadOnlyShell(command) {
   return segments !== null && segments.length > 0 && segments.every(isReadOnlySegment);
 }
 
-async function isStandaloneValidator(command, cwd, projectRoot) {
-  if (command.trim() !== "./Idea2Go-Validator") {
-    return false;
-  }
-
+async function isStandaloneValidator(cwd, projectRoot) {
   try {
     const validator = await resolveProjectPath(
       projectRoot,
@@ -151,8 +153,9 @@ async function isStandaloneValidator(command, cwd, projectRoot) {
 
 async function currentWritePolicy(cwd) {
   const projectRoot = await findProjectRoot(cwd);
-  const workflow = await loadWorkflow();
-  const status = await readStatus(path.join(projectRoot, ".agents", "STATUS.json"), { workflow });
+  const project = await withProjectLock(projectRoot, () => readProject(projectRoot), true);
+  assertProjectValid(project);
+  const { status, workflow } = project;
   const stage = workflow.stages.find(item => item.id === status.currentStage);
 
   return { projectRoot, status, stage };
@@ -208,6 +211,11 @@ async function evaluatePatch(payload, policy) {
 export async function evaluateToolUse(payload) {
   let policy;
   try {
+    if (payload.tool_name === "Bash" && typeof payload.tool_input?.command === "string" &&
+        payload.tool_input.command.trim() === "./Idea2Go-Validator" &&
+        await isStandaloneValidator(payload.cwd, await findProjectRoot(payload.cwd))) {
+      return allow();
+    }
     policy = await currentWritePolicy(payload.cwd);
   } catch (error) {
     if (error instanceof Idea2GoError && error.code === "IDEA2GO-INTERNAL-002") {
@@ -218,12 +226,7 @@ export async function evaluateToolUse(payload) {
 
   if (payload.tool_name === "Bash") {
     const command = payload.tool_input?.command;
-    const validatorAllowed = typeof command === "string" &&
-      await isStandaloneValidator(command, payload.cwd, policy.projectRoot);
-    if (
-      typeof command !== "string" ||
-      (!isReadOnlyShell(command) && !validatorAllowed)
-    ) {
+    if (typeof command !== "string" || !isReadOnlyShell(command)) {
       return deny(
         "Idea2Go security policy: filesystem-changing Bash commands are disabled during Idea2Go authoring; use apply_patch for the active artifact."
       );

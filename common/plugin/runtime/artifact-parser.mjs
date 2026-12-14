@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { Idea2GoError } from "./errors.mjs";
 
 function escapeRegExp(value) {
@@ -168,12 +173,13 @@ function assertTemplateStructure(content, template) {
     const start = content.indexOf(heading);
     const next = content.indexOf("\n## ", start + heading.length);
     const section = content.slice(start + heading.length, next === -1 ? content.length : next);
-    if (!meaningful(section)) {
+    if (!meaningful(section) && !(template.includes("IDEA2GO:TRACE:START") &&
+        heading === expected.at(-1) && emptyTable.test(section))) {
       throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Required section is empty: ${heading}`);
     }
   }
 
-  const placeholders = new Set(template.match(/<[^>\n]+>/g) ?? []);
+  const placeholders = new Set(template.match(/<(?!!-- IDEA2GO:)[^>\n]+>/g) ?? []);
   for (const placeholder of placeholders) {
     if (content.includes(placeholder)) {
       throw new Idea2GoError(
@@ -269,7 +275,22 @@ export function parseIdea(content, template) {
   };
 }
 
+const emptyTable = /^(?:[ \t]*\r?\n)+<!-- IDEA2GO:TRACE:START -->\r?\n<!-- IDEA2GO:TRACE:END -->(?:\r?\n)*$/u;
+const emptyExpectations = /\r?\n<!-- IDEA2GO:EXPECTATIONS:START -->\r?\n<!-- IDEA2GO:EXPECTATIONS:END -->$/u;
+
+function assertGeneratedSlots(content, taskCount) {
+  const lastSection = content.slice(content.lastIndexOf("\n## ") + 1);
+  if (!content.includes("<!-- IDEA2GO:")) {
+    throw new Idea2GoError("IDEA2GO-VALIDATION-002", "Missing v2 markers. Older documents require migration.");
+  }
+  if (!emptyTable.test(lastSection.slice(lastSection.indexOf("\n"))) ||
+      (content.match(/<!--\s*IDEA2GO:/giu) ?? []).length !== 2 * (taskCount + 1)) {
+    throw new Idea2GoError("IDEA2GO-VALIDATION-002", "Invalid generated markers or nonempty TRACE block.");
+  }
+}
+
 export function parseRequirements(content, template) {
+  assertGeneratedSlots(content, 0);
   assertTemplateStructure(content, template);
   const labels = templateFieldLabels(template, "REQ");
   const records = splitRecords(content, "REQ");
@@ -293,27 +314,27 @@ export function parseRequirements(content, template) {
 }
 
 export function parseTasks(content, template) {
+  const records = splitRecords(content, "TASK");
+  assertGeneratedSlots(content, records.length);
   assertTemplateStructure(content, template);
   const labels = templateFieldLabels(template, "TASK");
-  const records = splitRecords(content, "TASK");
 
   return {
     tasks: records.map(record => {
-      const [requirements, expectations, objective, deliverables, doneWhen] =
+      const [requirements, objective, deliverables, doneWhen] =
         checkedFields(record, labels);
+      if (!emptyExpectations.test(requirements)) {
+        throw new Idea2GoError("IDEA2GO-VALIDATION-002",
+          `${record.id} requires an empty EXPECTATIONS block after its requirements.`);
+      }
 
       return {
         id: record.id,
         title: record.title,
         requirements: parseReferenceList(
-          requirements,
+          requirements.replace(emptyExpectations, ""),
           "REQ",
           `${record.id} implemented requirements`
-        ),
-        expectations: parseReferenceList(
-          expectations,
-          "EXP",
-          `${record.id} satisfied expectations`
         ),
         objective: meaningful(objective),
         deliverables: parseList(deliverables, `${record.id} deliverables`),

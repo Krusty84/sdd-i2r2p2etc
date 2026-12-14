@@ -1,7 +1,13 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const vscode = require('vscode');
 const fs = require('node:fs');
 const { loadModel } = require('./core/model');
 const { safePath } = require('./util/files');
+const { runtime } = require('./util/runtime');
 const { CodexAgent } = require('./core/agent');
 const { approvalBlockers, stagePrompt, chatDisplayText } = require('./core/actions');
 const { WebviewProvider } = require('./ui/sidebarView');
@@ -100,6 +106,11 @@ function createController({ store, getAgent, reload, extensionUri, output, focus
       return run(async () => {
         await ctl.openChat();
         await reload();
+        if (store.get().recoveryPending && vscode.workspace.isTrusted) {
+          const { parseControlCommand } = await runtime('command-parser');
+          if (parseControlCommand(text)) return ctl.send(text);
+          throw new Error(store.get().error);
+        }
         requireProject();
         const { model, selection } = store.get();
         // Exact skill invocations must reach UserPromptSubmit unchanged.
@@ -138,8 +149,9 @@ function createController({ store, getAgent, reload, extensionUri, output, focus
           await reload();
           const model = store.get().model;
           if (!model) throw new Error(store.get().error || 'No SDD project loaded.');
-          const blockers = approvalBlockers(model, model.currentStage).filter(x => !x.endsWith('is approved'));
-          say('system', blockers.length ? blockers.join('\n') : 'SDD validation passed for the current stage and its upstream artifacts.');
+          const problems = model.errors.map(error => `${error.file}: ${error.message}`);
+          if (!model.stages.some(stage => stage.exists)) problems.push('No Idea2Go artifacts found in docs.');
+          say('system', problems.length ? problems.join('\n') : 'SDD project validation passed.');
           return;
         }
         requireProject();
@@ -187,8 +199,8 @@ async function activate(context) {
     const version = ++reloadVersion;
     try {
       const model = folder ? await loadModel({ root: store.get().root }) : null;
-      if (version === reloadVersion) store.set({ model, selection: model?.entities[store.get().selection] ? store.get().selection : null, error: null });
-    } catch (error) { if (version === reloadVersion) store.set({ model: null, error: error.message }); }
+      if (version === reloadVersion) store.set({ model, selection: model?.entities[store.get().selection] ? store.get().selection : null, error: null, recoveryPending: false });
+    } catch (error) { if (version === reloadVersion) store.set({ model: null, error: error.message, recoveryPending: error.code === 'IDEA2GO-STATE-006' }); }
   };
   const getAgent = () => {
     if (!folder) throw new Error('Open a project folder first.');

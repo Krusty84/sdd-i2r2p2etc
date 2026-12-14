@@ -1,142 +1,135 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import path from "node:path";
 
 import { parseIdea, parseRequirements, parseTasks } from "./artifact-parser.mjs";
 import { Idea2GoError } from "./errors.mjs";
-import { resolveProjectPath } from "./project-root.mjs";
-import { assertSchema } from "./schema-validator.mjs";
+import { assertApprovedArtifactUnchanged, recordApprovalIdentifiers } from "./identity-registry.mjs";
 import {
-  buildTraceabilityGraph,
-  buildTraceabilityLinks,
-  validateTraceability
+  assertNoTransaction, digest, readProjectText, resolveProjectPath, STATUS, TRACE
+} from "./project-root.mjs";
+import { assertSchema } from "./schema-validator.mjs";
+import { loadRuntimeMessages, loadWorkflow, readStatus } from "./status-store.mjs";
+import { assertStoredTraceMatches, readTrace } from "./trace-store.mjs";
+import {
+  buildTraceabilityLinks, clearGenerated, renderGenerated, validateTraceability
 } from "./traceability.mjs";
 
-async function readArtifact(projectRoot, relativePath) {
-  let artifactPath;
-
-  try {
-    artifactPath = await resolveProjectPath(projectRoot, relativePath, { mustExist: true });
-    return await readFile(artifactPath, "utf8");
-  } catch (error) {
-    if (error instanceof Idea2GoError) {
-      throw error;
-    }
-
-    if (error?.code === "ENOENT") {
-      throw new Idea2GoError(
-        "IDEA2GO-VALIDATION-001",
-        `Required artifact does not exist: ${relativePath}`
-      );
-    }
-
-    throw error;
-  }
+export function approvedLinks(status, models) {
+  return buildTraceabilityLinks({
+    requirements: status.stages.requirements.state === "approved" ? models.requirements : null,
+    tasks: status.stages.tasks.state === "approved" ? models.tasks : null
+  });
 }
 
-async function readPluginText(pluginRoot, relativePath) {
-  const absolute = path.resolve(pluginRoot, relativePath);
-  const relative = path.relative(pluginRoot, absolute);
-
-  if (relative === ".." || relative.startsWith(`..${path.sep}`)) {
-    throw new Idea2GoError("IDEA2GO-INTERNAL-004", `Plugin path escapes its root: ${relativePath}`);
-  }
-
-  return readFile(absolute, "utf8");
-}
-
-async function parseStage({ projectRoot, pluginRoot, workflow, stageId }) {
-  const stage = workflow.stages.find(item => item.id === stageId);
-
-  if (!stage) {
-    throw new Idea2GoError("IDEA2GO-INTERNAL-004", `No validator for unknown stage ${stageId}.`);
-  }
-
-  const [content, template, schemaRaw] = await Promise.all([
-    readArtifact(projectRoot, stage.artifact),
-    readPluginText(pluginRoot, stage.template),
-    readPluginText(pluginRoot, stage.schema)
-  ]);
-
-  let schema;
-  try {
-    schema = JSON.parse(schemaRaw);
-  } catch (error) {
-    throw new Idea2GoError("IDEA2GO-INTERNAL-004", `Malformed artifact schema: ${error.message}`);
-  }
-
-  let model;
-  switch (stage.entityPrefix) {
-    case "EXP":
-      model = parseIdea(content, template);
-      break;
-    case "REQ":
-      model = parseRequirements(content, template);
-      break;
-    case "TASK":
-      model = parseTasks(content, template);
-      break;
-    default:
-      throw new Idea2GoError(
-        "IDEA2GO-INTERNAL-004",
-        `No artifact parser for entity prefix ${stage.entityPrefix}.`
-      );
-  }
-
+function validateDocument(project, stage, content, template, schema) {
+  const { status, models, messages } = project;
+  const approved = status.stages[stage.id].state === "approved";
+  const draft = approved && stage.id !== "idea" ? clearGenerated(content) : content;
+  const parse = { idea: parseIdea, requirements: parseRequirements, tasks: parseTasks }[stage.id];
+  const model = parse(draft, template);
   assertSchema(model, schema, "IDEA2GO-VALIDATION-002");
-  return {
-    model,
-    digest: createHash("sha256").update(content, "utf8").digest("hex")
-  };
+  models[stage.id] = model;
+  // Still check local structure after an earlier failure, but never derive from a broken chain.
+  if (project.problems.length) return;
+  const expectations = validateTraceability({ requirements: null, ...models });
+  const rendered = stage.id === "idea" ? draft : renderGenerated(draft, model, expectations, messages);
+  if (stage.id !== "idea" && clearGenerated(rendered) !== draft) {
+    throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Invalid generated markers in ${stage.artifact}.`);
+  }
+  const entityIds = (model.expectations ?? model.requirements ?? model.tasks).map(item => item.id);
+  const approval = { workflowStage: stage, entityIds, digest: digest(rendered) };
+  if (approved) {
+    if (rendered !== content) {
+      throw new Idea2GoError("IDEA2GO-TRACE-005", `${stage.artifact} generated content does not match primary references.`);
+    }
+    assertApprovedArtifactUnchanged({ status, ...approval });
+  } else {
+    recordApprovalIdentifiers({ previousStatus: status, nextStatus: project.proposed, ...approval });
+  }
+  if (stage.id === "tasks") project.expectationsByTask = expectations;
+  return { draft, rendered };
 }
 
-export async function validateArtifact({ projectRoot, pluginRoot, workflow, stageId }) {
-  const stageIndex = workflow.stages.findIndex(stage => stage.id === stageId);
-  if (stageIndex === -1) {
-    throw new Idea2GoError("IDEA2GO-INTERNAL-004", `Unknown stage: ${stageId}`);
-  }
-
-  const models = {};
-  const digests = {};
-  const entityIds = {};
-  for (let index = 0; index <= stageIndex; index += 1) {
-    const id = workflow.stages[index].id;
-    const parsed = await parseStage({ projectRoot, pluginRoot, workflow, stageId: id });
-    models[id] = parsed.model;
-    digests[id] = parsed.digest;
-    const entities = Object.values(parsed.model).find(Array.isArray) ?? [];
-    entityIds[id] = entities.map(entity => entity.id);
-  }
-
-  if (models.idea && !models.requirements) {
-    validateTraceability({
-      idea: models.idea,
-      requirements: null
-    });
-  }
-
-  if (models.requirements) {
-    validateTraceability({
-      idea: models.idea,
-      requirements: models.requirements,
-      tasks: models.tasks ?? null
-    });
-  }
-
-  return {
-    models,
-    digests,
-    entityIds,
-    links: buildTraceabilityLinks({
-      requirements: models.requirements ?? null,
-      tasks: models.tasks ?? null
-    }),
-    graph: models.tasks
-      ? buildTraceabilityGraph({
-          idea: models.idea,
-          requirements: models.requirements,
-          tasks: models.tasks
-        })
-      : null
+// Inspect one set of bytes. Decisions can ignore errors in later, unapproved documents.
+export async function inspectProject({ projectRoot, pluginRoot, workflow, messages }) {
+  const files = new Map();
+  const problems = [];
+  const statusText = await readProjectText(projectRoot, STATUS);
+  files.set(STATUS, statusText);
+  const status = await readStatus(STATUS, { pluginRoot, workflow, raw: statusText });
+  const project = {
+    status, workflow, messages, files, problems, proposed: structuredClone(status),
+    documents: {}, models: {}, expectationsByTask: new Map()
   };
+  for (const stage of workflow.stages) {
+    const content = await readProjectText(projectRoot, stage.artifact, true);
+    if (content !== null) files.set(stage.artifact, content);
+  }
+  const last = workflow.stages.findLastIndex(stage =>
+    files.has(stage.artifact) || status.stages[stage.id].state === "approved" ||
+    status.stages[stage.id].registry.activeIds.length > 0
+  );
+  for (const stage of workflow.stages.slice(0, last + 1)) {
+    const content = files.get(stage.artifact);
+    try {
+      if (content === undefined) {
+        throw new Idea2GoError("IDEA2GO-VALIDATION-001", `Required artifact does not exist: ${stage.artifact}`);
+      }
+      const [template, schema] = await Promise.all([stage.template, stage.schema].map(async relative =>
+        readFile(await resolveProjectPath(projectRoot, path.join(pluginRoot, relative)), "utf8")
+      ));
+      project.documents[stage.id] = validateDocument(project, stage, content, template, JSON.parse(schema));
+    } catch (error) {
+      problems.push({ file: stage.artifact, stage: stage.id, error });
+    }
+  }
+
+  try {
+    const raw = await readProjectText(projectRoot, TRACE, true);
+    if (raw === null) throw new Idea2GoError("IDEA2GO-TRACE-009", "Missing TRACE.json.");
+    files.set(TRACE, raw);
+    project.trace = await readTrace(TRACE, { pluginRoot, workflow, raw });
+    if (project.trace.revision !== status.revision) {
+      throw new Idea2GoError("IDEA2GO-TRACE-010", "TRACE.json and STATUS.json revisions differ.");
+    }
+    assertStoredTraceMatches(project.trace, approvedLinks(status, project.models));
+  } catch (error) {
+    problems.push({ file: TRACE, error });
+  }
+  return project;
+}
+
+export function assertProjectValid(project, throughStage) {
+  for (const { stage, error } of project.problems) {
+    if (!stage || project.status.stages[stage].state === "approved" || stage === throughStage) throw error;
+  }
+}
+
+export async function projectContext(projectRoot, pluginRoot = path.join(projectRoot, ".agents", "idea2go")) {
+  for (const relative of ["workflow/workflow.json", "messages/messages.json",
+    "schemas/workflow.schema.json", "schemas/status.schema.json", "schemas/trace.schema.json"]) {
+    await resolveProjectPath(projectRoot, path.join(pluginRoot, relative));
+  }
+  await resolveProjectPath(projectRoot, ".agents/config.json");
+  const workflow = await loadWorkflow(pluginRoot);
+  const messages = await loadRuntimeMessages(projectRoot, pluginRoot);
+  return { projectRoot, pluginRoot, workflow, messages };
+}
+
+// Workspace runs under Node without the Bun lock. Reject reads spanning a commit.
+export async function readProject(projectRoot, pluginRoot) {
+  await assertNoTransaction(projectRoot);
+  const project = await inspectProject(await projectContext(projectRoot, pluginRoot));
+  for (const [file, original] of project.files) {
+    if (await readProjectText(projectRoot, file) !== original) {
+      throw new Idea2GoError("IDEA2GO-STATE-004", `${file} changed during validation. Refresh and retry.`);
+    }
+  }
+  await assertNoTransaction(projectRoot);
+  return project;
 }

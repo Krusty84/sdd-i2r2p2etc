@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const DECISION_SKILL_RE =
   /^\$(?:idea2go-workflow:)?idea2go-(approve|reject)(?:\s+(idea|requirements|tasks))?\s*$/;
 const DECISION_SKILL_CANDIDATE_RE =

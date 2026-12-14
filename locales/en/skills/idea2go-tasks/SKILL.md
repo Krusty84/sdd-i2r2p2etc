@@ -39,7 +39,7 @@ Use the approved IDEA and requirements, explicit user clarifications, the existi
 5. Decompose the work into the smallest coherent tasks that can each be handed to an implementation model without redesigning the plan.
 6. For every task, specify its concrete objective, boundaries, deliverables, dependencies, and verifiable done conditions according to the artifact rules below.
 7. Link every task to one or more requirements.
-8. Report exactly the transitive `EXP-*` expectations of those requirements.
+8. Leave the paired IDEA2GO:EXPECTATIONS markers in each task and IDEA2GO:TRACE markers in the final section empty. The runtime generates the expectation lists and table on approval.
 9. Ensure every approved requirement is covered by at least one task without duplicating the same work.
 10. Update only `docs/TASKS.md` and preserve the template structure.
 
@@ -97,7 +97,7 @@ Do not use vague statements such as “implement the feature,” “everything w
 
 ## 9. Traceability Rules
 
-Every `TASK-*` references existing `REQ-*` IDs and reports the exact transitive `EXP-*` set. Every approved requirement must be covered. IDs are unique, stable, and never renumbered.
+Every `TASK-*` references existing `REQ-*` IDs. Every approved requirement must be covered. IDs are unique, stable, and never renumbered.
 
 Do not reuse known deleted IDs. The runtime records IDs only on approval, preserves registered `retiredIds`, and rejects their reuse. It does not keep a complete history of draft deletions and reuse before the first approval; do not promise deterministic detection of that history. Reject does not register draft IDs.
 
@@ -107,7 +107,7 @@ Never modify `.agents/**`, `docs/IDEA.md`, `docs/REQUIREMENTS.md`, project sourc
 
 ## 11. Completion Criteria
 
-Every task is ready to hand to an implementation model: it has an unambiguous objective and boundaries, concrete deliverables, explicit dependencies, verifiable done conditions, valid requirement links, and exact transitive expectation links. All approved requirements are covered without duplicate work. When `webSearch.tasks` is `true`, relevant implementation constraints have been researched and material sources have been cited.
+Every task is ready to hand to an implementation model: it has an unambiguous objective and boundaries, concrete deliverables, explicit dependencies, verifiable done conditions, and valid requirement links. All approved requirements are covered without duplicate work. When `webSearch.tasks` is `true`, relevant implementation constraints have been researched and material sources have been cited.
 
 ## 12. Output
 

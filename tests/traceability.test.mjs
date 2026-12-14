@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 
@@ -25,13 +30,11 @@ const tasks = {
   tasks: [
     {
       id: "TASK-001",
-      requirements: ["REQ-001"],
-      expectations: ["EXP-001"]
+      requirements: ["REQ-001"]
     },
     {
       id: "TASK-002",
-      requirements: ["REQ-002"],
-      expectations: ["EXP-001", "EXP-002"]
+      requirements: ["REQ-002"]
     }
   ]
 };
@@ -181,12 +184,14 @@ test("rejects uncovered requirements", () => {
   );
 });
 
-test("rejects an incorrect transitive expectation list", () => {
-  const wrong = structuredClone(tasks);
-  wrong.tasks[1].expectations = ["EXP-001"];
-
-  assert.throws(
-    () => validateTraceability({ idea, requirements, tasks: wrong }),
-    error => error.code === "IDEA2GO-TRACE-005"
-  );
+test("derives unique transitive expectations in numeric order", () => {
+  const result = validateTraceability({
+    idea: { expectations: [{ id: "EXP-1000" }, { id: "EXP-999" }] },
+    requirements: { requirements: [
+      { id: "REQ-001", expectations: ["EXP-1000"] },
+      { id: "REQ-002", expectations: ["EXP-1000", "EXP-999"] }
+    ] },
+    tasks: { tasks: [{ id: "TASK-001", requirements: ["REQ-002", "REQ-001"] }] }
+  });
+  assert.deepEqual(result.get("TASK-001"), ["EXP-999", "EXP-1000"]);
 });

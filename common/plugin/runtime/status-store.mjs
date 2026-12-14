@@ -1,22 +1,21 @@
-import {
-  open,
-  readFile,
-  rename,
-  unlink
-} from "node:fs/promises";
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { Idea2GoError } from "./errors.mjs";
 import { assertRegistryIntegrity } from "./identity-registry.mjs";
 import { assertSchema } from "./schema-validator.mjs";
 
-export const PLUGIN_ROOT = path.dirname(import.meta.dir);
+export const PLUGIN_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-async function readJson(filePath, parseCode) {
-  let raw;
-
+async function readJson(filePath, parseCode, raw) {
   try {
-    raw = await readFile(filePath, "utf8");
+    raw ??= await readFile(filePath, "utf8");
   } catch (error) {
     throw new Idea2GoError(parseCode, `Cannot read ${filePath}: ${error.message}`);
   }
@@ -49,6 +48,11 @@ export async function loadWorkflow(pluginRoot = PLUGIN_ROOT) {
     throw new Idea2GoError("IDEA2GO-INTERNAL-003", "Workflow entity prefixes must be unique.");
   }
 
+  if (stageIds.join(",") !== "idea,requirements,tasks" || prefixes.join(",") !== "EXP,REQ,TASK" ||
+      new Set(workflow.stages.map(stage => stage.artifact)).size !== stageIds.length ||
+      workflow.states.length !== 3 || !["approved", "draft", "locked"].every(state => workflow.states.includes(state))) {
+    throw new Idea2GoError("IDEA2GO-INTERNAL-003", "Invalid workflow order, prefixes, states or artifact paths.");
+  }
   workflow.stages.forEach((stage, index) => {
     const expectedNext = workflow.stages[index + 1]?.id ?? null;
     if (stage.nextStage !== expectedNext) {
@@ -70,6 +74,9 @@ export async function loadStatusSchema(pluginRoot = PLUGIN_ROOT) {
 }
 
 export function assertStatusMatchesWorkflow(status, workflow) {
+  if (!Number.isSafeInteger(status.revision)) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", "Invalid STATUS.json revision.");
+  }
   const workflowIds = workflow.stages.map(stage => stage.id);
   const statusIds = Object.keys(status.stages);
 
@@ -112,6 +119,9 @@ export function assertStatusMatchesWorkflow(status, workflow) {
 
   const currentState = status.stages[status.currentStage].state;
   const finalStage = currentIndex === workflowIds.length - 1;
+  if (status.revision < currentIndex + Number(currentState === "approved")) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", "Revision is below the number of approved stages.");
+  }
 
   if (currentState !== "draft" && !(finalStage && currentState === "approved")) {
     throw new Idea2GoError(
@@ -121,102 +131,19 @@ export function assertStatusMatchesWorkflow(status, workflow) {
   }
 }
 
-export async function readStatus(statusPath, { pluginRoot = PLUGIN_ROOT, workflow } = {}) {
+export async function readStatus(statusPath, { pluginRoot = PLUGIN_ROOT, workflow, raw } = {}) {
   const [status, schema, resolvedWorkflow] = await Promise.all([
-    readJson(statusPath, "IDEA2GO-STATE-003"),
+    readJson(statusPath, "IDEA2GO-STATE-003", raw),
     loadStatusSchema(pluginRoot),
     workflow ? Promise.resolve(workflow) : loadWorkflow(pluginRoot)
   ]);
 
+  if (status?.schemaVersion === 1) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", "STATUS.json v1 requires migration to v2.");
+  }
   assertSchema(status, schema, "IDEA2GO-STATE-003");
   assertStatusMatchesWorkflow(status, resolvedWorkflow);
   return status;
-}
-
-export async function withStatusLock(statusPath, operation) {
-  const lockPath = `${statusPath}.lock`;
-  let handle;
-
-  try {
-    handle = await open(lockPath, "wx", 0o600);
-  } catch (error) {
-    if (error?.code === "EEXIST") {
-      throw new Idea2GoError(
-        "IDEA2GO-STATE-004",
-        "Another Idea2Go state transition is already in progress."
-      );
-    }
-
-    throw error;
-  }
-
-  try {
-    return await operation();
-  } finally {
-    await handle.close();
-    await unlink(lockPath).catch(() => {});
-  }
-}
-
-export async function writeStatusAtomic(
-  statusPath,
-  nextStatus,
-  { expectedRevision, pluginRoot = PLUGIN_ROOT, workflow } = {}
-) {
-  const resolvedWorkflow = workflow ?? await loadWorkflow(pluginRoot);
-  const schema = await loadStatusSchema(pluginRoot);
-
-  assertSchema(nextStatus, schema, "IDEA2GO-STATE-003");
-  assertStatusMatchesWorkflow(nextStatus, resolvedWorkflow);
-
-  const current = await readStatus(statusPath, {
-    pluginRoot,
-    workflow: resolvedWorkflow
-  });
-
-  if (current.revision !== expectedRevision) {
-    throw new Idea2GoError(
-      "IDEA2GO-STATE-004",
-      `STATUS.json revision changed from ${expectedRevision} to ${current.revision}.`
-    );
-  }
-
-  if (nextStatus.revision !== expectedRevision + 1) {
-    throw new Idea2GoError(
-      "IDEA2GO-STATE-004",
-      "STATUS.json revision must increment exactly once."
-    );
-  }
-
-  const tempPath = `${statusPath}.tmp`;
-  const content = `${JSON.stringify(nextStatus, null, 2)}\n`;
-  let tempHandle;
-
-  try {
-    tempHandle = await open(tempPath, "wx", 0o600);
-    await tempHandle.writeFile(content, "utf8");
-    await tempHandle.sync();
-  } catch (error) {
-    await unlink(tempPath).catch(() => {});
-    throw error;
-  } finally {
-    await tempHandle?.close();
-  }
-
-  try {
-    await rename(tempPath, statusPath);
-    if (process.platform !== "win32") {
-      const directoryHandle = await open(path.dirname(statusPath), "r");
-      try {
-        await directoryHandle.sync();
-      } finally {
-        await directoryHandle.close();
-      }
-    }
-  } catch (error) {
-    await unlink(tempPath).catch(() => {});
-    throw error;
-  }
 }
 
 export async function loadRuntimeMessages(projectRoot, pluginRoot = PLUGIN_ROOT) {
@@ -225,7 +152,13 @@ export async function loadRuntimeMessages(projectRoot, pluginRoot = PLUGIN_ROOT)
     readJson(path.join(pluginRoot, "messages", "messages.json"), "IDEA2GO-INTERNAL-003")
   ]);
 
-  if (config.schemaVersion !== 1 || !["en", "ru"].includes(config.locale)) {
+  if (!messages?.locale) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", "Missing v2 runtime resources. Older installations require migration.");
+  }
+  if (config?.schemaVersion !== 1 || !["en", "ru"].includes(config.locale) ||
+      messages.locale !== config.locale ||
+      !["requirementsTable", "tasksTable", "taskExpectations"].every(key => typeof messages[key] === "string" && messages[key]) ||
+      !["idea", "requirements", "tasks"].every(stage => typeof config.webSearch?.[stage] === "boolean")) {
     throw new Idea2GoError("IDEA2GO-INTERNAL-003", "Unsupported .agents/config.json.");
   }
 

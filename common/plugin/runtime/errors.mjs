@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 export class Idea2GoError extends Error {
   constructor(code, message, options = {}) {
     super(message, options);

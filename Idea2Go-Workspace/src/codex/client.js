@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const { spawn } = require('node:child_process');
 const { EventEmitter, once } = require('node:events');
 const { createInterface } = require('node:readline');

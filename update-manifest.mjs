@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { execFileSync } from "node:child_process";
 import { constants } from "node:fs";
 import { realpath, writeFile } from "node:fs/promises";

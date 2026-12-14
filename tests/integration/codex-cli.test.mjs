@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -251,7 +256,7 @@ test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and e
   const tracePath = path.join(root, ".agents", "TRACE.json");
   const traceBefore = await readFile(tracePath);
   const artifacts = ["IDEA", "REQUIREMENTS", "TASKS"].map(name => path.join(root, "docs", `${name}.md`));
-  const documents = await Promise.all(artifacts.map(file => readFile(file)));
+  const documents = [VALID_IDEA_EN, VALID_REQUIREMENTS_EN, VALID_TASKS_EN].map(text => Buffer.from(text));
   const requestsBefore = f.model.requests.length;
   const reopened = await client.turn(thread, "$idea2go-workflow:idea2go-reject requirements");
   const runs = hookRuns(reopened, "userPromptSubmit");
@@ -259,7 +264,7 @@ test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and e
   assert.equal(runs[0].params.run.sourcePath, project.hooksPath);
   assert.equal(f.model.requests.length, requestsBefore, "Reopening is applied by the real hook before inference");
   assert.match(JSON.stringify(reopened.events), /requirements.*reopened/);
-  assert.match(JSON.stringify(reopened.events), /All documents are preserved unchanged/);
+  assert.match(JSON.stringify(reopened.events), /Author text preserved/);
   assert.match(JSON.stringify(reopened.events), /\$idea2go-requirements/);
   const revised = await status(root);
   assert.equal(revised.revision, 4);
@@ -300,6 +305,6 @@ test("Codex completes IDEA -> REQUIREMENTS -> TASKS after in-place cleanup and e
     assert.equal(updated.stages[stage].state, "approved");
     if (stage === "requirements") assert.equal(updated.stages.tasks.state, "draft");
   }
-  assert.deepEqual(await readFile(tracePath), traceBefore);
+  assert.deepEqual(await readJson(tracePath), { ...JSON.parse(traceBefore), revision: 6 });
   execFileSync(process.execPath, [path.join(root, "Idea2Go-Validator")], { cwd: root });
 }, 60000);

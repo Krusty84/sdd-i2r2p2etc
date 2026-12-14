@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import path from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -238,14 +243,15 @@ export function formatPostInstallHelp(locale) {
       "1. Send $idea2go-idea to create or revise docs/IDEA.md.",
       "2. Review the resulting artifact.",
       "3. Invoke $idea2go-approve to accept the current stage, or $idea2go-reject to revise it.",
-      "4. Approval freezes the artifact and unlocks requirements; continue with $idea2go-requirements.",
+      "4. Approval freezes the artifact and unlocks requirements. Continue with $idea2go-requirements.",
       "",
       "Command reference:",
       "- Read .agents/STATUS.json to inspect stage states and artifact paths.",
-      "- Run ./Idea2Go-Validator in the terminal without arguments to validate existing artifacts.",
+      "- Run ./Idea2Go-Validator in the terminal without arguments to check project state and documents.",
       "- $idea2go-idea, $idea2go-requirements, $idea2go-tasks — create or update an artifact.",
-      "- $idea2go-approve — approve the current stage, then unlock the next one, if any.",
+      "- $idea2go-approve — generate traceability, approve the current stage and unlock the next one, if any.",
       "- $idea2go-reject — keep the current stage in draft for revision.",
+      "- After an interruption with a pending journal, the next decision only recovers state.",
     ],
     ru: [
       "Установка завершена. Что делать дальше:",
@@ -257,14 +263,15 @@ export function formatPostInstallHelp(locale) {
       "1. Отправьте $idea2go-idea, чтобы создать или доработать docs/IDEA.md.",
       "2. Изучите полученный артефакт.",
       "3. Явно вызовите $idea2go-approve, чтобы утвердить текущий этап, или $idea2go-reject, чтобы отклонить и доработать.",
-      "4. После утверждения артефакт будет заморожен и откроется этап requirements; продолжите с $idea2go-requirements.",
+      "4. После утверждения артефакт будет заморожен и откроется этап requirements. Продолжите с $idea2go-requirements.",
       "",
       "Справочник команд:",
       "- Просматривайте .agents/STATUS.json, чтобы узнать состояния этапов и пути к артефактам.",
-      "- Запустите ./Idea2Go-Validator в терминале без аргументов, чтобы проверить имеющиеся артефакты.",
+      "- Запустите ./Idea2Go-Validator в терминале без аргументов, чтобы проверить состояние проекта и документы.",
       "- $idea2go-idea, $idea2go-requirements, $idea2go-tasks — создать или обновить артефакт.",
-      "- $idea2go-approve — утвердить текущий этап, затем открыть следующий, если он есть.",
+      "- $idea2go-approve — создать трассировку, утвердить этап и открыть следующий, если он есть.",
       "- $idea2go-reject — оставить текущий этап в статусе draft для доработки.",
+      "- Если после сбоя остался журнал, следующая команда решения только восстановит состояние.",
     ],
   };
 

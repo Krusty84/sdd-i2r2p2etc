@@ -32,11 +32,7 @@ locked -> draft --approve--> approved
 | Предыдущий этап | `requirements` |
 | Следующий этап | `tasks` |
 
-В этом варианте каждая запись `ARC-*` описывает архитектурное решение и ссылается на один или несколько `REQ-*`. Каждая задача:
-
-- ссылается на один или несколько `ARC-*`;
-- сообщает точное транзитивное множество связанных `REQ-*`;
-- сообщает точное транзитивное множество связанных `EXP-*`.
+В этом варианте каждая запись `ARC-*` описывает архитектурное решение и ссылается на один или несколько `REQ-*`. Автор задачи указывает только `ARC-*`. При утверждении runtime вычисляет и выводит связанные `REQ-*` и `EXP-*`.
 
 Граф в `.agents/TRACE.json` должен содержать только связи соседних этапов:
 
@@ -236,9 +232,8 @@ Explain why this decision satisfies the referenced requirements.
 
 ## Traceability
 
-| Architecture Decision | Requirements |
-|---|---|
-| ARC-001 | REQ-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 ```
 
 Русский шаблон:
@@ -268,9 +263,8 @@ Explain why this decision satisfies the referenced requirements.
 
 ## Трассируемость
 
-| Архитектурное решение | Требования |
-|---|---|
-| ARC-001 | REQ-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->
 ```
 
 Шаблон является частью контракта валидации, а не только примером оформления:
@@ -287,6 +281,7 @@ Explain why this decision satisfies the referenced requirements.
 
 ```javascript
 export function parseArchitecture(content, template) {
+  assertGeneratedSlots(content, 0);
   assertTemplateStructure(content, template);
   const labels = templateFieldLabels(template, "ARC");
   const records = splitRecords(content, "ARC");
@@ -316,15 +311,8 @@ export function parseArchitecture(content, template) {
 После этого в [`common/plugin/runtime/validator.mjs`](common/plugin/runtime/validator.mjs):
 
 1. Импортировать `parseArchitecture`.
-2. Добавить выбор parser по префиксу:
-
-```javascript
-case "ARC":
-  model = parseArchitecture(content, template);
-  break;
-```
-
-Извлечение идентификаторов в `validateArtifact()` уже общее: оно берёт первый массив из модели, поэтому для `{ architectures: [...] }` отдельная ветка не нужна.
+2. Зарегистрировать функцию в `validateDocument()` под ключом `architecture`. Извлечь ID из `model.architectures`.
+3. Расширить `loadWorkflow()` и проверку настроек этапов в `status-store.mjs`. Добавить локализованные подписи в `messages.json` и генерацию таблицы в `renderGenerated()`.
 
 ## 8. Обновить модель TASKS
 
@@ -349,48 +337,24 @@ case "ARC":
 }
 ```
 
-Поля `requirements` и `expectations` оставить: теперь это проверяемые транзитивные множества, а не прямые рёбра в `TRACE.json`.
+Заменить первичное поле `requirements` полем `architectures`. Вычисляемые списки требований и ожиданий хранить только внутри блока runtime.
 
 ### 8.2. Шаблоны задач
 
-В английский и русский `templates/tasks.md` добавить поле с `ARC-*` перед списками `REQ-*` и `EXP-*`. Например:
+Заменить `REQ-*` на `ARC-*` в обоих шаблонах задач. Сохранить пустые маркеры.
 
 ```markdown
 **Implements Architecture:**
 
 - ARC-001
 
-**Covers Requirements:**
-
-- REQ-001
-
-**Satisfies User Expectations:**
-
-- EXP-001
+<!-- IDEA2GO:EXPECTATIONS:START -->
+<!-- IDEA2GO:EXPECTATIONS:END -->
 ```
-
-Русские подписи могут быть `**Реализует архитектуру:**`, `**Покрывает требования:**` и `**Удовлетворяет ожидания пользователей:**`. Важно, чтобы parser ожидал поля в том же порядке, в котором они находятся в каждом локализованном шаблоне.
 
 ### 8.3. Parser задач
 
-В `parseTasks()` разобрать дополнительное первое поле:
-
-```javascript
-const [architectures, requirements, expectations, objective, deliverables, doneWhen] =
-  checkedFields(record, labels);
-```
-
-И добавить в модель задачи:
-
-```javascript
-architectures: parseReferenceList(
-  architectures,
-  "ARC",
-  `${record.id} implemented architecture decisions`
-)
-```
-
-Существующие поля `requirements` и `expectations` продолжить разбирать как `REQ-*` и `EXP-*`.
+В `parseTasks()` читать ID `ARC-*` из первого поля. Проверять положение пустого блока, как в существующей версии. При утверждении заполнить блок через `renderGenerated()`.
 
 ## 9. Расширить детерминированную трассируемость
 
@@ -459,26 +423,7 @@ EXP-001
 
 ### 9.4. Подключение в validator
 
-В [`common/plugin/runtime/validator.mjs`](common/plugin/runtime/validator.mjs) передавать новую модель во все операции. Сохранить существующую проверку наличия `models.requirements`, чтобы approve этапа `idea` не обращался к ещё не созданным моделям:
-
-```javascript
-if (models.requirements) {
-  validateTraceability({
-    idea: models.idea,
-    requirements: models.requirements,
-    architecture: models.architecture ?? null,
-    tasks: models.tasks ?? null
-  });
-}
-
-buildTraceabilityLinks({
-  requirements: models.requirements ?? null,
-  architecture: models.architecture ?? null,
-  tasks: models.tasks ?? null
-});
-```
-
-Построение итогового графа запускать только после появления `models.tasks` и также передавать `models.architecture`.
+В [`common/plugin/runtime/validator.mjs`](common/plugin/runtime/validator.mjs) передавать `models.architecture` в проверку прямых ссылок и генерацию блоков. В `approvedLinks()` учитывать только утверждённые этапы. При пересмотре очищать вычисленные блоки в общей транзакции с STATUS и TRACE.
 
 ## 10. Добавить skill для двух локалей
 
@@ -545,7 +490,7 @@ policy:
 
 - предусловия должны требовать `architecture.state === "approved"`;
 - входные данные должны включать `docs/ARCHITECTURE.md`;
-- задачи должны ссылаться на `ARC-*` и сообщать вычисленные `REQ-*`/`EXP-*`;
+- задачи должны ссылаться на `ARC-*` и содержать пустые маркеры для результатов runtime;
 - все `ARC-*` должны быть покрыты задачами;
 - запрет на изменение предыдущих артефактов должен включать `docs/ARCHITECTURE.md`.
 
@@ -571,7 +516,7 @@ Skills этапа `idea` менять необязательно, если их 
 - [`README.md`](README.md): возможности, порядок работы и граф префиксов;
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): количество этапов, таблицу артефактов, data flow, traceability и известные ограничения.
 
-Файлы `messages/messages.json` уже форматируют текущий stage, skill и artifact через placeholders. Их структура не требует изменения, если не добавляется новая специальная формулировка.
+Добавить заголовки таблиц и подписи вычисляемых полей в обе локали `messages/messages.json`.
 
 ## 13. Что должно заработать без изменения runtime-кода
 
@@ -580,8 +525,7 @@ Skills этапа `idea` менять необязательно, если их 
 | Компонент | Почему изменение не требуется |
 |---|---|
 | `state-machine.mjs` | При `approve` читает `workflowStage.nextStage`. |
-| `status-store.mjs` | Проверяет порядок этапов циклом по `workflow.stages`. |
-| `controller.mjs` | Находит текущий/следующий этап по workflow; удаление trace-ссылок при reject также основано на порядке. |
+| `controller.mjs` | Находит этапы по workflow. При пересмотре очищает блоки утративших утверждение документов. |
 | `pre-tool-use.mjs` | Разрешает запись только в `artifact` текущего draft-этапа. |
 | `identity-registry.mjs` | Проверяет ID по `entityPrefix` текущего этапа. |
 | `trace-store.mjs` | Вычисляет допустимые пары соседних префиксов из workflow. |
@@ -598,7 +542,7 @@ Skills этапа `idea` менять необязательно, если их 
 В [`tests/helpers.mjs`](tests/helpers.mjs):
 
 - добавить `VALID_ARCHITECTURE_EN` с `ARC-001 -> REQ-001`;
-- обновить `VALID_TASKS_EN`: добавить `ARC-001`, сохранив транзитивные `REQ-001` и `EXP-001`;
+- обновить `VALID_TASKS_EN`: добавить `ARC-001` и пустые блоки. После утверждения проверить `REQ-001` и `EXP-001`;
 - добавить русскую fixture, если новый parser проверяется через русскую локаль.
 
 ### 14.2. Обязательные тестовые сценарии
@@ -648,7 +592,8 @@ $idea2go-approve  # tasks
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "revision": 4,
   "links": [
     { "source": "ARC-001", "target": "TASK-001" },
     { "source": "EXP-001", "target": "REQ-001" },
@@ -657,7 +602,7 @@ $idea2go-approve  # tasks
 }
 ```
 
-Такой порядок соответствует текущей лексикографической сортировке `buildTraceabilityLinks()`. Проверка сохранённого графа не зависит от порядка элементов.
+Такой порядок соответствует сортировке по префиксу и номеру в `buildTraceabilityLinks()`. Проверка сохранённого графа не зависит от порядка элементов.
 
 ## 15. Проверить результат
 
@@ -698,7 +643,7 @@ rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \
 
 Для поддержки существующих проектов нужен отдельный upgrade/migration механизм. Он должен как минимум:
 
-1. Заблокировать параллельные переходы через `STATUS.json.lock`.
+1. Получить исключительную блокировку `flock` каталога `.agents` и проверить журнал.
 2. Проверить старую schema/revision и целостность всех frozen-артефактов.
 3. Добавить registry этапа `architecture`.
 4. Определить политику для проектов, уже дошедших до `tasks`:

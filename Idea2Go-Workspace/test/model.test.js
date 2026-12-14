@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -37,12 +42,12 @@ test('frozen artifact changes block approval', async t => {
   assert.throws(() => stagePrompt('approve', model), /changed after approval/);
 });
 
-test('invalid transitive links and malformed drafts stay visible but block approval', async t => {
+test('manually filled expectation blocks and malformed drafts stay visible but block approval', async t => {
   const root = await project(t, 'en', 'tasks');
   const file = path.join(root, 'docs/TASKS.md');
-  await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('- EXP-001', '- EXP-999'));
+  await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('<!-- IDEA2GO:EXPECTATIONS:END -->', '- EXP-999\n<!-- IDEA2GO:EXPECTATIONS:END -->'));
   let model = await loadModel({ root });
-  assert.match(model.errors.map(e => e.message).join('\n'), /transitive expectations/);
+  assert.match(model.errors.map(e => e.message).join('\n'), /EXPECTATIONS/);
   assert.ok(model.entities['TASK-001']);
   await fs.writeFile(file, '### TASK-002 — Incomplete\n\n**Implements:**\n- REQ-001\n');
   model = await loadModel({ root });
@@ -59,7 +64,8 @@ test('missing workspace, missing artifact, invalid status and trace are distingu
   await fs.writeFile(path.join(root, '.agents/STATUS.json'), '{}');
   await assert.rejects(loadModel({ root }), /missing required property/);
   await fs.unlink(path.join(root, '.agents/STATUS.json'));
-  assert.equal(await loadModel({ root }), null);
+  await assert.rejects(loadModel({ root }), /Missing STATUS.json/);
+  assert.equal(await loadModel({ root: path.join(root, 'docs') }), null);
 });
 
 test('workspace paths reject traversal and symlinks', async t => {
@@ -72,11 +78,36 @@ test('workspace paths reject traversal and symlinks', async t => {
 
 test('TRACE tampering and reused retired ids cannot be approved', async t => {
   const root = await project(t, 'en', 'tasks');
-  await fs.writeFile(path.join(root, '.agents/TRACE.json'), '{"schemaVersion":1,"links":[]}');
+  await fs.writeFile(path.join(root, '.agents/TRACE.json'), '{"schemaVersion":2,"revision":2,"links":[]}');
   assert.match(approvalBlockers(await loadModel({ root }), 'tasks').join('\n'), /TRACE.json does not match/);
   const statusFile = path.join(root, '.agents/STATUS.json');
   const status = JSON.parse(await fs.readFile(statusFile));
   status.stages.tasks.registry = { maxIssued: 1, activeIds: [], retiredIds: ['TASK-001'], approvalDigest: null };
   await fs.writeFile(statusFile, JSON.stringify(status));
   assert.match(approvalBlockers(await loadModel({ root }), 'tasks').join('\n'), /retired/);
+});
+
+test('an unfinished decision or a revision change invalidates a read', async t => {
+  const root = await project(t, 'en', 'complete');
+  const journal = path.join(root, '.agents/TRANSACTION.json');
+  await fs.writeFile(journal, 'interrupted');
+  await assert.rejects(loadModel({ root }), /Unfinished transaction/);
+  assert.equal(await fs.readFile(journal, 'utf8'), 'interrupted');
+  await fs.unlink(journal);
+  const status = path.join(root, '.agents/STATUS.json');
+  const read = fs.readFile;
+  const original = JSON.parse(await read(status));
+  t.mock.method(fs, 'readFile', async (file, ...args) => {
+    if (path.basename(file) === 'TASKS.md') {
+      await fs.writeFile(status, JSON.stringify({ ...original, revision: original.revision + 1 }));
+    }
+    return read(file, ...args);
+  });
+  require('node:module').syncBuiltinESMExports();
+  try {
+    await assert.rejects(loadModel({ root }), /changed during validation/);
+  } finally {
+    t.mock.restoreAll();
+    require('node:module').syncBuiltinESMExports();
+  }
 });

@@ -1,5 +1,10 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // The real Codex host uses a scripted, loopback Responses endpoint. No account,
@@ -61,8 +66,13 @@ export async function trustHooks(codexHome, hooks) {
 }
 
 export async function codexClient(codexHome, cwd) {
+  const env = { ...process.env, CODEX_HOME: codexHome };
+  // Linux Codex refuses to create sandbox helper aliases below its temporary directory.
+  if (process.platform === "linux") {
+    env.TMPDIR = await mkdtemp(path.join(path.dirname(codexHome), "codex-tmp-"));
+  }
   const child = spawn("codex", ["app-server", "--stdio"], {
-    cwd, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ["pipe", "pipe", "pipe"],
+    cwd, env, stdio: ["pipe", "pipe", "pipe"],
   });
   const pending = new Map();
   const events = [];

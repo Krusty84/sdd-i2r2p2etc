@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // Dependency-free JSON Schema validator covering the subset used by the SDD schemas
 // (type, const, enum, pattern, minLength, minimum, required, properties, additionalProperties,
 // items, minItems, uniqueItems, $ref to local pointers). Swap in ajv if you already ship it.

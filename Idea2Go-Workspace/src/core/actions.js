@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // Workflow decisions are exact user messages interpreted by the installed kit's hooks.
 // The extension never writes STATUS, TRACE, registries, or approved artifacts.
 function approvalBlockers(model, stageId) {

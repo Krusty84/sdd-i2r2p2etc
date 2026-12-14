@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { Idea2GoError } from "./errors.mjs";
 
 function numericPart(id) {
@@ -58,8 +63,8 @@ export function assertRegistryIntegrity(stageStatus, workflowStage) {
     );
   }
 
-  if (state === "locked" && registry.approvalDigest !== null) {
-    throw new Idea2GoError("IDEA2GO-STATE-003", `${workflowStage.id} is locked but has an approval digest.`);
+  if (state !== "approved" && registry.approvalDigest !== null) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", `${workflowStage.id} is ${state} but has an approval digest.`);
   }
 }
 
@@ -104,7 +109,7 @@ export function recordApprovalIdentifiers({
     retiredIds: sortIds(retired),
     approvalDigest: digest
   };
-  assertRegistryIntegrity({ ...nextStatus.stages[workflowStage.id], registry }, workflowStage);
+  assertRegistryIntegrity({ state: "approved", registry }, workflowStage);
   nextStatus.stages[workflowStage.id].registry = registry;
 }
 

@@ -1,16 +1,21 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { onTestFinished, spyOn, test } from "bun:test";
+import { onTestFinished, test } from "bun:test";
 
 import { executeControlCommand } from "../common/plugin/runtime/controller.mjs";
 import { readStatus } from "../common/plugin/runtime/status-store.mjs";
-import * as statusStore from "../common/plugin/runtime/status-store.mjs";
+import { clearGenerated } from "../common/plugin/runtime/traceability.mjs";
 import { parseControlCommand } from "../common/plugin/runtime/command-parser.mjs";
 import { evaluateToolUse } from "../common/plugin/runtime/pre-tool-use.mjs";
 import { validateExistingArtifacts } from "../common/plugin/runtime/standalone-validator.mjs";
-import { validateArtifact } from "../common/plugin/runtime/validator.mjs";
+import { readProject } from "../common/plugin/runtime/validator.mjs";
 import {
   createInstalledProject,
   removeProject,
@@ -43,17 +48,12 @@ function artifactWithIds(stage, ids, approvedIds = {}) {
   let content = stage.content;
   for (const [prefix, references] of Object.entries(approvedIds)) {
     content = content
-      .replaceAll(`- ${prefix}-001`, references.map(id => `- ${id}`).join("\n"))
-      .replaceAll(`| ${prefix}-001 |`, `| ${references.join(", ")} |`);
+      .replaceAll(`- ${prefix}-001`, references.map(id => `- ${id}`).join("\n"));
   }
   const record = content.match(/^### [\s\S]*?(?=^## )/mu)[0];
   content = content.replace(record, ids.map(id =>
     record.replaceAll(`${stage.prefix}-001`, id)
   ).join(""));
-  const row = content.match(new RegExp(`^\\| ${stage.prefix}-001 \\|.*$`, "mu"))?.[0];
-  if (row) {
-    content = content.replace(row, ids.map(id => row.replace(`${stage.prefix}-001`, id)).join("\n"));
-  }
   return content;
 }
 
@@ -82,12 +82,12 @@ for (const target of stages) {
             ));
             if (reject) {
               const before = await readJson(statusPath);
-              const traceBefore = await readFile(tracePath);
+              const traceBefore = await readJson(tracePath);
               await command(project, "reject");
               const after = await readJson(statusPath);
               assert.equal(after.revision, before.revision + 1);
               assert.deepEqual(after.stages, before.stages);
-              assert.deepEqual(await readFile(tracePath), traceBefore);
+              assert.deepEqual(await readJson(tracePath), { ...traceBefore, revision: after.revision });
             }
           }
 
@@ -96,7 +96,10 @@ for (const target of stages) {
           const before = await readJson(statusPath);
           await command(project, "approve");
           const after = await readStatus(statusPath, { pluginRoot: project.pluginRoot });
-          assert.equal(after.schemaVersion, 1);
+          assert.equal(after.schemaVersion, 2);
+          const rendered = await readFile(path.join(project.root, "docs", filename), "utf8");
+          assert.equal(clearGenerated(rendered), documents[filename]);
+          documents[filename] = rendered;
           assert.equal(after.revision, before.revision + 1);
           assert.equal(after.stages[stage.id].state, "approved");
           assert.deepEqual(after.stages[stage.id].registry, {
@@ -115,7 +118,7 @@ for (const target of stages) {
             for (const id of ids) links.push({ source, target: id });
           }
           links.sort((left, right) => left.source.localeCompare(right.source) || left.target.localeCompare(right.target));
-          assert.deepEqual(await readJson(tracePath), { schemaVersion: 1, links });
+          assert.deepEqual(await readJson(tracePath), { schemaVersion: 2, revision: after.revision, links });
           approvedIds[stage.prefix] = ids;
         }
       });
@@ -153,7 +156,7 @@ for (const target of stages) {
           maxIssued: registry.maxIssued,
           activeIds: registry.activeIds.map(number => `${target.prefix}-${number}`),
           retiredIds: registry.retiredIds.map(number => `${target.prefix}-${number}`),
-          approvalDigest: "a".repeat(64)
+          approvalDigest: null
         };
       }
       // Noncanonical whitespace detects a rollback that rewrites identical JSON data.
@@ -176,14 +179,14 @@ test("executes the complete deterministic happy path", async () => {
   await command(project, "approve");
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
-    { schemaVersion: 1, links: [] }
+    { schemaVersion: 2, revision: 1, links: [] }
   );
   await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
   await command(project, "approve");
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
     {
-      schemaVersion: 1,
+      schemaVersion: 2, revision: 2,
       links: [{ source: "EXP-001", target: "REQ-001" }]
     }
   );
@@ -192,7 +195,7 @@ test("executes the complete deterministic happy path", async () => {
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
     {
-      schemaVersion: 1,
+      schemaVersion: 2, revision: 3,
       links: [
         { source: "EXP-001", target: "REQ-001" },
         { source: "REQ-001", target: "TASK-001" }
@@ -240,16 +243,9 @@ test("requires coverage of every expectation before approving requirements", asy
     "REQUIREMENTS.md",
     VALID_REQUIREMENTS_EN
       .replace("- EXP-001", "- EXP-001\n- EXP-002")
-      .replace("| REQ-001 | EXP-001 |", "| REQ-001 | EXP-001, EXP-002 |")
   );
   await command(project, "approve");
-  await writeArtifact(
-    project.root,
-    "TASKS.md",
-    VALID_TASKS_EN
-      .replace("- EXP-001", "- EXP-001\n- EXP-002")
-      .replace("| TASK-001 | REQ-001 | EXP-001 |", "| TASK-001 | REQ-001 | EXP-001, EXP-002 |")
-  );
+  await writeArtifact(project.root, "TASKS.md", VALID_TASKS_EN);
   await command(project, "approve");
 
   const status = await readStatus(statusPath, { pluginRoot: project.pluginRoot });
@@ -259,7 +255,7 @@ test("requires coverage of every expectation before approving requirements", asy
     { idea: "approved", requirements: "approved", tasks: "approved" }
   );
   assert.deepEqual(await readJson(tracePath), {
-    schemaVersion: 1,
+    schemaVersion: 2, revision: 3,
     links: [
       { source: "EXP-001", target: "REQ-001" },
       { source: "EXP-002", target: "REQ-001" },
@@ -299,20 +295,7 @@ test("parses and validates a localized Russian artifact without localized IDs", 
   const project = await createInstalledProject("ru");
   onTestFinished(() => removeProject(project.root));
   await writeArtifact(project.root, "IDEA.md", VALID_IDEA_RU);
-  const workflow = JSON.parse(
-    await (await import("node:fs/promises")).readFile(
-      path.join(project.pluginRoot, "workflow", "workflow.json"),
-      "utf8"
-    )
-  );
-
-  const result = await validateArtifact({
-    projectRoot: project.root,
-    pluginRoot: project.pluginRoot,
-    workflow,
-    stageId: "idea"
-  });
-
+  const result = await readProject(project.root);
   assert.equal(result.models.idea.expectations[0].id, "EXP-001");
 });
 
@@ -375,14 +358,14 @@ test("reject keeps the stage in draft without changing approved links", async ()
   await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
   await command(project, "reject");
 
-  assert.deepEqual(await readJson(tracePath), { schemaVersion: 1, links: [] });
+  assert.deepEqual(await readJson(tracePath), { schemaVersion: 2, revision: 2, links: [] });
 
   await command(project, "approve");
   await writeArtifact(project.root, "TASKS.md", VALID_TASKS_EN);
   await command(project, "reject");
 
   assert.deepEqual(await readJson(tracePath), {
-    schemaVersion: 1,
+    schemaVersion: 2, revision: 4,
     links: [{ source: "EXP-001", target: "REQ-001" }]
   });
 });
@@ -395,7 +378,7 @@ test("approval rejects a TRACE.json that disagrees with artifacts", async () => 
   await writeFile(
     path.join(project.root, ".agents", "TRACE.json"),
     `${JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2, revision: 1,
       links: [{ source: "EXP-001", target: "REQ-001" }]
     }, null, 2)}\n`,
     "utf8"
@@ -431,7 +414,7 @@ async function assertCommandUnchanged(project, action, stageId, code) {
   const before = await snapshot(project);
   await assert.rejects(command(project, action, stageId), error => error.code === code);
   assert.deepEqual(await snapshot(project), before);
-  await assert.rejects(access(path.join(project.root, ".agents/STATUS.json.lock")), { code: "ENOENT" });
+  await assert.rejects(access(path.join(project.root, ".agents/TRANSACTION.json")), { code: "ENOENT" });
 }
 
 for (const count of [1, 2, 3]) {
@@ -446,17 +429,18 @@ for (const count of [1, 2, 3]) {
         command: parseControlCommand(`$idea2go-reject ${target.id}`)
       });
       const next = await readStatus(path.join(project.root, ".agents/STATUS.json"), { pluginRoot: project.pluginRoot });
-      assert.equal(next.schemaVersion, 1);
+      assert.equal(next.schemaVersion, 2);
       assert.equal(next.currentStage, target.id);
       assert.equal(next.revision, saved.revision + 1);
       assert.match(result.message, new RegExp(`Stage '${target.id}' reopened`));
       assert.ok(result.message.includes(`$idea2go-${target.id}`));
-      assert.match(result.message, /All documents are preserved unchanged/);
+      assert.match(result.message, /Author text preserved/);
       for (const stage of stages.slice(targetIndex + 1)) assert.ok(result.message.includes(stage.id));
       if (target.id === "tasks") assert.match(result.message, /no subsequent stages/);
       const after = await snapshot(project);
       for (const [index, stage] of stages.entries()) {
-        assert.deepEqual(after[`docs/${stage.id.toUpperCase()}.md`], before[`docs/${stage.id.toUpperCase()}.md`]);
+        const file = `docs/${stage.id.toUpperCase()}.md`;
+        assert.deepEqual(after[file], index < targetIndex ? before[file] : Buffer.from(stage.content));
         assert.deepEqual(next.stages[stage.id], index < targetIndex ? saved.stages[stage.id] : {
           ...saved.stages[stage.id], state: index === targetIndex ? "draft" : "locked",
           registry: { ...saved.stages[stage.id].registry, approvalDigest: null }
@@ -498,7 +482,8 @@ test("reapproval retires removed IDs, rejects stale tasks, and preserves history
   await command(project, "reject");
   assert.deepEqual((await readJson(path.join(project.root, ".agents/STATUS.json"))).stages.requirements.registry,
     beforeEditing.stages.requirements.registry, "draft edits and plain reject do not register IDs");
-  await command(project, "approve");
+  const warning = await command(project, "approve");
+  assert.match(warning.message, /Warning.*TASKS.md.*REQ-001/u);
   const approved = await readJson(path.join(project.root, ".agents/STATUS.json"));
   assert.deepEqual(approved.stages.requirements.registry.activeIds, ["REQ-003", "REQ-005"]);
   assert.deepEqual(approved.stages.requirements.registry.retiredIds, ["REQ-001"]);
@@ -530,13 +515,37 @@ test("reapproval retires removed IDs, rejects stale tasks, and preserves history
   assert.equal(earlier.currentStage, "idea");
   assert.deepEqual((await readJson(path.join(project.root, ".agents/TRACE.json"))).links, []);
   await command(project, "approve");
-  await writeArtifact(project.root, "REQUIREMENTS.md", complete["docs/REQUIREMENTS.md"]);
+  await writeArtifact(project.root, "REQUIREMENTS.md", clearGenerated(complete["docs/REQUIREMENTS.md"].toString()));
   await command(project, "approve");
   await writeArtifact(project.root, "TASKS.md", artifactWithIds(stages[2], ["TASK-001", "TASK-003", "TASK-005"], { REQ: ["REQ-003", "REQ-005"] }));
   await assertCommandUnchanged(project, "approve", undefined, "IDEA2GO-TRACE-006");
-  await writeArtifact(project.root, "TASKS.md", complete["docs/TASKS.md"]);
+  await writeArtifact(project.root, "TASKS.md", clearGenerated(complete["docs/TASKS.md"].toString()));
   await command(project, "approve");
-  assert.deepEqual(await readJson(path.join(project.root, ".agents/TRACE.json")), JSON.parse(complete[".agents/TRACE.json"]));
+  assert.deepEqual((await readJson(path.join(project.root, ".agents/TRACE.json"))).links, JSON.parse(complete[".agents/TRACE.json"]).links);
+});
+
+test("a missing end marker cannot erase text in the next task", () => {
+  const start = "<!-- IDEA2GO:EXPECTATIONS:START -->\n";
+  const text = start + "author text\n### TASK-002 — Next\n" + start + "<!-- IDEA2GO:EXPECTATIONS:END -->";
+  assert.equal(clearGenerated(text), text);
+});
+
+test("reopening also clears paired blocks in saved draft and locked documents", async () => {
+  const project = await approvedProject(1);
+  const original = await snapshot(project);
+  for (const file of ["REQUIREMENTS.md", "TASKS.md"]) {
+    const text = original[`docs/${file}`].toString().replaceAll(":START -->\n", ":START -->\nstale\n");
+    await writeArtifact(project.root, file, text);
+  }
+  const before = await snapshot(project);
+  await command(project, "reject");
+  const rejected = await snapshot(project);
+  await command(project, "reopen", "idea");
+  const reopened = await snapshot(project);
+  for (const file of ["docs/REQUIREMENTS.md", "docs/TASKS.md"]) {
+    assert.deepEqual(rejected[file], before[file]);
+    assert.deepEqual(reopened[file], original[file]);
+  }
 });
 
 for (const count of [1, 2]) {
@@ -546,7 +555,10 @@ for (const count of [1, 2]) {
     const before = await snapshot(project);
     await command(project, "reopen", "idea");
     const after = await snapshot(project);
-    for (const stage of stages) assert.deepEqual(after[`docs/${stage.id.toUpperCase()}.md`], before[`docs/${stage.id.toUpperCase()}.md`]);
+    for (const stage of stages) {
+      const file = `docs/${stage.id.toUpperCase()}.md`;
+      assert.equal(after[file].toString(), clearGenerated(before[file].toString()));
+    }
     assert.equal(JSON.parse(after[".agents/STATUS.json"]).currentStage, "idea");
   });
 }
@@ -555,7 +567,7 @@ for (const target of stages) {
   for (const changed of stages) {
     test(`reopening ${target.id} refuses externally changed approved ${changed.id}`, async () => {
       const project = await approvedProject();
-      await writeArtifact(project.root, `${changed.id.toUpperCase()}.md`, changed.content + "\n");
+      await appendFile(path.join(project.root, "docs", `${changed.id.toUpperCase()}.md`), "\n");
       await assertCommandUnchanged(project, "reopen", target.id, "IDEA2GO-TRACE-008");
     });
   }
@@ -563,7 +575,7 @@ for (const target of stages) {
 
 for (const [name, mutate, code] of [
   ["invalid approved content", async project => writeArtifact(project.root, "TASKS.md", "unfinished"), "IDEA2GO-VALIDATION-002"],
-  ["missing trace links", async project => writeFile(path.join(project.root, ".agents/TRACE.json"), '{"schemaVersion":1,"links":[]}\n\n'), "IDEA2GO-TRACE-010"],
+  ["missing trace links", async project => writeFile(path.join(project.root, ".agents/TRACE.json"), '{"schemaVersion":2,"revision":3,"links":[]}\n\n'), "IDEA2GO-TRACE-010"],
   ["extra trace links", async project => {
     const file = path.join(project.root, ".agents/TRACE.json");
     const trace = await readJson(file);
@@ -587,44 +599,21 @@ for (const count of [0, 1, 2, 3]) {
   });
 }
 
-for (const failure of ["STATUS.json.tmp", "TRACE.json.tmp", "revision", "lock", "bypassPermissions"]) {
-  test(`reopening preserves file bytes on ${failure} failure`, async () => {
-    const project = await approvedProject();
-    const statusPath = path.join(project.root, ".agents/STATUS.json");
-    for (const file of [statusPath, path.join(project.root, ".agents/TRACE.json")]) {
-      await writeFile(file, JSON.stringify(await readJson(file)) + "\n\n");
-    }
-    if (failure.endsWith(".tmp")) await mkdir(path.join(project.root, ".agents", failure));
-    if (failure === "lock") await writeFile(`${statusPath}.lock`, "another operation");
-    // Use the real revision check, injecting a stale caller revision deterministically.
-    let mocked;
-    if (failure === "revision") {
-      const write = statusStore.writeStatusAtomic;
-      mocked = spyOn(statusStore, "writeStatusAtomic").mockImplementation((file, next, options) =>
-        write(file, next, { ...options, expectedRevision: options.expectedRevision - 1 })
-      );
-    }
-    const before = await snapshot(project);
-    try {
-      await assert.rejects(executeControlCommand({
-        cwd: project.root, pluginRoot: project.pluginRoot,
-        command: { action: "reopen", stageId: "requirements" },
-        permissionMode: failure === "bypassPermissions" ? failure : "default"
-      }), error => ["EEXIST", "EISDIR", "IDEA2GO-STATE-004", "IDEA2GO-SECURITY-001"].includes(error.code));
-    } finally {
-      mocked?.mockRestore();
-    }
-    assert.deepEqual(await snapshot(project), before);
-    if (failure === "lock") assert.equal(await readFile(`${statusPath}.lock`, "utf8"), "another operation");
-    else await assert.rejects(access(`${statusPath}.lock`), { code: "ENOENT" });
-  });
-}
+test("bypass mode denies reopen before writing", async () => {
+  const project = await approvedProject();
+  const before = await snapshot(project);
+  await assert.rejects(executeControlCommand({
+    cwd: project.root, pluginRoot: project.pluginRoot,
+    command: { action: "reopen", stageId: "requirements" }, permissionMode: "bypassPermissions"
+  }), { code: "IDEA2GO-SECURITY-001" });
+  assert.deepEqual(await snapshot(project), before);
+});
 
 test("reopening gives Russian guidance and names all subsequent approvals", async () => {
   const project = await approvedProject(3, "ru");
   const result = await command(project, "reopen", "idea");
   assert.match(result.message, /Этап 'idea' открыт для пересмотра/);
   assert.match(result.message, /повторного утверждения: requirements, tasks/);
-  assert.match(result.message, /Все документы сохранены без изменений/);
+  assert.match(result.message, /Авторский текст сохранён/);
   assert.match(result.message, /\$idea2go-idea/);
 });

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const assert = require('node:assert/strict');
 const vscode = require('vscode');
 const fs = require('node:fs/promises');

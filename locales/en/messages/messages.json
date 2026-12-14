@@ -1,7 +1,7 @@
 {
   "approveSucceeded": "Stage '{stage}' approved.",
   "rejectSucceeded": "Stage '{stage}' remains in draft for revision.",
-  "reopenSucceeded": "Stage '{stage}' reopened in draft for revision. {subsequent} All documents are preserved unchanged.",
+  "reopenSucceeded": "Stage '{stage}' reopened in draft for revision. {subsequent} Generated blocks cleared. Author text preserved.",
   "reapprovalRequired": "Subsequent stages requiring approval again: {stages}.",
   "noSubsequentStages": "There are no subsequent stages to approve again.",
   "nextDraft": "Next: in the Codex chat, use {skill} to create or update {artifact}. Review the result, then invoke $idea2go-approve or $idea2go-reject explicitly.",
@@ -12,5 +12,12 @@
   "statusInvalid": "The Idea2Go status file is invalid.",
   "validationFailed": "Artifact validation failed.",
   "traceabilityFailed": "Traceability validation failed.",
-  "securityDenied": "The Idea2Go security policy denied this operation."
+  "securityDenied": "The Idea2Go security policy denied this operation.",
+  "locale": "en",
+  "rolledBack": "The interrupted decision was rolled back. Revision {revision}. Your new command was not applied.",
+  "committed": "The interrupted decision was committed. Revision {revision}. Your new command was not applied.",
+  "staleArtifact": "Warning. Review {file}. {reason}",
+  "requirementsTable": "| Requirement | User Expectations |",
+  "tasksTable": "| Task | Requirements | User Expectations |",
+  "taskExpectations": "**Satisfies User Expectations:**"
 }

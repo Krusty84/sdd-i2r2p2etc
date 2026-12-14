@@ -93,6 +93,8 @@ Every `REQ-*` must reference at least one existing `EXP-*`. References must not 
 
 Do not reuse known deleted IDs. The runtime records IDs only on approval, preserves registered `retiredIds`, and rejects their reuse. It does not keep a complete history of draft deletions and reuse before the first approval; do not promise deterministic detection of that history. Reject does not register draft IDs.
 
+Leave the paired IDEA2GO:TRACE markers empty. The runtime generates the table on approval.
+
 ## 10. Prohibited Actions
 
 Never modify `.agents/**`, `docs/IDEA.md`, another Idea2Go artifact, project source code, or workflow state. Never create implementation tasks, approve or reject a stage, unlock another stage, or infer approval.

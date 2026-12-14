@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // Pipeline and artifacts share the controller with the chat in Panel.
 (function () {
   const vscode = acquireVsCodeApi();

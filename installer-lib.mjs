@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -49,6 +54,8 @@ const OWNED_TARGETS = [
   ".agents/STATUS.json",
   ".agents/STATUS.json.tmp",
   ".agents/STATUS.json.lock",
+  ".agents/TRANSACTION.json",
+  ".agents/TRANSACTION.json.tmp",
   ".agents/STATUS",
   ".agents/TRACE.json",
   ".agents/TRACE.json.tmp",
@@ -268,6 +275,16 @@ export async function preflightInstallation(
   }
 
   if (conflicts.length > 0) {
+    for (const file of [".agents/STATUS.json", ".agents/TRACE.json"]) {
+      if (!conflicts.includes(file)) continue;
+      const target = path.join(root, file);
+      if (!(await lstat(target)).isFile()) continue;
+      let state;
+      try { state = JSON.parse(await readFile(target, "utf8")); } catch { continue; }
+      if (state?.schemaVersion === 1) {
+        throw new InstallError("IDEA2GO-INSTALL-001", `${file} v1 requires migration to v2. No files were modified.`);
+      }
+    }
     throw new InstallError(
       "IDEA2GO-INSTALL-001",
       [
@@ -411,14 +428,6 @@ async function commitInstallation(
 
     const moves = [
       [
-        path.join(stagingRoot, ".agents", "STATUS.json"),
-        path.join(targetAgents, "STATUS.json"),
-      ],
-      [
-        path.join(stagingRoot, ".agents", "TRACE.json"),
-        path.join(targetAgents, "TRACE.json"),
-      ],
-      [
         path.join(stagingRoot, ".agents", "config.json"),
         path.join(targetAgents, "config.json"),
       ],
@@ -432,6 +441,14 @@ async function commitInstallation(
       [
         path.join(stagingRoot, "Idea2Go-Validator"),
         path.join(targetRoot, "Idea2Go-Validator"),
+      ],
+      [
+        path.join(stagingRoot, ".agents", "TRACE.json"),
+        path.join(targetAgents, "TRACE.json"),
+      ],
+      [
+        path.join(stagingRoot, ".agents", "STATUS.json"),
+        path.join(targetAgents, "STATUS.json"),
       ],
     ];
 

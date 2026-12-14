@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 // An actual JSONL process for deterministic transport/turn tests, never a production fallback.
 const readline = require('node:readline');
 const mode = process.argv[2];

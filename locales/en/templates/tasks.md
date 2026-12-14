@@ -8,9 +8,8 @@
 
 - REQ-001
 
-**Satisfies User Expectations:**
-
-- EXP-001
+<!-- IDEA2GO:EXPECTATIONS:START -->
+<!-- IDEA2GO:EXPECTATIONS:END -->
 
 **Objective:**
 
@@ -26,6 +25,5 @@ Describe the implementation objective.
 
 ## Traceability
 
-| Task | Requirements | User Expectations |
-|---|---|---|
-| TASK-001 | REQ-001 | EXP-001 |
+<!-- IDEA2GO:TRACE:START -->
+<!-- IDEA2GO:TRACE:END -->

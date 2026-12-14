@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile, readdir, writeFile } from "node:fs/promises";
@@ -5,6 +10,7 @@ import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
 import { parseIdea, parseRequirements, parseTasks } from "../common/plugin/runtime/artifact-parser.mjs";
+import { clearGenerated } from "../common/plugin/runtime/traceability.mjs";
 import { executeControlCommand } from "../common/plugin/runtime/controller.mjs";
 import {
   createInstalledProject,
@@ -108,7 +114,7 @@ for (const locale of ["en", "ru"]) {
     test(`${locale} ${stage}: rejects the canonical template with only angle placeholders replaced`, async () => {
       const project = await prepare(locale, stageIndex);
       const template = await readFile(path.join(project.pluginRoot, "templates", `${stage}.md`), "utf8");
-      await writeArtifact(project.root, `${stage.toUpperCase()}.md`, template.replace(/<[^>\n]+>/g, "x"));
+      await writeArtifact(project.root, `${stage.toUpperCase()}.md`, template.replace(/<(?!!--)[^>\n]+>/g, "x"));
       await assertRejected(project, locations[locale][stageIndex]);
     });
 
@@ -163,7 +169,7 @@ for (const locale of ["en", "ru"]) {
         .replace(listText, "- A pending operation shows ... while running.\n- The label changes to … during loading.");
       await writeArtifact(project.root, `${stage.toUpperCase()}.md`, content);
       await approve(project);
-      assert.equal(await readFile(path.join(project.root, "docs", `${stage.toUpperCase()}.md`), "utf8"), content);
+      assert.equal(clearGenerated(await readFile(path.join(project.root, "docs", `${stage.toUpperCase()}.md`), "utf8")), content);
     });
   }
 }
@@ -229,7 +235,7 @@ for (const locale of ["en", "ru"]) {
       const prefix = ["EXP", "REQ", "TASK"][stageIndex];
       const record = valid[locale][stageIndex].match(/^### [\s\S]*?(?=^## )/mu)[0];
       const fields = [...record.matchAll(/\*\*([^*\n]+):\*\*/gu)].map(match => match[1]);
-      const referenceCount = stageIndex;
+      const referenceCount = stageIndex === 0 ? 0 : 1;
       for (const field of fields.slice(referenceCount)) {
         const body = new RegExp(`(?<=\\*\\*${field}:\\*\\*)[\\s\\S]*?(?=\\n\\*\\*|\\n## |$)`, "u");
         const canonicalValue = template.match(body)[0];

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const { CodexClient } = require('../codex/client');
