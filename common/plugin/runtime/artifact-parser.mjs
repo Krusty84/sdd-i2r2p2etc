@@ -280,9 +280,6 @@ const emptyExpectations = /\r?\n<!-- IDEA2GO:EXPECTATIONS:START -->\r?\n<!-- IDE
 
 function assertGeneratedSlots(content, taskCount) {
   const lastSection = content.slice(content.lastIndexOf("\n## ") + 1);
-  if (!content.includes("<!-- IDEA2GO:")) {
-    throw new Idea2GoError("IDEA2GO-VALIDATION-002", "Missing v2 markers. Older documents require migration.");
-  }
   if (!emptyTable.test(lastSection.slice(lastSection.indexOf("\n"))) ||
       (content.match(/<!--\s*IDEA2GO:/giu) ?? []).length !== 2 * (taskCount + 1)) {
     throw new Idea2GoError("IDEA2GO-VALIDATION-002", "Invalid generated markers or nonempty TRACE block.");

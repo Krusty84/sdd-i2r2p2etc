@@ -4,15 +4,11 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schemaVersion",
     "revision",
     "currentStage",
     "stages"
   ],
   "properties": {
-    "schemaVersion": {
-      "const": 1
-    },
     "revision": {
       "type": "integer",
       "minimum": 0

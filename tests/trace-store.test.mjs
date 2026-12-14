@@ -23,7 +23,7 @@ test("reads the installed empty TRACE.json with revision zero", async () => {
   const options = { pluginRoot: project.pluginRoot, workflow };
 
   assert.deepEqual(await readTrace(tracePath, options), {
-    schemaVersion: 2, revision: 0,
+    revision: 0,
     links: []
   });
 });
@@ -32,14 +32,14 @@ test("rejects malformed, duplicate, and non-adjacent links", async () => {
   for (const trace of [
     "{not json",
     JSON.stringify({
-      schemaVersion: 2, revision: 0,
+      revision: 0,
       links: [
         { source: "EXP-001", target: "REQ-001" },
         { target: "REQ-001", source: "EXP-001" }
       ]
     }),
     JSON.stringify({
-      schemaVersion: 2, revision: 0,
+      revision: 0,
       links: [{ source: "EXP-001", target: "TASK-001" }]
     })
   ]) {
@@ -62,11 +62,11 @@ test("compares stored links without depending on order", () => {
     { source: "REQ-001", target: "TASK-001" }
   ];
   assert.doesNotThrow(() => assertStoredTraceMatches(
-    { schemaVersion: 2, revision: 0, links: [...links].reverse() },
+    { revision: 0, links: [...links].reverse() },
     links
   ));
   assert.throws(
-    () => assertStoredTraceMatches({ schemaVersion: 2, revision: 0, links: links.slice(0, 1) }, links),
+    () => assertStoredTraceMatches({ revision: 0, links: links.slice(0, 1) }, links),
     error => error.code === "IDEA2GO-TRACE-010"
   );
 });

@@ -9,7 +9,7 @@ const { setupTrust, kitHooks } = require('../src/codex/trust');
 
 (async () => {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'idea2go-trust-smoke-'));
-  const root = path.join(await fs.realpath(temporary), 'kit.v1 "quoted" \'проект\'');
+  const root = path.join(await fs.realpath(temporary), 'kit.test "quoted" \'проект\'');
   const configDir = path.join(temporary, 'codex-config');
   await fs.mkdir(root); await fs.mkdir(configDir);
   execFileSync('bun', [path.join(__dirname, '../test/setup-fixture.mjs'), root, 'en', 'tasks']);

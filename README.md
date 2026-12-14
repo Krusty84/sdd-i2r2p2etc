@@ -70,9 +70,9 @@ Distribution maintainers: after completing all source, test, and documentation c
 add new distribution files to Git tracking and run `bun run manifest:update` in the
 distribution repository. Review and commit `distribution-manifest.json` with those changes.
 The command selects tracked regular files in the allowed cleanup areas and hashes their
-current working-tree content, excluding untracked files and Git symlinks. The manifest has
-`schemaVersion: 1` and a `files` array of `{ "path": "relative/path", "sha256": "..." }`
-records; hashes use 64 lowercase hexadecimal characters and paths use `/` separators.
+current working-tree content, excluding untracked files and Git symlinks. The manifest contains
+only a `files` array of `{ "path": "relative/path", "sha256": "..." }` records.
+Hashes use 64 lowercase hexadecimal characters and paths use `/` separators.
 The installer only reads this reference; it never generates or updates it from a target
 project. Do not regenerate the reference from a user's installed or modified project.
 
@@ -139,29 +139,16 @@ the shell's working directory. **After moving an installed project**, update the
 paths in `.codex/hooks.json`, start a new session, and review/trust the changed definitions.
 If Bun moves, update its executable path too. Automatic relocation is not supported.
 
-### State format v2
+### Existing local plugin
 
-STATUS and TRACE must both use `schemaVersion: 2` and the same `revision`.
-Version 1 requires a separate migration. Keep the existing project and its backup intact.
-Changing a version number does not migrate registries, documents or digests.
-The workflow, configuration and distribution manifest still use version 1.
+If the installer finds the local Idea2Go plugin, it stops without changing any files.
+Back up the project, including `.agents/`, `.codex/`, and `docs/`. Disable the plugin
+in each Codex profile before enabling the project hooks. Otherwise a command can run twice.
+The installer leaves global registrations unchanged.
 
-### Manual transition from the old plugin format
-
-Automatic migration is not supported. If the old local Idea2Go plugin is detected, installation
-stops without changing its files, `STATUS`, `TRACE`, or documents.
-
-1. Back up the old project, including `.agents/`, `.codex/`, and `docs/`.
-2. Disable the old Idea2Go plugin in every Codex profile you will use for this project **before
-   enabling the new hooks**. Otherwise old and new hooks may process the same command twice.
-   The installer never disables or removes global registrations.
-3. Install the new format in a fresh project directory or checkout and verify the installed
-   locale and hook trust. Keep the old installation and its state as a separate backup.
-4. For the supported fresh workflow, bring reviewed artifact content through the stages in
-   order and approve each explicitly. Preserving an in-progress state requires a separately
-   reviewed manual transfer of matching state, trace, documents, and locale; the installer
-   does not perform or validate such a migration. Do not overwrite a new installation with
-   the entire old `.agents/` or `.codex/` tree.
+Install the kit in a fresh directory or checkout. Verify the locale and hook trust.
+Bring reviewed document content through the stages in order and approve each stage explicitly.
+Keep the existing installation and its state separate.
 
 ## How to use
 
@@ -190,7 +177,7 @@ Keep the paired `IDEA2GO:TRACE` comments in each traceability section and the pa
 On approval, the runtime calculates the union of each task's expectations, sorts the
 IDs by number and fills only the generated blocks. It records the SHA-256 digest of the final Markdown
 bytes. TRACE contains only approved adjacent links.
-Each decision advances both JSON revisions once. Plain rejection leaves Markdown intact.
+STATUS and TRACE must have the same `revision`. Each decision increments both once. Plain rejection leaves Markdown intact.
 
 ### Interrupted decisions
 
@@ -294,7 +281,6 @@ Edit the `webSearch` values in `.agents/config.json` to control focused Internet
 
 ```json
 {
-  "schemaVersion": 1,
   "locale": "en",
   "webSearch": {
     "idea": true,

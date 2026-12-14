@@ -106,8 +106,8 @@ test("validator and all decisions detect corruption even when draft validation i
   const snapshot = () => Promise.all(files.map(file => readFile(file, "utf8").catch(e => e.code)));
   const original = await snapshot();
   for (const [pattern, corrupt] of [
-    [/migration/, status => { status.schemaVersion = 1; }],
-    [/migration/, (_, trace) => { trace.schemaVersion = 1; }],
+    [/unknown property extra/, status => { status.extra = true; }],
+    [/unknown property extra/, (_, trace) => { trace.extra = true; }],
     [/revision/, (_, trace) => { trace.revision--; }],
     [/TRACE.json does not match/, (_, trace) => { trace.links.length = 0; }],
     [/draft but has/, status => { status.stages.tasks.registry.approvalDigest = "0".repeat(64); }],

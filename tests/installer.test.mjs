@@ -73,7 +73,6 @@ test("installs the selected model, effort, locale, and web-search policy", async
   });
 
   assert.deepEqual(await readJson(path.join(enRoot, ".agents", "config.json")), {
-    schemaVersion: 1,
     locale: "en",
     webSearch: {
       idea: true,
@@ -82,7 +81,6 @@ test("installs the selected model, effort, locale, and web-search policy", async
     }
   });
   assert.deepEqual(await readJson(path.join(ruRoot, ".agents", "config.json")), {
-    schemaVersion: 1,
     locale: "ru",
     webSearch: {
       idea: false,
@@ -99,18 +97,20 @@ test("installs the selected model, effort, locale, and web-search policy", async
     /^model = "gpt-5\.6-luna"\nmodel_reasoning_effort = "medium"$/mu
   );
   assert.deepEqual(await readJson(path.join(enRoot, ".agents", "TRACE.json")), {
-    schemaVersion: 2,
     revision: 0,
     links: []
   });
   assert.deepEqual(await readJson(path.join(ruRoot, ".agents", "TRACE.json")), {
-    schemaVersion: 2,
     revision: 0,
     links: []
   });
+  const status = await readJson(path.join(enRoot, ".agents", "STATUS.json"));
+  const workflow = await readJson(path.join(en.resourceRoot, "workflow", "workflow.json"));
+  assert.deepEqual(Object.keys(status).sort(), ["currentStage", "revision", "stages"]);
+  assert.deepEqual(Object.keys(workflow).sort(), ["stages", "states"]);
   assert.deepEqual(
     Object.fromEntries(
-      Object.entries((await readJson(path.join(enRoot, ".agents", "STATUS.json"))).stages)
+      Object.entries(status.stages)
         .map(([id, stage]) => [id, stage.artifact])
     ),
     {
@@ -307,7 +307,7 @@ test("a pre-existing plugin target aborts before any installation write", async 
 
   await assert.rejects(
     installToProject({ targetRoot: root, locale: "en" }),
-    error => error.code === "IDEA2GO-INSTALL-007" && error.message.includes("Automatic migration is not supported")
+    error => error.code === "IDEA2GO-INSTALL-007" && error.message.includes("No files were modified")
   );
 
   assert.equal(await readFile(path.join(plugin, "owner.txt"), "utf8"), "user-owned");
@@ -379,7 +379,6 @@ async function cleanupFixture() {
   await mkdir(path.join(root, "tests"));
   await writeFile(path.join(root, referenceEntry.path), "package file");
   await writeFile(path.join(root, "distribution-manifest.json"), JSON.stringify({
-    schemaVersion: 1,
     files: [referenceEntry]
   }));
   return root;
@@ -447,7 +446,6 @@ for (const kind of ["file", "dangling file", "parent directory", "nested parent 
       relative = "tests/nested";
       await symlink(outside, path.join(root, relative));
       await writeFile(path.join(root, "distribution-manifest.json"), JSON.stringify({
-        schemaVersion: 1,
         files: [referenceEntry, { ...referenceEntry, path: relative + "/package.test.mjs" }]
       }));
     } else {
@@ -477,11 +475,10 @@ const invalidManifests = [
   ["malformed JSON", "{"],
   ["null", "null"],
   ["array", "[]"],
-  ["unsupported version", { schemaVersion: 2, files: [referenceEntry] }],
-  ["missing files array", { schemaVersion: 1 }],
-  ["non-array files", { schemaVersion: 1, files: {} }],
-  ["extra top-level field", { schemaVersion: 1, files: [referenceEntry], extra: true }],
-  ["duplicate paths", { schemaVersion: 1, files: [referenceEntry, referenceEntry] }],
+  ["missing files array", {}],
+  ["non-array files", { files: {} }],
+  ["extra top-level field", { files: [referenceEntry], extra: true }],
+  ["duplicate paths", { files: [referenceEntry, referenceEntry] }],
   ...[
     ["bad hash", { path: "common/file", sha256: "invalid" }],
     ["non-string hash", { path: "common/file", sha256: 123 }],
@@ -497,7 +494,7 @@ const invalidManifests = [
       "package.json/child", ".agents/STATUS.json", ".codex/config.toml",
       ".git/config", "README.md", "LICENSE", "distribution-manifest.json"
     ].map(relative => ["unsafe path " + JSON.stringify(relative), { ...referenceEntry, path: relative }])
-  ].map(([name, entry]) => [name, { schemaVersion: 1, files: [referenceEntry, entry] }])
+  ].map(([name, entry]) => [name, { files: [referenceEntry, entry] }])
 ];
 
 for (const [name, manifest] of invalidManifests) {
@@ -568,6 +565,7 @@ test("manifest:update includes only tracked regular distribution files with curr
   const first = await readFile(manifestPath);
   const manifest = validateDistributionManifest(JSON.parse(first));
 
+  assert.deepEqual(Object.keys(manifest), ["files"]);
   assert.deepEqual(manifest.files.map(entry => entry.path), [
     "common/tracked file.txt", "installer-lib.mjs", "package.json", "update-manifest.mjs"
   ]);

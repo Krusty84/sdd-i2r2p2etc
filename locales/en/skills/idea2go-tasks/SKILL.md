@@ -18,7 +18,7 @@ Turn approved requirements into complete, verifiable implementation tasks in `do
 Before any stage work:
 
 1. Read `.agents/STATUS.json`.
-2. Read `.agents/config.json` and verify that `webSearch.tasks` is a boolean. If `webSearch` is absent in a legacy installation, treat `webSearch.tasks` as `false`.
+2. Read `.agents/config.json` and verify that `webSearch.tasks` is a boolean.
 3. Verify that `currentStage` is `tasks`.
 4. Verify that `idea.state` and `requirements.state` are `approved`, and `tasks.state` is `draft`.
 5. Read `docs/IDEA.md`, `docs/REQUIREMENTS.md`, and `.agents/idea2go/templates/tasks.md`.

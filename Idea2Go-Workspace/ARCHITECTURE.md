@@ -37,7 +37,7 @@ The directory structure does not enforce strict architectural layers: `extension
 
 ### SDD model and stage actions
 
-[loadModel()](src/core/model.js) reads STATUS, the workflow, TRACE, and Markdown artifacts. It checks stage order and state, identifier registries, approved documents, and stored relationships. Artifact errors become part of the model so the UI can display the affected document. A folder without a kit returns `null`. A missing STATUS in an installed project, a v1 file or an unfinished transaction blocks model loading.
+[loadModel()](src/core/model.js) reads STATUS, the workflow, TRACE, and Markdown artifacts. It checks stage order and state, identifier registries, approved documents, and stored relationships. Artifact errors become part of the model so the UI can display the affected document. A folder without a kit returns `null`. A missing or invalid STATUS in an installed project or an unfinished transaction blocks model loading.
 
 Rendering uses `parseArtifact()`, which tolerates incomplete text. It indexes record headings, document line positions, and references. Bundled runtime functions determine validity, so a node appearing in the graph does not by itself mean the document can be approved. The model uses verified TRACE links and direct Markdown references. The shared runtime derives the expectations of each task.
 
@@ -148,6 +148,6 @@ Smoke checks are not part of `npm test`. Fixture preparation and development com
 - The extension uses a child app-server over stdio. Connections to an external server over WebSocket are not implemented.
 - The UI retains the latest 300 messages. On resume, history is loaded in full from the response; there is no separate interface for paginated history.
 - Arbitrary MCP forms support only an explicit decline. Unsupported server-initiated requests are rejected rather than executed automatically.
-- The bundled runtime and the kit installed in the project are not automatically kept at matching versions. Local validation remains preliminary; the project's runtime makes the final decision.
+- The bundled runtime and the installed kit can differ. The extension runs preliminary checks. The project's runtime makes the final decision.
 - Stop does not roll back files already changed. New session clears the selected thread ID but does not delete history in Codex.
 - Virtual workspaces are disabled in the manifest. Restricted Mode allows reading and local validation; launching Codex requires a trusted workspace. The README lists the kit's platform constraints and environment requirements.

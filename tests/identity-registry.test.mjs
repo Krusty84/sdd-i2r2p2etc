@@ -142,7 +142,7 @@ for (const prefix of ["EXP", "REQ", "TASK"]) {
     });
   }
 
-  test(`${prefix}: reads contiguous v1 and sparse registries without requiring every number`, () => {
+  test(`${prefix}: reads contiguous and sparse registries without requiring every number`, () => {
     for (const registry of [
       { maxIssued: 3, activeIds: ids([2, 3]), retiredIds: ids([1]) },
       { maxIssued: 8, activeIds: ids([2]), retiredIds: ids([5]) },

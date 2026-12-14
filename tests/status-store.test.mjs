@@ -14,7 +14,7 @@ import {
 } from "../common/plugin/runtime/status-store.mjs";
 import { createInstalledProject, removeProject } from "./helpers.mjs";
 
-test("reads v2 registries and sparse registries without rewriting STATUS", async () => {
+test("reads contiguous and sparse registries without rewriting STATUS", async () => {
   const project = await createInstalledProject();
   onTestFinished(() => removeProject(project.root));
   const statusPath = path.join(project.root, ".agents", "STATUS.json");
@@ -55,9 +55,9 @@ test("rejects malformed STATUS.json", async () => {
   );
 });
 
-test("rejects unknown schema versions and missing stages", async () => {
+test("rejects missing revisions and invalid stages", async () => {
   for (const mutation of [
-    value => { value.schemaVersion = 3; },
+    value => { delete value.revision; },
     value => { delete value.stages.tasks; },
     value => { value.stages.idea.state = "review"; },
     value => { value.stages.idea.artifact = "docs/OTHER.md"; }
@@ -73,6 +73,18 @@ test("rejects unknown schema versions and missing stages", async () => {
       readStatus(statusPath, { pluginRoot: project.pluginRoot }),
       error => error.code === "IDEA2GO-STATE-003"
     );
+  }
+});
+
+test("rejects unexpected fields in configuration and workflow", async () => {
+  for (const file of ["config.json", "idea2go/workflow/workflow.json"]) {
+    const project = await createInstalledProject();
+    onTestFinished(() => removeProject(project.root));
+    const target = path.join(project.root, ".agents", file);
+    const data = JSON.parse(await readFile(target, "utf8"));
+    await writeFile(target, JSON.stringify({ ...data, extra: true }));
+    await assert.rejects(executeControlCommand({ cwd: project.root, command: { action: "reject" } }),
+      { code: "IDEA2GO-INTERNAL-003" });
   }
 });
 

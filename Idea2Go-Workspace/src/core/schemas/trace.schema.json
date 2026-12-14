@@ -4,13 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schemaVersion",
+    "revision",
     "links"
   ],
   "properties": {
-    "schemaVersion": {
-      "const": 1
-    },
     "links": {
       "type": "array",
       "uniqueItems": true,
@@ -32,6 +29,10 @@
           }
         }
       }
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
     }
   }
 }

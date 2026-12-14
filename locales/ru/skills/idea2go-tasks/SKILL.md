@@ -18,7 +18,7 @@ description: Проведение этапа TASKS процесса Idea2Go. И�
 До начала работы:
 
 1. Прочитать `.agents/STATUS.json`.
-2. Прочитать `.agents/config.json` и проверить, что `webSearch.tasks` содержит логическое значение. Если в ранее установленной версии объект `webSearch` отсутствует, считать `webSearch.tasks` равным `false`.
+2. Прочитать `.agents/config.json` и проверить, что `webSearch.tasks` содержит логическое значение.
 3. Проверить, что `currentStage` равен `tasks`.
 4. Проверить, что `idea.state` и `requirements.state` равны `approved`, а `tasks.state` равен `draft`.
 5. Прочитать `docs/IDEA.md`, `docs/REQUIREMENTS.md` и `.agents/idea2go/templates/tasks.md`.

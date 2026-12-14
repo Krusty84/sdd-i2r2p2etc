@@ -96,7 +96,6 @@ for (const target of stages) {
           const before = await readJson(statusPath);
           await command(project, "approve");
           const after = await readStatus(statusPath, { pluginRoot: project.pluginRoot });
-          assert.equal(after.schemaVersion, 2);
           const rendered = await readFile(path.join(project.root, "docs", filename), "utf8");
           assert.equal(clearGenerated(rendered), documents[filename]);
           documents[filename] = rendered;
@@ -118,7 +117,7 @@ for (const target of stages) {
             for (const id of ids) links.push({ source, target: id });
           }
           links.sort((left, right) => left.source.localeCompare(right.source) || left.target.localeCompare(right.target));
-          assert.deepEqual(await readJson(tracePath), { schemaVersion: 2, revision: after.revision, links });
+          assert.deepEqual(await readJson(tracePath), { revision: after.revision, links });
           approvedIds[stage.prefix] = ids;
         }
       });
@@ -179,14 +178,14 @@ test("executes the complete deterministic happy path", async () => {
   await command(project, "approve");
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
-    { schemaVersion: 2, revision: 1, links: [] }
+    { revision: 1, links: [] }
   );
   await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
   await command(project, "approve");
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
     {
-      schemaVersion: 2, revision: 2,
+      revision: 2,
       links: [{ source: "EXP-001", target: "REQ-001" }]
     }
   );
@@ -195,7 +194,7 @@ test("executes the complete deterministic happy path", async () => {
   assert.deepEqual(
     await readJson(path.join(project.root, ".agents", "TRACE.json")),
     {
-      schemaVersion: 2, revision: 3,
+      revision: 3,
       links: [
         { source: "EXP-001", target: "REQ-001" },
         { source: "REQ-001", target: "TASK-001" }
@@ -255,7 +254,7 @@ test("requires coverage of every expectation before approving requirements", asy
     { idea: "approved", requirements: "approved", tasks: "approved" }
   );
   assert.deepEqual(await readJson(tracePath), {
-    schemaVersion: 2, revision: 3,
+    revision: 3,
     links: [
       { source: "EXP-001", target: "REQ-001" },
       { source: "EXP-002", target: "REQ-001" },
@@ -358,14 +357,14 @@ test("reject keeps the stage in draft without changing approved links", async ()
   await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
   await command(project, "reject");
 
-  assert.deepEqual(await readJson(tracePath), { schemaVersion: 2, revision: 2, links: [] });
+  assert.deepEqual(await readJson(tracePath), { revision: 2, links: [] });
 
   await command(project, "approve");
   await writeArtifact(project.root, "TASKS.md", VALID_TASKS_EN);
   await command(project, "reject");
 
   assert.deepEqual(await readJson(tracePath), {
-    schemaVersion: 2, revision: 4,
+    revision: 4,
     links: [{ source: "EXP-001", target: "REQ-001" }]
   });
 });
@@ -378,7 +377,7 @@ test("approval rejects a TRACE.json that disagrees with artifacts", async () => 
   await writeFile(
     path.join(project.root, ".agents", "TRACE.json"),
     `${JSON.stringify({
-      schemaVersion: 2, revision: 1,
+      revision: 1,
       links: [{ source: "EXP-001", target: "REQ-001" }]
     }, null, 2)}\n`,
     "utf8"
@@ -429,7 +428,6 @@ for (const count of [1, 2, 3]) {
         command: parseControlCommand(`$idea2go-reject ${target.id}`)
       });
       const next = await readStatus(path.join(project.root, ".agents/STATUS.json"), { pluginRoot: project.pluginRoot });
-      assert.equal(next.schemaVersion, 2);
       assert.equal(next.currentStage, target.id);
       assert.equal(next.revision, saved.revision + 1);
       assert.match(result.message, new RegExp(`Stage '${target.id}' reopened`));
@@ -575,7 +573,7 @@ for (const target of stages) {
 
 for (const [name, mutate, code] of [
   ["invalid approved content", async project => writeArtifact(project.root, "TASKS.md", "unfinished"), "IDEA2GO-VALIDATION-002"],
-  ["missing trace links", async project => writeFile(path.join(project.root, ".agents/TRACE.json"), '{"schemaVersion":2,"revision":3,"links":[]}\n\n'), "IDEA2GO-TRACE-010"],
+  ["missing trace links", async project => writeFile(path.join(project.root, ".agents/TRACE.json"), '{"revision":3,"links":[]}\n\n'), "IDEA2GO-TRACE-010"],
   ["extra trace links", async project => {
     const file = path.join(project.root, ".agents/TRACE.json");
     const trace = await readJson(file);

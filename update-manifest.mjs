@@ -36,7 +36,7 @@ export async function updateDistributionManifest(sourceRoot = import.meta.dir) {
     }
   }
   files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-  const manifest = validateDistributionManifest({ schemaVersion: 1, files });
+  const manifest = validateDistributionManifest({ files });
   await writeFile(path.join(root, DISTRIBUTION_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {
     flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
     mode: 0o644,

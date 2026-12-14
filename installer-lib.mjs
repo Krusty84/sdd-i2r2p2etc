@@ -94,10 +94,9 @@ export function isDistributionPath(relative) {
 export function validateDistributionManifest(manifest) {
   if (
     !manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
-    Object.keys(manifest).length !== 2 || manifest.schemaVersion !== 1 ||
-    !Array.isArray(manifest.files)
+    Object.keys(manifest).length !== 1 || !Array.isArray(manifest.files)
   ) {
-    throw new Error("expected schemaVersion: 1 and a files array");
+    throw new Error("expected an object containing only a files array");
   }
   const paths = new Set();
   for (const entry of manifest.files) {
@@ -259,7 +258,7 @@ export async function preflightInstallation(
   if (await exists(path.join(legacyPlugins, "idea2go-workflow"))) {
     throw new InstallError(
       "IDEA2GO-INSTALL-007",
-      "An old local Idea2Go plugin installation was found. Automatic migration is not supported. " +
+      "A local Idea2Go plugin installation was found. " +
       "No files were modified. Preserve STATUS, TRACE and documents, disable the old Idea2Go plugin " +
       "in the Codex profile you use, and follow the manual transition instructions in README.md. " +
       "Do not enable old and new hooks together: one command could run twice.",
@@ -275,16 +274,6 @@ export async function preflightInstallation(
   }
 
   if (conflicts.length > 0) {
-    for (const file of [".agents/STATUS.json", ".agents/TRACE.json"]) {
-      if (!conflicts.includes(file)) continue;
-      const target = path.join(root, file);
-      if (!(await lstat(target)).isFile()) continue;
-      let state;
-      try { state = JSON.parse(await readFile(target, "utf8")); } catch { continue; }
-      if (state?.schemaVersion === 1) {
-        throw new InstallError("IDEA2GO-INSTALL-001", `${file} v1 requires migration to v2. No files were modified.`);
-      }
-    }
     throw new InstallError(
       "IDEA2GO-INSTALL-001",
       [
@@ -333,7 +322,6 @@ async function stageInstallation({
       path.join(agentsRoot, "config.json"),
       `${JSON.stringify(
         {
-          schemaVersion: 1,
           locale,
           webSearch: {
             idea: webSearch,

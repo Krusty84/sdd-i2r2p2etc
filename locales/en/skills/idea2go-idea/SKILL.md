@@ -18,7 +18,7 @@ Turn the user's problem, goals, expectations, constraints, and open questions in
 Before any stage work:
 
 1. Read `.agents/STATUS.json`.
-2. Read `.agents/config.json` and verify that `webSearch.idea` is a boolean. If `webSearch` is absent in a legacy installation, treat `webSearch.idea` as `true`.
+2. Read `.agents/config.json` and verify that `webSearch.idea` is a boolean.
 3. Verify that `currentStage` is `idea`.
 4. Verify that `idea.state` is `draft`.
 5. Read `.agents/idea2go/templates/idea.md` as the canonical template.

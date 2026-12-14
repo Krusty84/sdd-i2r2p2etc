@@ -96,7 +96,7 @@ export async function executeControlCommand({ cwd, command, permissionMode = "de
         }
       }
 
-      const trace = { schemaVersion: 2, revision: next.revision, links: approvedLinks(next, models) };
+      const trace = { revision: next.revision, links: approvedLinks(next, models) };
       changes.set(TRACE, JSON.stringify(trace, null, 2) + "\n");
       changes.set(STATUS, JSON.stringify(next, null, 2) + "\n");
       await readTrace(TRACE, { ...context, raw: changes.get(TRACE) });

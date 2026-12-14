@@ -78,7 +78,7 @@ test('workspace paths reject traversal and symlinks', async t => {
 
 test('TRACE tampering and reused retired ids cannot be approved', async t => {
   const root = await project(t, 'en', 'tasks');
-  await fs.writeFile(path.join(root, '.agents/TRACE.json'), '{"schemaVersion":2,"revision":2,"links":[]}');
+  await fs.writeFile(path.join(root, '.agents/TRACE.json'), '{"revision":2,"links":[]}');
   assert.match(approvalBlockers(await loadModel({ root }), 'tasks').join('\n'), /TRACE.json does not match/);
   const statusFile = path.join(root, '.agents/STATUS.json');
   const status = JSON.parse(await fs.readFile(statusFile));

@@ -18,7 +18,7 @@ description: Подготовка проверяемой и трассируем
 До начала работы:
 
 1. Прочитать `.agents/STATUS.json`.
-2. Прочитать `.agents/config.json` и проверить, что `webSearch.requirements` содержит логическое значение. Если в ранее установленной версии объект `webSearch` отсутствует, считать `webSearch.requirements` равным `false`.
+2. Прочитать `.agents/config.json` и проверить, что `webSearch.requirements` содержит логическое значение.
 3. Проверить, что `currentStage` равен `requirements`.
 4. Проверить, что `idea.state` равен `approved`, а `requirements.state` равен `draft`.
 5. Прочитать `docs/IDEA.md` и `.agents/idea2go/templates/requirements.md`.

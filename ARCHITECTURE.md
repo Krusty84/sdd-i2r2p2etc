@@ -7,7 +7,7 @@
 
 ## Overview
 
-Idea2Go turns a reviewed idea into requirements and tasks. Each stage has a localized Markdown template, an ID prefix and one successor or none. Only an explicit decision can change the stage. See [common/plugin/workflow/workflow.json:8](common/plugin/workflow/workflow.json#L8) and [common/plugin/runtime/state-machine.mjs:21](common/plugin/runtime/state-machine.mjs#L21).
+Idea2Go turns a reviewed idea into requirements and tasks. Each stage has a localized Markdown template, an ID prefix and one successor or none. Only an explicit decision can change the stage. See [common/plugin/workflow/workflow.json:7](common/plugin/workflow/workflow.json#L7) and [common/plugin/runtime/state-machine.mjs:21](common/plugin/runtime/state-machine.mjs#L21).
 
 ## System context
 
@@ -39,11 +39,11 @@ Workspace bundles the validation modules. It reads the project and sends decisio
 
 | Source | Purpose |
 |---|---|
-| [install.sh:1](install.sh#L1) and [installer-lib.mjs:475](installer-lib.mjs#L475) | Select options, check the target and install the project kit. |
-| [common/config/STATUS.json:1](common/config/STATUS.json#L1) and [common/config/TRACE.json:1](common/config/TRACE.json#L1) | Initialize both v2 files at revision zero. |
+| [install.sh:1](install.sh#L1) and [installer-lib.mjs:468](installer-lib.mjs#L468) | Select options, check the target and install the project kit. |
+| [common/config/STATUS.json:1](common/config/STATUS.json#L1) and [common/config/TRACE.json:1](common/config/TRACE.json#L1) | Initialize both files at revision zero. |
 | [common/plugin/runtime/controller.mjs:51](common/plugin/runtime/controller.mjs#L51) | Coordinate validation, decisions and recovery. |
 | [locales/en/templates/tasks.md:9](locales/en/templates/tasks.md?plain=1#L9) and [locales/ru/templates/tasks.md:9](locales/ru/templates/tasks.md?plain=1#L9) | Define author fields and empty generated blocks. The selected locale also supplies messages and skills. |
-| [tests/helpers.mjs:26](tests/helpers.mjs#L26) | Install isolated projects for tests. |
+| [tests/helpers.mjs:30](tests/helpers.mjs#L30) | Install isolated projects for tests. |
 
 ## System components
 
@@ -78,8 +78,8 @@ Tx --> Files : replace or restore
 
 ## Startup and execution
 
-1. The installer checks owned paths before staging and again before publication. It places assets under `.agents/idea2go`, skills under `.agents/skills` and project settings and hooks under `.codex`. It publishes TRACE and then STATUS last. [installer-lib.mjs:392](installer-lib.mjs#L392)
-2. A successful in-place installation removes only matching regular distribution files. The manifest contains hashes of tracked files. External installation retains the distribution. [installer-lib.mjs:524](installer-lib.mjs#L524)
+1. The installer checks owned paths before staging and again before publication. It places assets under `.agents/idea2go`, skills under `.agents/skills` and project settings and hooks under `.codex`. It publishes TRACE and then STATUS last. [installer-lib.mjs:385](installer-lib.mjs#L385)
+2. A successful in-place installation removes only matching regular distribution files. The manifest contains hashes of tracked files. External installation retains the distribution. [installer-lib.mjs:517](installer-lib.mjs#L517)
 3. The user trusts the project and both hooks. The authoring skill reads the current state and the stage's search policy. It edits only the draft. [README.md:128](README.md?plain=1#L128)
 4. Each decision takes an exclusive directory lock. A pending transaction consumes the invocation. Otherwise the controller verifies all approved stages before it commits a valid transition. Bypass mode cannot change or recover state. [common/plugin/runtime/controller.mjs:51](common/plugin/runtime/controller.mjs#L51)
 
@@ -114,7 +114,7 @@ Run `bun run test:unit` and `bun run test:integration` from the repository root.
 
 ## Known constraints
 
-- Installation is create-only. State v1 requires migration. Changing the version fields alone is unsafe. [installer-lib.mjs:244](installer-lib.mjs#L244)
+- Installation is create-only. The installer stops if any target already exists. [installer-lib.mjs:248](installer-lib.mjs#L248)
 - Hooks use absolute paths. After relocation, update and review them. [README.md:136](README.md?plain=1#L136)
 - The lock coordinates participating processes. An external editor can still change files. The next check detects changes to approved content. Draft deletions before first approval have no registered history. [common/plugin/runtime/identity-registry.mjs:111](common/plugin/runtime/identity-registry.mjs#L111)
 - Independent filesystem readers can observe intermediate files. Check the journal and revisions through the shared validator. The crash tests cover interrupted processes and recovery on local filesystems. [tests/transaction.test.mjs:1](tests/transaction.test.mjs#L1)

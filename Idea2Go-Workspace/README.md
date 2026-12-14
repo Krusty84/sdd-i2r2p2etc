@@ -5,7 +5,7 @@
 ## Установка
 
 1. В VS Code выполните **Extensions: Install from VSIX…** и выберите `idea2go-workspace-1.1.1.vsix` из этой папки.
-2. Установите SDD kit в целевой проект обычным установщиком репозитория. Для STATUS и TRACE нужна версия 2. Расширение ожидает `.agents/STATUS.json`, `.agents/TRACE.json`, `.agents/idea2go/`, `.agents/skills/` и `.codex/hooks.json`.
+2. Установите SDD kit в целевой проект обычным установщиком репозитория. Расширение ожидает `.agents/STATUS.json`, `.agents/TRACE.json`, `.agents/idea2go/`, `.agents/skills/` и `.codex/hooks.json`.
 3. Установите Codex CLI, выполните `codex login`. Проверьте `codex app-server --help`: нужны API `config/read`, `config/batchWrite`, `hooks/list` и `skills/list`. Протокол проверен с Codex CLI **0.153.4**.
 4. Откройте целевой проект в VS Code и разрешите Workspace Trust. В Restricted Mode доступны просмотр артефактов и кнопка **Manage Workspace Trust**; Codex не запускается. Старый plugin-вариант kit следует отключить по инструкции основного репозитория.
 5. Откройте значок **SDD** в Activity Bar, нажмите **Open Idea2Go Chat**, затем **Connect** во вкладке чата. Если CLI не найден, задайте абсолютный путь в настройке `sdd.codexPath`, например `/opt/homebrew/bin/codex`.

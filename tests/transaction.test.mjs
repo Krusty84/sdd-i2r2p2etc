@@ -11,7 +11,7 @@ import { onTestFinished, test } from "bun:test";
 
 import { executeControlCommand } from "../common/plugin/runtime/controller.mjs";
 import { evaluateToolUse } from "../common/plugin/runtime/pre-tool-use.mjs";
-import { JOURNAL, STATUS, TRACE } from "../common/plugin/runtime/project-root.mjs";
+import { digest, JOURNAL, STATUS, TRACE } from "../common/plugin/runtime/project-root.mjs";
 import { commitDecision, withProjectLock } from "../common/plugin/runtime/transaction.mjs";
 import { inspectProject, projectContext } from "../common/plugin/runtime/validator.mjs";
 import {
@@ -175,6 +175,21 @@ for (const file of [JOURNAL, TRACE, tasks, STATUS]) {
     assert.deepEqual(await readFile(path.join(root, JOURNAL)), journal);
   });
 }
+
+test("recovery rejects unexpected journal fields even with a valid checksum", async () => {
+  const root = await fixture();
+  interrupt(root, reopen, TRACE);
+  const before = await snapshot(root);
+  const file = path.join(root, JOURNAL);
+  const { data } = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(Object.keys(data).sort(), ["files", "id", "nextRevision", "revision"]);
+  data.extra = true;
+  const journal = JSON.stringify({ data, checksum: digest(JSON.stringify(data)) });
+  await writeFile(file, journal);
+  await assert.rejects(decide(root, approve), { code: "IDEA2GO-STATE-006" });
+  assert.deepEqual(await snapshot(root), before);
+  assert.equal(await readFile(file, "utf8"), journal);
+});
 
 test("ordinary errors roll back before STATUS and keep a committed change after STATUS", async () => {
   const root = await fixture();

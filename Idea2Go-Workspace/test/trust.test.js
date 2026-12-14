@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { setupTrust } = require('../src/codex/trust');
-const root = '/tmp/kit.v1 "quoted" \'проект\'';
+const root = '/tmp/kit.test "quoted" \'проект\'';
 const quote = value => `'${value.replace(/'/g, `'"'"'`)}'`;
 
 function fixture() {

@@ -42,7 +42,6 @@ async function loadModel({ root }) {
     if (await readJson(root, '.agents/idea2go/workflow/workflow.json', true)) throw new Error('Missing STATUS.json.');
     return null;
   }
-  if (initial.schemaVersion === 1) throw new Error('STATUS.json v1 requires migration to v2.');
   const { readProject } = await runtime('validator');
   const project = await readProject(root);
   const { status, workflow, files, trace, problems, expectationsByTask } = project;

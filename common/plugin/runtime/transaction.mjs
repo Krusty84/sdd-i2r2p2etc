@@ -84,7 +84,7 @@ function decodeJournal(raw, workflow) {
     throw new Idea2GoError("IDEA2GO-STATE-006", invalid);
   }
   const data = envelope?.data;
-  requireValid(data?.version === 1 && digest(JSON.stringify(data)) === envelope.checksum &&
+  requireValid(data && Object.keys(data).length === 4 && digest(JSON.stringify(data)) === envelope.checksum &&
     typeof data.id === "string" && /^[a-f0-9-]{36}$/u.test(data.id) &&
     Number.isSafeInteger(data.revision) && data.revision >= 0 &&
     data.nextRevision === data.revision + 1 && Array.isArray(data.files), invalid);
@@ -163,7 +163,7 @@ export async function commitDecision(context, project, changes, nextRevision) {
     const original = project.files.get(file);
     files.push({ file, original, before: digest(original), after: digest(text) });
   }
-  const data = { version: 1, id: randomUUID(), revision, nextRevision, files };
+  const data = { id: randomUUID(), revision, nextRevision, files };
   const journal = JSON.stringify({ data, checksum: digest(JSON.stringify(data)) });
   try {
     await replace(root, JOURNAL, journal, ".tmp");

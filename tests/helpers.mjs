@@ -14,7 +14,8 @@ export const SOURCE_ROOT = path.dirname(import.meta.dir);
 export async function copyDistribution(targetRoot) {
   for (const directory of [".codex", "common", "locales", "tests"]) {
     await cp(path.join(SOURCE_ROOT, directory), path.join(targetRoot, directory), {
-      recursive: true
+      recursive: true,
+      filter: source => path.basename(source) !== ".DS_Store"
     });
   }
   for (const file of [

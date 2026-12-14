@@ -176,7 +176,6 @@ for (const targetCase of TARGET_CASES) {
       assert.deepEqual(
         JSON.parse(await readFile(path.join(installed, ".agents", "config.json"), "utf8")),
         {
-          schemaVersion: 1,
           locale: "en",
           webSearch: { idea: false, requirements: false, tasks: false }
         }
@@ -366,7 +365,6 @@ test("asks for model, reasoning effort, and Internet-search permission", async (
   assert.deepEqual(
     JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8")),
     {
-      schemaVersion: 1,
       locale: "ru",
       webSearch: {
         idea: false,
@@ -508,7 +506,6 @@ test("the full shell installer applies every interactive selection", async () =>
   assert.deepEqual(
     JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8")),
     {
-      schemaVersion: 1,
       locale: "ru",
       webSearch: {
         idea: false,

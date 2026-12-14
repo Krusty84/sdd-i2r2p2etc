@@ -70,9 +70,6 @@ export async function readTrace(tracePath, { pluginRoot, workflow, raw }) {
     throw new Idea2GoError("IDEA2GO-TRACE-009", `Malformed JSON in ${tracePath}: ${error.message}`);
   }
 
-  if (trace?.schemaVersion === 1) {
-    throw new Idea2GoError("IDEA2GO-TRACE-009", "TRACE.json v1 requires migration to v2.");
-  }
   const schema = await loadTraceSchema(pluginRoot);
   assertSchema(trace, schema, "IDEA2GO-TRACE-009");
   assertTraceIntegrity(trace, workflow);

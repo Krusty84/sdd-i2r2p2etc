@@ -138,9 +138,6 @@ export async function readStatus(statusPath, { pluginRoot = PLUGIN_ROOT, workflo
     workflow ? Promise.resolve(workflow) : loadWorkflow(pluginRoot)
   ]);
 
-  if (status?.schemaVersion === 1) {
-    throw new Idea2GoError("IDEA2GO-STATE-003", "STATUS.json v1 requires migration to v2.");
-  }
   assertSchema(status, schema, "IDEA2GO-STATE-003");
   assertStatusMatchesWorkflow(status, resolvedWorkflow);
   return status;
@@ -153,9 +150,9 @@ export async function loadRuntimeMessages(projectRoot, pluginRoot = PLUGIN_ROOT)
   ]);
 
   if (!messages?.locale) {
-    throw new Idea2GoError("IDEA2GO-STATE-003", "Missing v2 runtime resources. Older installations require migration.");
+    throw new Idea2GoError("IDEA2GO-STATE-003", "Missing locale in messages.json.");
   }
-  if (config?.schemaVersion !== 1 || !["en", "ru"].includes(config.locale) ||
+  if (!config || Object.keys(config).length !== 2 || !["en", "ru"].includes(config.locale) ||
       messages.locale !== config.locale ||
       !["requirementsTable", "tasksTable", "taskExpectations"].every(key => typeof messages[key] === "string" && messages[key]) ||
       !["idea", "requirements", "tasks"].every(stage => typeof config.webSearch?.[stage] === "boolean")) {

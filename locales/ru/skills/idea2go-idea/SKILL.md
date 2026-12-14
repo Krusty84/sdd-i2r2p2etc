@@ -18,7 +18,7 @@ description: Проведение этапа IDEA процесса Idea2Go. Ис
 До начала работы:
 
 1. Прочитать `.agents/STATUS.json`.
-2. Прочитать `.agents/config.json` и проверить, что `webSearch.idea` содержит логическое значение. Если в ранее установленной версии объект `webSearch` отсутствует, считать `webSearch.idea` равным `true`.
+2. Прочитать `.agents/config.json` и проверить, что `webSearch.idea` содержит логическое значение.
 3. Проверить, что `currentStage` равен `idea`.
 4. Проверить, что `idea.state` равен `draft`.
 5. Прочитать канонический шаблон `.agents/idea2go/templates/idea.md`.

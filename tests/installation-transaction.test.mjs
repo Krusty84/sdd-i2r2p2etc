@@ -56,15 +56,6 @@ for (const relative of [".agents", ".agents/skills", ".codex"]) {
   });
 }
 
-test("a v1 project must be migrated explicitly before installation", async () => {
-  const root = await fixture();
-  await fs.mkdir(path.join(root, ".agents"));
-  await fs.writeFile(path.join(root, ".agents/STATUS.json"), '{"schemaVersion":1}');
-  const before = await snapshot(root);
-  await assert.rejects(installToProject({ targetRoot: root, locale: "en" }), /requires migration/);
-  assert.deepEqual(await snapshot(root), before);
-});
-
 test("unrelated old plugins paths are not owned by a project installation", async () => {
   for (const kind of ["directory", "file", "symlink"]) {
     const root = await fixture();

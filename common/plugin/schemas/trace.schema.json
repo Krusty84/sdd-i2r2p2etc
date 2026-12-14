@@ -4,14 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schemaVersion",
     "revision",
     "links"
   ],
   "properties": {
-    "schemaVersion": {
-      "const": 2
-    },
     "links": {
       "type": "array",
       "uniqueItems": true,
