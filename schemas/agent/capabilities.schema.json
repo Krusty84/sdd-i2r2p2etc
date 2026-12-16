@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent/capabilities.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "headless",
+    "structuredOutput",
+    "streaming",
+    "sessionResume",
+    "modelSelection",
+    "reasoningEffort",
+    "toolRestrictions",
+    "internetSearch",
+    "attachments"
+  ],
+  "properties": {
+    "headless": { "type": "boolean" },
+    "structuredOutput": { "type": "boolean" },
+    "streaming": { "type": "boolean" },
+    "sessionResume": { "type": "boolean" },
+    "modelSelection": { "type": "boolean" },
+    "reasoningEffort": { "type": "boolean" },
+    "toolRestrictions": { "type": "boolean" },
+    "internetSearch": { "type": "boolean" },
+    "attachments": { "type": "boolean" }
+  }
+}

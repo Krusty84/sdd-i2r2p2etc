@@ -1,0 +1,8 @@
+{
+  "id": "mock",
+  "name": "Mock Agent (test fixture)",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "bun",
+  "transport": "cli"
+}

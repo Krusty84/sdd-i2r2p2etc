@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent/manifest.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "apiVersion",
+    "entrypoint",
+    "executable",
+    "transport"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "minLength": 2,
+      "maxLength": 32
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "apiVersion": {
+      "const": 1
+    },
+    "entrypoint": {
+      "const": "adapter.mjs"
+    },
+    "executable": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "transport": {
+      "const": "cli"
+    }
+  }
+}

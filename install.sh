@@ -21,8 +21,7 @@ if [ "$#" -eq 0 ]; then
     './install.sh \' \
     '  --target /path/to/target-project \' \
     '  --locale en \' \
-    '  --model gpt-5.6-sol \' \
-    '  --reasoning-effort high \' \
+    '  --agent codex \' \
     '  --web-search true' \
     ""
   if ! idea2go_confirm "Continue with interactive installation? / Перейти в интерактивный режим установки?"; then

@@ -1,0 +1,135 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { Idea2GoError } from "../core/errors.mjs";
+import { digest, readProjectText, resolveProjectPath } from "../core/storage/project-root.mjs";
+
+/**
+ * Builds the agent-independent stage context: the isolated workspace content
+ * and the normalized message every adapter delivers to its CLI.
+ *
+ * The agent only sees the workspace. Idea2Go copies approved upstream
+ * documents, the canonical template, the instructions file and the current
+ * draft into it. Nothing outside the workspace is writable by design, and
+ * Idea2Go never copies project files back without validation.
+ */
+
+export async function stageInstructions(pluginRoot, stageId) {
+  try {
+    return await readFile(path.join(pluginRoot, "instructions", `${stageId}.md`), "utf8");
+  } catch (error) {
+    throw new Idea2GoError(
+      "IDEA2GO-INTERNAL-003",
+      `Missing stage instructions for ${stageId} in ${pluginRoot}/instructions. Reinstall Idea2Go.`
+    );
+  }
+}
+
+export function upstreamStages(workflow, currentStageId) {
+  return workflow.stages.slice(0, workflow.stages.findIndex(stage => stage.id === currentStageId));
+}
+
+async function writeWorkspaceFile(workspace, relative, content) {
+  const target = path.join(workspace, relative);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, content, "utf8");
+}
+
+/**
+ * Refreshes the isolated workspace before a turn.
+ *
+ * - The instructions and template are always refreshed from the installed kit.
+ * - Approved upstream artifacts are copied into the workspace every turn.
+ * - The current draft is seeded from the project only when the project copy
+ *   changed since the last seed or save; otherwise the agent's workspace copy
+ *   (which may hold newer, not yet saved work) is kept.
+ *
+ * Returns the workspace draft content (or null).
+ */
+export async function prepareWorkspace({ projectRoot, pluginRoot, workflow, status, currentStageId, run }) {
+  const stage = workflow.stages.find(item => item.id === currentStageId);
+  const workspace = run.workspace;
+  const templateName = path.basename(stage.template);
+
+  const instructions = await stageInstructions(pluginRoot, stage.id);
+  await writeWorkspaceFile(workspace, "AGENTS.md", instructions);
+  await writeWorkspaceFile(workspace, path.join("templates", templateName),
+    await readFile(await resolveProjectPath(projectRoot, path.join(pluginRoot, stage.template)), "utf8"));
+
+  for (const upstream of upstreamStages(workflow, currentStageId)) {
+    if (status.stages[upstream.id].state !== "approved") continue;
+    await writeWorkspaceFile(workspace, upstream.artifact,
+      await readProjectText(projectRoot, upstream.artifact));
+  }
+
+  const projectDraft = await readProjectText(projectRoot, stage.artifact, true);
+  const projectDigest = projectDraft === null ? null : digest(projectDraft);
+  let workspaceDraft = null;
+  try {
+    workspaceDraft = await readFile(path.join(workspace, stage.artifact), "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  if (workspaceDraft === null || run.projectDraftDigest !== projectDigest) {
+    if (projectDraft !== null) {
+      await writeWorkspaceFile(workspace, stage.artifact, projectDraft);
+      workspaceDraft = projectDraft;
+    } else if (workspaceDraft !== null && run.projectDraftDigest === null) {
+      // A fresh run without a project draft keeps nothing from an older run.
+      workspaceDraft = null;
+    }
+    run.projectDraftDigest = projectDigest;
+  }
+
+  return { workspaceDraft, instructions };
+}
+
+export async function readWorkspaceDraft(workspace, artifact) {
+  try {
+    return await readFile(path.join(workspace, artifact), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
+ * Renders the single message all adapters pass to their CLI. Rendering lives
+ * here, not in adapters: every agent receives byte-identical stage context.
+ */
+export function renderAgentMessage(request) {
+  const { stage, instructions, context, userMessage } = request;
+  const header = [
+    "[Idea2Go stage context]",
+    `Stage: ${stage} (${context.currentState})`,
+    `Artifact: ${context.artifact}`,
+    `Template: ${context.template}`,
+    `Internet search: ${context.webSearch ? "allowed" : "disabled"} for this stage`,
+    ...(context.registry ? [`Identifier registry of this stage: maxIssued ${context.registry.maxIssued}` +
+      (context.registry.activeIds.length ? `, active ${context.registry.activeIds.join(", ")}` : ", no active IDs") +
+      (context.registry.retiredIds.length ? `, retired (never reuse) ${context.registry.retiredIds.join(", ")}` : "")] : []),
+    ...(context.upstream?.length
+      ? [`Approved upstream documents in this workspace: ${context.upstream.map(item => item.artifact).join(", ")}`]
+      : [])
+  ];
+  if (context.restore) {
+    header.push("This turn starts a new session. The full context and prior dialogue were restored from Idea2Go data.");
+  }
+  header.push(
+    "Write only the artifact named above. The deterministic Idea2Go runtime controls workflow state; you never approve or reject stages."
+  );
+
+  const sections = [header.join("\n"), "", "[Idea2Go stage instructions]", "", instructions];
+  if (context.restore && context.priorDialogue?.length) {
+    sections.push("", "[Prior dialogue restored from Idea2Go data]",
+      ...context.priorDialogue.map(entry => `${entry.role}: ${entry.text}`));
+  }
+  sections.push("", "[User message]", userMessage === "" ? "(Continue the stage work.)" : userMessage);
+  return sections.join("\n");
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent/result.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "content",
+    "sessionId",
+    "metadata"
+  ],
+  "properties": {
+    "type": {
+      "enum": ["question", "message", "draft", "progress", "error"]
+    },
+    "content": {
+      "type": "string"
+    },
+    "sessionId": {
+      "type": ["string", "null"]
+    },
+    "metadata": {
+      "type": "object"
+    }
+  }
+}

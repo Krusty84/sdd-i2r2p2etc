@@ -1,0 +1,139 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+// Command-line parsing for the idea2go CLI. Decisions entered here are the
+// only way a workflow transition can start; the old `$idea2go-*` chat text
+// commands no longer exist.
+
+export const REOPEN_STAGES = Object.freeze(["idea", "requirements", "tasks"]);
+const AGENT_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
+
+export class UsageError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "UsageError";
+    this.code = "IDEA2GO-CLI-001";
+  }
+}
+
+function boolean(value) {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new UsageError(`Expected true or false, received: ${value}`);
+}
+
+function timeoutSeconds(value) {
+  const seconds = Number(value);
+  if (!Number.isSafeInteger(seconds) || seconds <= 0 || seconds > 86400) {
+    throw new UsageError(`--timeout must be a positive number of seconds (up to 86400): ${value}`);
+  }
+  return seconds * 1000;
+}
+
+// Parses flags of the form --name value; every flag must be expected for the
+// command and appear at most once.
+function parseFlags(args, allowed) {
+  const options = {};
+  for (let index = 0; index < args.length; index += 1) {
+    const flag = args[index];
+    const spec = allowed[flag];
+    if (!spec || options[spec.key] !== undefined) {
+      throw new UsageError(`Unexpected or repeated option: ${flag}`);
+    }
+    const value = args[index + 1];
+    if (value === undefined) {
+      throw new UsageError(`Missing value for ${flag}`);
+    }
+    options[spec.key] = spec.parse ? spec.parse(value) : value;
+    index += 1;
+  }
+  return options;
+}
+
+export function parseArguments(argv) {
+  if (argv.length === 0) {
+    throw new UsageError("Usage: idea2go <command> [options]. Commands: init, start, status, validate, approve, reject, agents, doctor.");
+  }
+  const [command, ...rest] = argv;
+
+  switch (command) {
+    case "help":
+    case "--help":
+    case "-h":
+      if (rest.length) throw new UsageError("help takes no options.");
+      return { command: "help" };
+
+    case "init":
+      return {
+        command: "init",
+        ...parseFlags(rest, {
+          "--locale": { key: "locale" },
+          "--agent": { key: "agent" },
+          "--web-search": { key: "webSearch", parse: boolean },
+          "--model": { key: "model" },
+          "--reasoning-effort": { key: "reasoningEffort" },
+          "--timeout": { key: "timeoutMs", parse: timeoutSeconds }
+        })
+      };
+
+    case "start":
+      return {
+        command: "start",
+        ...parseFlags(rest, {
+          "--agent": { key: "agent" },
+          "--message": { key: "message" },
+          "--timeout": { key: "timeoutMs", parse: timeoutSeconds }
+        })
+      };
+
+    case "status":
+    case "validate":
+    case "approve": {
+      if (rest.some(argument => argument.startsWith("--"))) {
+        throw new UsageError(`${command} takes no options.`);
+      }
+      return { command };
+    }
+
+    case "reject": {
+      if (rest.length === 0) return { command, action: "reject" };
+      if (rest.length === 1 && !rest[0].startsWith("--")) {
+        if (!REOPEN_STAGES.includes(rest[0])) {
+          throw new UsageError(`Unknown stage: ${rest[0]}. Reopen one of: ${REOPEN_STAGES.join(", ")}.`);
+        }
+        return { command, action: "reopen", stageId: rest[0] };
+      }
+      throw new UsageError("Usage: idea2go reject [idea|requirements|tasks]");
+    }
+
+    case "agents": {
+      const [subcommand, ...subrest] = rest;
+      if (subcommand === "list" || subcommand === "detect") {
+        const options = parseFlags(subrest, { "--json": { key: "json", parse: () => true } });
+        if (options.json && Object.keys(options).some(key => key !== "json")) {
+          throw new UsageError(`agents ${subcommand} --json takes no other options.`);
+        }
+        return { command: "agents", subcommand, ...options };
+      }
+      if (subcommand === "use") {
+        if (subrest.length !== 1) throw new UsageError("Usage: idea2go agents use <agent-id>");
+        if (!AGENT_ID_PATTERN.test(subrest[0])) {
+          throw new UsageError(`Invalid agent id: ${subrest[0]}`);
+        }
+        return { command: "agents", subcommand, agentId: subrest[0] };
+      }
+      throw new UsageError("Usage: idea2go agents list|detect|use <agent-id>");
+    }
+
+    case "doctor":
+      return {
+        command: "doctor",
+        ...parseFlags(rest, { "--json": { key: "json", parse: () => true } })
+      };
+
+    default:
+      throw new UsageError(`Unknown command: ${command}. Commands: init, start, status, validate, approve, reject, agents, doctor.`);
+  }
+}

@@ -1,0 +1,130 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+import { Idea2GoError } from "../errors.mjs";
+
+function numericPart(id) {
+  return Number.parseInt(id.slice(id.lastIndexOf("-") + 1), 10);
+}
+
+function sortIds(ids) {
+  return [...ids].sort((left, right) => numericPart(left) - numericPart(right));
+}
+
+function sameIds(left, right) {
+  const sortedLeft = sortIds(left);
+  const sortedRight = sortIds(right);
+  return sortedLeft.length === sortedRight.length &&
+    sortedLeft.every((id, index) => id === sortedRight[index]);
+}
+
+export function assertRegistryIntegrity(stageStatus, workflowStage) {
+  const { registry, state } = stageStatus;
+  const prefixPattern = new RegExp(`^${workflowStage.entityPrefix}-[0-9]{3,}$`, "u");
+  const active = new Set(registry.activeIds);
+  const retired = new Set(registry.retiredIds);
+  const issued = [...registry.activeIds, ...registry.retiredIds];
+
+  for (const id of issued) {
+    if (!prefixPattern.test(id)) {
+      throw new Idea2GoError(
+        "IDEA2GO-STATE-003",
+        `${workflowStage.id} registry contains an invalid identifier: ${id}`
+      );
+    }
+  }
+
+  if (issued.some(id => active.has(id) && retired.has(id))) {
+    throw new Idea2GoError(
+      "IDEA2GO-STATE-003",
+      `${workflowStage.id} registry has active and retired identifier overlap.`
+    );
+  }
+
+  const numbers = issued.map(numericPart);
+
+  if (
+    !Number.isSafeInteger(registry.maxIssued) || registry.maxIssued < 0 ||
+    new Set(numbers).size !== numbers.length ||
+    numbers.some(number => !Number.isSafeInteger(number) || number < 1 || number > registry.maxIssued)
+  ) {
+    throw new Idea2GoError(
+      "IDEA2GO-STATE-003",
+      `${workflowStage.id} registry contains invalid, duplicate, or out-of-range identifier numbers.`
+    );
+  }
+
+  if (state === "approved" && registry.approvalDigest === null) {
+    throw new Idea2GoError(
+      "IDEA2GO-STATE-003",
+      `${workflowStage.id} must have an approval digest in approved state.`
+    );
+  }
+
+  if (state !== "approved" && registry.approvalDigest !== null) {
+    throw new Idea2GoError("IDEA2GO-STATE-003", `${workflowStage.id} is ${state} but has an approval digest.`);
+  }
+}
+
+export function recordApprovalIdentifiers({
+  previousStatus,
+  nextStatus,
+  workflowStage,
+  entityIds,
+  digest
+}) {
+  const previous = previousStatus.stages[workflowStage.id].registry;
+  const retired = new Set(previous.retiredIds);
+  const active = new Set(previous.activeIds);
+
+  for (const id of entityIds) {
+    if (retired.has(id)) {
+      throw new Idea2GoError(
+        "IDEA2GO-TRACE-006",
+        `${id} was retired and may never be reused.`
+      );
+    }
+  }
+
+  const newIds = entityIds.filter(id => !active.has(id));
+
+  if (newIds.some(id => numericPart(id) <= previous.maxIssued)) {
+    throw new Idea2GoError(
+      "IDEA2GO-TRACE-007",
+      `New ${workflowStage.entityPrefix} identifier numbers must exceed ${previous.maxIssued}; gaps are allowed.`
+    );
+  }
+
+  for (const id of previous.activeIds) {
+    if (!entityIds.includes(id)) {
+      retired.add(id);
+    }
+  }
+
+  const registry = {
+    maxIssued: Math.max(previous.maxIssued, ...entityIds.map(numericPart)),
+    activeIds: sortIds(entityIds),
+    retiredIds: sortIds(retired),
+    approvalDigest: digest
+  };
+  assertRegistryIntegrity({ state: "approved", registry }, workflowStage);
+  nextStatus.stages[workflowStage.id].registry = registry;
+}
+
+export function assertApprovedArtifactUnchanged({
+  status,
+  workflowStage,
+  entityIds,
+  digest
+}) {
+  const registry = status.stages[workflowStage.id].registry;
+
+  if (!sameIds(registry.activeIds, entityIds) || registry.approvalDigest !== digest) {
+    throw new Idea2GoError(
+      "IDEA2GO-TRACE-008",
+      `${workflowStage.artifact} changed after approval.`
+    );
+  }
+}

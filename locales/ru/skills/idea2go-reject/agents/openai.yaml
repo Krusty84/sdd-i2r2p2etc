@@ -1,7 +1,0 @@
-interface:
-  display_name: "Idea2Go - Отклонить или пересмотреть этап"
-  short_description: "Отклонить черновик или пересмотреть утверждённый этап"
-  brand_color: "#DC2626"
-
-policy:
-  allow_implicit_invocation: false

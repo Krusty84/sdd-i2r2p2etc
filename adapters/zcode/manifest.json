@@ -1,0 +1,8 @@
+{
+  "id": "zcode",
+  "name": "ZCode",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "zcode",
+  "transport": "cli"
+}

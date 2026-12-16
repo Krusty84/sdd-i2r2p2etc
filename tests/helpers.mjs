@@ -12,14 +12,15 @@ import { installToProject } from "../installer-lib.mjs";
 export const SOURCE_ROOT = path.dirname(import.meta.dir);
 
 export async function copyDistribution(targetRoot) {
-  for (const directory of [".codex", "common", "locales", "tests"]) {
+  for (const directory of ["common", "locales", "tests", "core", "cli", "orchestrator", "adapters", "schemas", "docs"]) {
     await cp(path.join(SOURCE_ROOT, directory), path.join(targetRoot, directory), {
       recursive: true,
       filter: source => path.basename(source) !== ".DS_Store"
     });
   }
   for (const file of [
-    "ARCHITECTURE.md", "HOW_TO_ADD_A_NEW_STAGE.md", "LICENSE", "README.md",
+    "LICENSE", "README.md", "MIGRATION_PLAN.md",
+    "distribution.mjs",
     "install.mjs", "install.sh", "installer-lib.mjs", "update-manifest.mjs",
     "package.json", "distribution-manifest.json"
   ]) {
@@ -27,9 +28,10 @@ export async function copyDistribution(targetRoot) {
   }
 }
 
-export async function createInstalledProject(locale = "en") {
+// Installs the kit with the mock agent so no real CLI or paid API is needed.
+export async function createInstalledProject(locale = "en", { agentId = "mock" } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-project-"));
-  const result = await installToProject({ targetRoot: root, locale });
+  const result = await installToProject({ targetRoot: root, locale, agentId, agentConfig: {} });
   return { ...result, root: result.targetRoot, pluginRoot: result.resourceRoot };
 }
 

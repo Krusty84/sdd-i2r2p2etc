@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent/request.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stage",
+    "locale",
+    "instructions",
+    "context",
+    "userMessage"
+  ],
+  "properties": {
+    "stage": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "locale": {
+      "enum": ["en", "ru"]
+    },
+    "instructions": {
+      "type": "string",
+      "minLength": 1
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentState",
+        "artifact",
+        "template",
+        "webSearch",
+        "restore",
+        "workspace"
+      ],
+      "properties": {
+        "currentState": {
+          "enum": ["draft", "approved", "locked"]
+        },
+        "artifact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "webSearch": { "type": "boolean" },
+        "restore": { "type": "boolean" },
+        "workspace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "registry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxIssued", "activeIds", "retiredIds"],
+          "properties": {
+            "maxIssued": { "type": "integer", "minimum": 0 },
+            "activeIds": { "type": "array", "items": { "type": "string" } },
+            "retiredIds": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "upstream": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stage", "artifact", "state"],
+            "properties": {
+              "stage": { "type": "string" },
+              "artifact": { "type": "string" },
+              "state": { "enum": ["approved"] }
+            }
+          }
+        },
+        "priorDialogue": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "text"],
+            "properties": {
+              "role": { "enum": ["user", "agent"] },
+              "text": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "userMessage": {
+      "type": "string"
+    }
+  }
+}

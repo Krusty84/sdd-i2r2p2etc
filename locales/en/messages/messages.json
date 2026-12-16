@@ -4,10 +4,9 @@
   "reopenSucceeded": "Stage '{stage}' reopened in draft for revision. {subsequent} Generated blocks cleared. Author text preserved.",
   "reapprovalRequired": "Subsequent stages requiring approval again: {stages}.",
   "noSubsequentStages": "There are no subsequent stages to approve again.",
-  "nextDraft": "Next: in the Codex chat, use {skill} to create or update {artifact}. Review the result, then invoke $idea2go-approve or $idea2go-reject explicitly.",
+  "nextDraft": "Next: run `idea2go start` to create or update {artifact} with your agent. Review the result, then run `idea2go approve` or `idea2go reject` explicitly.",
   "workflowComplete": "All Idea2Go stages are approved. The specification workflow is complete.",
   "bypassPermissionsDenied": "Idea2Go state-changing commands are disabled in bypass-permissions mode.",
-  "commandMalformed": "Malformed Idea2Go command. Use: $idea2go-approve, $idea2go-reject, or $idea2go-reject idea|requirements|tasks (one stage, lowercase, entire message). Legacy $idea2go-workflow:idea2go-* forms are also accepted. Approve takes no arguments.",
   "transitionDenied": "Transition is not allowed.",
   "statusInvalid": "The Idea2Go status file is invalid.",
   "validationFailed": "Artifact validation failed.",
@@ -19,5 +18,11 @@
   "staleArtifact": "Warning. Review {file}. {reason}",
   "requirementsTable": "| Requirement | User Expectations |",
   "tasksTable": "| Task | Requirements | User Expectations |",
-  "taskExpectations": "**Satisfies User Expectations:**"
+  "taskExpectations": "**Satisfies User Expectations:**",
+  "draftSaved": "The validated draft was saved to the project: {file}. Review it, then run `idea2go approve` or `idea2go reject`.",
+  "draftInvalid": "The agent draft did not pass Idea2Go validation and was not saved:",
+  "draftConflict": "The project draft changed during the agent turn. Nothing was saved; the next turn re-reads the project.",
+  "contextRestored": "A new agent session was started and the stage context was restored from Idea2Go data.",
+  "sessionLostRestoreHint": "The saved agent session was discarded. Send your message again; Idea2Go will restore the full stage context in a new session.",
+  "fixDraft": "Fix the artifact in the workspace, then summarize the changes."
 }

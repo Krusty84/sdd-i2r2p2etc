@@ -1,0 +1,8 @@
+{
+  "id": "codex",
+  "name": "Codex CLI",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "codex",
+  "transport": "cli"
+}

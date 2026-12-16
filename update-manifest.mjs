@@ -13,7 +13,7 @@ import {
   distributionFileHash,
   isDistributionPath,
   validateDistributionManifest,
-} from "./installer-lib.mjs";
+} from "./distribution.mjs";
 
 export async function updateDistributionManifest(sourceRoot = import.meta.dir) {
   const root = await realpath(sourceRoot);

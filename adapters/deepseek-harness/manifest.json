@@ -1,0 +1,8 @@
+{
+  "id": "deepseek-harness",
+  "name": "DeepSeek Harness",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "dsh",
+  "transport": "cli"
+}

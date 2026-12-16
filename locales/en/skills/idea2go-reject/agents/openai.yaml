@@ -1,7 +1,0 @@
-interface:
-  display_name: "Idea2Go Reject"
-  short_description: "Reject a draft or reopen an approved Idea2Go stage"
-  brand_color: "#DC2626"
-
-policy:
-  allow_implicit_invocation: false

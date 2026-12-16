@@ -7,18 +7,23 @@ import path from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 
+import { isAgentId } from "./adapters/contract.mjs";
+import { createRegistry } from "./adapters/registry.mjs";
 import {
   cleanupCopiedDistribution,
   InstallError,
-  MODEL_OPTIONS,
   installToProject,
   validateInstallationSelections,
 } from "./installer-lib.mjs";
 
 const USAGE = [
   "Usage: install.sh [--target <directory>] [--locale en|ru]",
+  "  --agent <codex|opencode|deepseek-harness|zcode|...>",
   "  [--model <model-id>] [--reasoning-effort <effort>]",
   "  [--web-search true|false]",
+  "",
+  "--agent is required for a non-interactive installation.",
+  "--model and --reasoning-effort are validated by the selected agent's adapter.",
 ].join("\n");
 
 function argumentError() {
@@ -33,6 +38,7 @@ export function parseInstallerArguments(args) {
   const selections = {
     target: null,
     locale: null,
+    agent: null,
     model: null,
     reasoningEffort: null,
     webSearch: null,
@@ -40,6 +46,7 @@ export function parseInstallerArguments(args) {
   const keys = {
     "--target": "target",
     "--locale": "locale",
+    "--agent": "agent",
     "--model": "model",
     "--reasoning-effort": "reasoningEffort",
     "--web-search": "webSearch",
@@ -63,37 +70,20 @@ export function parseInstallerArguments(args) {
     }
   }
 
-  if (
-    selections.locale !== null &&
-    !new Set(["en", "ru"]).has(selections.locale)
-  ) {
+  if (selections.locale !== null && !new Set(["en", "ru"]).has(selections.locale)) {
     argumentError();
   }
   if (selections.target !== null && selections.target.length === 0) {
     argumentError();
   }
-  const modelOption = MODEL_OPTIONS.find(
-    (option) => option.id === selections.model,
-  );
-  if (selections.model !== null && !modelOption) {
+  if (selections.agent !== null && !isAgentId(selections.agent)) {
     argumentError();
   }
-  if (
-    selections.reasoningEffort !== null &&
-    !MODEL_OPTIONS.some((option) =>
-      option.reasoningEfforts.includes(selections.reasoningEffort),
-    )
-  ) {
-    argumentError();
+  if (selections.model !== null || selections.reasoningEffort !== null) {
+    if (selections.agent === null) {
+      argumentError();
+    }
   }
-  if (
-    modelOption &&
-    selections.reasoningEffort !== null &&
-    !modelOption.reasoningEfforts.includes(selections.reasoningEffort)
-  ) {
-    argumentError();
-  }
-
   return selections;
 }
 
@@ -143,16 +133,26 @@ async function askWebSearchPermission(ask, locale) {
   }
 }
 
+function agentConfigFrom(selections) {
+  const config = {};
+  if (selections.model !== null) config.model = selections.model;
+  if (selections.reasoningEffort !== null) config.reasoningEffort = selections.reasoningEffort;
+  return config;
+}
+
 async function completeInstallerSelections(selections) {
-  const installationSelections = {
+  const installation = {
+    target: selections.target,
     locale: selections.locale,
-    model: selections.model,
-    reasoningEffort: selections.reasoningEffort,
+    agentId: selections.agent,
+    agentConfig: selections.model !== null || selections.reasoningEffort !== null
+      ? agentConfigFrom(selections)
+      : null,
     webSearch: selections.webSearch,
   };
-  if (Object.values(installationSelections).every((value) => value !== null)) {
-    validateInstallationSelections(selections);
-    return selections;
+  if (installation.locale !== null && installation.agentId !== null && installation.webSearch !== null) {
+    await validateInstallationSelections(installation);
+    return { ...installation, model: selections.model, reasoningEffort: selections.reasoningEffort };
   }
 
   const readline = createInterface({
@@ -180,51 +180,67 @@ async function completeInstallerSelections(selections) {
         ["English", "Русский"],
         "Enter 1 for English or 2 for Русский.",
       ).then((choice) => (choice === "English" ? "en" : "ru")));
-    const messages = {
+    const ui = {
       en: {
-        model: "Select Codex model",
+        agent: "Select the AI agent",
+        unavailable: "not detected — install it later and run `./idea2go doctor`",
+        model: "Select model",
         effort: "Select reasoning effort",
         invalid: "Enter one of the listed numbers.",
       },
       ru: {
-        model: "Выберите модель Codex",
+        agent: "Выберите AI-агента",
+        unavailable: "не обнаружен — установите его позже и выполните `./idea2go doctor`",
+        model: "Выберите модель",
         effort: "Выберите уровень усилий",
         invalid: "Введите один из указанных номеров.",
       },
     }[locale];
-    const compatibleModels =
-      selections.reasoningEffort === null
-        ? MODEL_OPTIONS
-        : MODEL_OPTIONS.filter((option) =>
-            option.reasoningEfforts.includes(selections.reasoningEffort),
-          );
-    const model =
-      selections.model ??
+    const availableNote = locale === "ru"
+      ? " (доступные при поиске агенты отмечены)"
+      : " (installed agents are marked available)";
+
+    const registry = await createRegistry({ adaptersRoot: path.join(import.meta.dir, "adapters") });
+    const detections = await registry.detectAll();
+    const agentId =
+      selections.agent ??
       (await askChoice(
         ask,
-        messages.model,
-        compatibleModels.map((option) => option.id),
-        messages.invalid,
-      ));
-    const modelOption = MODEL_OPTIONS.find((option) => option.id === model);
-    const reasoningEffort =
-      selections.reasoningEffort ??
-      (await askChoice(
-        ask,
-        messages.effort,
-        modelOption.reasoningEfforts,
-        messages.invalid,
-      ));
-    const webSearch =
-      selections.webSearch ?? (await askWebSearchPermission(ask, locale));
+        `${ui.agent}${availableNote}`,
+        detections.map(detection =>
+          `${detection.id}${detection.available ? "" : ` — ${ui.unavailable}`}`),
+        ui.invalid
+      ).then((choice) => choice.split(" — ")[0]));
+
+    // Ask only for the parameters the selected agent actually supports
+    // (getModelOptions); missing selections are prompted one by one.
+    let model = selections.model;
+    let reasoningEffort = selections.reasoningEffort;
+    const options = await registry.get(agentId).getModelOptions();
+    if (options?.length) {
+      if (model === null) {
+        model = await askChoice(ask, ui.model, options.map((option) => option.id), ui.invalid);
+      }
+      const option = options.find((item) => item.id === model) ?? options[0];
+      if (reasoningEffort === null) {
+        reasoningEffort = await askChoice(ask, ui.effort, option.reasoningEfforts, ui.invalid);
+      }
+    }
+    const agentConfig = model !== null || reasoningEffort !== null
+      ? { ...(model !== null ? { model } : {}), ...(reasoningEffort !== null ? { reasoningEffort } : {}) }
+      : null;
+
+    const webSearch = selections.webSearch ?? (await askWebSearchPermission(ask, locale));
     const completed = {
-      ...selections,
+      target: selections.target,
       locale,
-      model,
-      reasoningEffort,
+      agentId,
+      agentConfig,
       webSearch,
+      model,
+      reasoningEffort
     };
-    validateInstallationSelections(completed);
+    await validateInstallationSelections(completed);
     return completed;
   } finally {
     readline.close();
@@ -235,43 +251,45 @@ export function formatPostInstallHelp(locale) {
   const messages = {
     en: [
       "Installation complete. Next steps:",
-      "1. Start a new Codex session in this project, verify project trust, and use /hooks to review and trust both Idea2Go hooks.",
-      "2. Work through the stages: idea -> requirements -> tasks.",
-      "3. Enter each Idea2Go command in the Codex chat as a separate message, not in the terminal.",
+      "1. Run `./idea2go doctor` to verify the project, agents and configuration.",
+      "2. Run `./idea2go start` in the project to begin the interview with your agent.",
+      "3. Review the saved draft, then run `./idea2go approve` or `./idea2go reject` in the terminal.",
+      "",
+      "Work through the stages in order: idea -> requirements -> tasks.",
       "",
       "IDEA example:",
-      "1. Send $idea2go-idea to create or revise docs/IDEA.md.",
-      "2. Review the resulting artifact.",
-      "3. Invoke $idea2go-approve to accept the current stage, or $idea2go-reject to revise it.",
-      "4. Approval freezes the artifact and unlocks requirements. Continue with $idea2go-requirements.",
+      "1. `./idea2go start` and describe your idea in ordinary language.",
+      "2. Answer the agent's questions; it writes docs/IDEA.md in an isolated workspace.",
+      "3. Idea2Go validates the draft and saves it into the project.",
+      "4. Run `./idea2go approve` to accept the stage and unlock requirements.",
       "",
       "Command reference:",
-      "- Read .agents/STATUS.json to inspect stage states and artifact paths.",
-      "- Run ./Idea2Go-Validator in the terminal without arguments to check project state and documents.",
-      "- $idea2go-idea, $idea2go-requirements, $idea2go-tasks — create or update an artifact.",
-      "- $idea2go-approve — generate traceability, approve the current stage and unlock the next one, if any.",
-      "- $idea2go-reject — keep the current stage in draft for revision.",
-      "- After an interruption with a pending journal, the next decision only recovers state.",
+      "- `./idea2go status` — inspect stage states, revision and the active agent (stored in .agents/STATUS.json).",
+      "- `./idea2go agents list|detect` and `./idea2go agents use <id>` — switch agents at any time.",
+      "- `./idea2go reject requirements` — reopen an approved stage for revision.",
+      "- `./Idea2Go-Validator` — read-only project check.",
+      "- Every workflow decision is yours: the agent never approves or rejects anything.",
     ],
     ru: [
       "Установка завершена. Что делать дальше:",
-      "1. Запустите новую сессию Codex в этом проекте, проверьте доверие к проекту и через /hooks проверьте и разрешите оба хука Idea2Go.",
-      "2. Последовательно пройдите этапы: idea -> requirements -> tasks.",
-      "3. Вводите каждую команду Idea2Go в чат Codex отдельным сообщением, не в терминале.",
+      "1. Выполните `./idea2go doctor`, чтобы проверить проект, агентов и конфигурацию.",
+      "2. Выполните `./idea2go start` в проекте, чтобы начать интервью с агентом.",
+      "3. Изучите сохранённый черновик, затем выполните `./idea2go approve` или `./idea2go reject` в терминале.",
+      "",
+      "Проходите этапы по порядку: idea -> requirements -> tasks.",
       "",
       "Пример для этапа IDEA:",
-      "1. Отправьте $idea2go-idea, чтобы создать или доработать docs/IDEA.md.",
-      "2. Изучите полученный артефакт.",
-      "3. Явно вызовите $idea2go-approve, чтобы утвердить текущий этап, или $idea2go-reject, чтобы отклонить и доработать.",
-      "4. После утверждения артефакт будет заморожен и откроется этап requirements. Продолжите с $idea2go-requirements.",
+      "1. `./idea2go start` и опишите замысел обычным языком.",
+      "2. Отвечайте на вопросы агента; он пишет docs/IDEA.md в изолированном рабочем каталоге.",
+      "3. Idea2Go проверяет черновик и сохраняет его в проект.",
+      "4. Выполните `./idea2go approve`, чтобы утвердить этап и открыть requirements.",
       "",
       "Справочник команд:",
-      "- Просматривайте .agents/STATUS.json, чтобы узнать состояния этапов и пути к артефактам.",
-      "- Запустите ./Idea2Go-Validator в терминале без аргументов, чтобы проверить состояние проекта и документы.",
-      "- $idea2go-idea, $idea2go-requirements, $idea2go-tasks — создать или обновить артефакт.",
-      "- $idea2go-approve — создать трассировку, утвердить этап и открыть следующий, если он есть.",
-      "- $idea2go-reject — оставить текущий этап в статусе draft для доработки.",
-      "- Если после сбоя остался журнал, следующая команда решения только восстановит состояние.",
+      "- `./idea2go status` — состояния этапов, ревизия и активный агент (хранятся в .agents/STATUS.json).",
+      "- `./idea2go agents list|detect` и `./idea2go agents use <id>` — смена агента в любой момент.",
+      "- `./idea2go reject requirements` — открыть подтверждённый этап для пересмотра.",
+      "- `./Idea2Go-Validator` — проверка проекта без записи.",
+      "- Каждое решение о состоянии принимает пользователь: агент ничего не утверждает и не отклоняет.",
     ],
   };
 
@@ -283,28 +301,32 @@ export async function main(args = process.argv.slice(2)) {
     const selections = await completeInstallerSelections(
       parseInstallerArguments(args),
     );
-    const { target, locale, model, reasoningEffort, webSearch } = selections;
+    const { target, locale, agentId, agentConfig, webSearch, model, reasoningEffort } = selections;
     const targetRoot = path.resolve(target ?? process.cwd());
     const selectionMessages = {
       en: {
         title: "Installation settings:",
         target: "Target project",
         language: "Language",
+        agent: "Agent",
         model: "Model",
         effort: "Reasoning effort",
         webSearch: "Internet search",
         allowed: "allowed",
         disabled: "disabled",
+        notSet: "(agent default)",
       },
       ru: {
         title: "Параметры установки:",
         target: "Целевой проект",
         language: "Язык",
+        agent: "Агент",
         model: "Модель",
         effort: "Уровень усилий",
         webSearch: "Интернет-поиск",
         allowed: "разрешён",
         disabled: "отключён",
+        notSet: "(по умолчанию агента)",
       },
     }[locale];
 
@@ -314,8 +336,9 @@ export async function main(args = process.argv.slice(2)) {
         selectionMessages.title,
         `- ${selectionMessages.target}: ${targetRoot}`,
         `- ${selectionMessages.language}: ${locale}`,
-        `- ${selectionMessages.model}: ${model}`,
-        `- ${selectionMessages.effort}: ${reasoningEffort}`,
+        `- ${selectionMessages.agent}: ${agentId}`,
+        `- ${selectionMessages.model}: ${model ?? selectionMessages.notSet}`,
+        `- ${selectionMessages.effort}: ${reasoningEffort ?? selectionMessages.notSet}`,
         `- ${selectionMessages.webSearch}: ${
           webSearch ? selectionMessages.allowed : selectionMessages.disabled
         }`,
@@ -326,32 +349,32 @@ export async function main(args = process.argv.slice(2)) {
     const result = await installToProject({
       targetRoot,
       locale,
-      model,
-      reasoningEffort,
+      agentId,
+      agentConfig,
       webSearch,
     });
     const messages = {
       en: {
         filesInstalled: `Idea2Go files installed in ${result.targetRoot}.`,
-        resources: "Resources",
-        configuration: "Codex config",
+        resources: "Runtime",
+        launcher: "CLI launcher",
         distributionRemoved: "Unchanged distribution files removed",
         distributionPreserved:
           "Changed, unknown, or non-regular distribution paths kept",
         cleanupWarning: "Cleanup warning",
         permissionsNotice:
-          "Normal operation does not require danger-full-access or bypass permissions.",
+          "Normal operation does not require full-access or bypass modes.",
       },
       ru: {
         filesInstalled: `Файлы Idea2Go установлены в ${result.targetRoot}.`,
-        resources: "Ресурсы",
-        configuration: "Конфигурация Codex",
+        resources: "Среда выполнения",
+        launcher: "Лаунчер CLI",
         distributionRemoved: "Удалено неизменённых файлов дистрибутива",
         distributionPreserved:
           "Сохранено изменённых, неизвестных или нестандартных объектов дистрибутива",
         cleanupWarning: "Предупреждение очистки",
         permissionsNotice:
-          "Для обычной работы не требуются danger-full-access или обход разрешений.",
+          "Для обычной работы не требуются режимы полного доступа или обхода разрешений.",
       },
     }[locale];
 
@@ -365,9 +388,7 @@ export async function main(args = process.argv.slice(2)) {
     process.stdout.write(
       [
         `${messages.resources}: ${result.resourceRoot}`,
-        `Skills: ${result.skillsRoot}`,
-        `Hooks: ${result.hooksPath}`,
-        `${messages.configuration}: ${result.codexConfigPath}`,
+        `${messages.launcher}: ${result.cliPath}`,
         `Validator: ${result.validatorPath}`,
         ...(cleanup.removed.length > 0
           ? [`${messages.distributionRemoved}: ${cleanup.removed.length}.`]

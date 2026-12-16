@@ -1,0 +1,119 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Alexey Sedoykin
+ * SPDX-License-Identifier: MIT
+ */
+
+import { randomUUID } from "node:crypto";
+import { open, rename, unlink } from "node:fs/promises";
+import path from "node:path";
+
+import { Idea2GoError } from "../core/errors.mjs";
+import { digest, resolveProjectPath } from "../core/storage/project-root.mjs";
+
+// Orchestrator state. Independent of decision data: STATUS, TRACE and the
+// transaction journal are never derived from or written through this file.
+export const SESSIONS_FILE = ".agents/sessions.json";
+export const RUNS_DIRECTORY = ".agents/runs";
+const MAX_TRANSCRIPT_ENTRIES = 40;
+
+function assertRun(run, stageId) {
+  if (!run || typeof run !== "object" || !Array.isArray(run.transcript) ||
+      !Number.isSafeInteger(run.transcript.length) || typeof run.agentId !== "string" ||
+      !(run.nativeSessionId === null || typeof run.nativeSessionId === "string") ||
+      typeof run.workspace !== "string" || typeof run.runId !== "string") {
+    throw new Idea2GoError("IDEA2GO-AGENT-004", `Invalid saved session for stage ${stageId}.`);
+  }
+  return run;
+}
+
+export async function readSessions(projectRoot) {
+  let text;
+  try {
+    const file = await resolveProjectPath(projectRoot, SESSIONS_FILE, { mustExist: true });
+    const handle = await open(file);
+    try {
+      text = await handle.readFile("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (error.code === "ENOENT") return { version: 1, runs: {} };
+    throw error;
+  }
+  let sessions;
+  try {
+    sessions = JSON.parse(text);
+  } catch (error) {
+    throw new Idea2GoError("IDEA2GO-AGENT-004", `Malformed ${SESSIONS_FILE}: ${error.message}`);
+  }
+  if (!sessions || typeof sessions !== "object" || Array.isArray(sessions) ||
+      sessions.version !== 1 || !sessions.runs || typeof sessions.runs !== "object" ||
+      Array.isArray(sessions.runs)) {
+    throw new Idea2GoError("IDEA2GO-AGENT-004", `Invalid ${SESSIONS_FILE} structure.`);
+  }
+  for (const [stageId, run] of Object.entries(sessions.runs)) {
+    run.workspace = path.join(projectRoot, RUNS_DIRECTORY, run.runId, "workspace");
+    assertRun(run, stageId);
+  }
+  return sessions;
+}
+
+export async function saveSessions(projectRoot, sessions) {
+  const target = await resolveProjectPath(projectRoot, SESSIONS_FILE);
+  const temporary = `${target}.tmp`;
+  const handle = await open(temporary, "wx", 0o600);
+  try {
+    await handle.writeFile(JSON.stringify(sessions, null, 2) + "\n", "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await rename(temporary, target);
+  const directory = await open(path.dirname(target), "r");
+  try {
+    await directory.sync();
+  } finally {
+    await directory.close();
+  }
+}
+
+// Returns the run for the stage, creating a fresh one when absent.
+export function getOrCreateRun(sessions, { stageId, agentId, projectRoot }) {
+  if (sessions.runs[stageId]) return assertRun(sessions.runs[stageId], stageId);
+  const runId = randomUUID().slice(0, 8);
+  const run = {
+    runId,
+    agentId,
+    nativeSessionId: null,
+    workspace: path.join(projectRoot, RUNS_DIRECTORY, runId, "workspace"),
+    // Digest of the project draft as of the last seed or save. The workspace
+    // draft is re-seeded from the project whenever this no longer matches.
+    projectDraftDigest: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    transcript: []
+  };
+  sessions.runs[stageId] = run;
+  return run;
+}
+
+// Agent switch keeps the workspace and transcript; the native session is
+// discarded because it belongs to the previous agent.
+export function switchAgent(run, agentId) {
+  run.agentId = agentId;
+  run.nativeSessionId = null;
+  run.updatedAt = new Date().toISOString();
+  return true;
+}
+
+export function recordTurn(run, role, text) {
+  run.transcript.push({ role, text, at: new Date().toISOString() });
+  if (run.transcript.length > MAX_TRANSCRIPT_ENTRIES) {
+    run.transcript.splice(0, run.transcript.length - MAX_TRANSCRIPT_ENTRIES);
+  }
+  run.updatedAt = new Date().toISOString();
+}
+
+export function draftDigest(content) {
+  return digest(content ?? "");
+}

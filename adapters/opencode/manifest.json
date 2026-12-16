@@ -1,0 +1,8 @@
+{
+  "id": "opencode",
+  "name": "OpenCode",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "opencode",
+  "transport": "cli"
+}
