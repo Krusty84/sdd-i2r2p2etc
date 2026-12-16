@@ -1,30 +1,30 @@
 # HOW_TO_ADD_A_NEW_AGENT.md
 
-Инструкция по добавлению нового AI-агента в Idea2Go. Новый адаптер добавляется
-каталогом в `adapters/` и не требует изменений ядра (`core/`), оркестратора,
-CLI или установщика.
+How to add a new AI agent to Idea2Go. A new adapter is one directory under
+`adapters/` and requires no changes to the core (`core/`), the orchestrator,
+the CLI, or the installer.
 
-Полный рабочий пример с имитатором CLI — адаптер `mock`
-([`adapters/mock/`](../adapters/mock/)). Ниже разобраны его части; копируйте
-их как отправную точку.
+The full working example with a CLI emulator is the `mock` adapter
+([`adapters/mock/`](../adapters/mock/)). The parts are analyzed below; use
+them as the starting point.
 
-## 0. Перед началом
+## 0. Before you start
 
-1. Изучите официальную документацию и `--help` агента. Подтверждайте каждый
-   флаг, формат вывода и код выхода. Неподтверждённые параметры не
-   используются.
-2. Определите, что умеет CLI: неинтерактивный режим, машиночитаемый вывод,
-   сессии, выбор модели, ограничение прав. Всё, чего нет, честно отметьте
-   `false` в capabilities — оркестратор использует обходные пути.
-3. Запустите тесты: `bun test` должен быть зелёным до и после изменения.
+1. Study the agent's official documentation and `--help`. Confirm every
+   flag, output format, and exit code. Unconfirmed parameters are never used.
+2. Determine what the CLI can do: non-interactive mode, machine-readable
+   output, sessions, model selection, permission restrictions. Mark
+   everything missing as `false` in capabilities — the orchestrator uses the
+   documented fallbacks.
+3. Run the tests: `bun test` must be green before and after the change.
 
-## 1. Каталог адаптера
+## 1. The adapter directory
 
 ```text
 adapters/<agent-id>/
-  adapter.mjs     класс адаптера
-  manifest.json   манифест
-  README.md       поддержка: подтверждённые флаги, ссылки на документацию
+  adapter.mjs     the adapter class
+  manifest.json   the manifest
+  README.md       maintenance notes: confirmed flags, documentation links
 ```
 
 `manifest.json`:
@@ -40,14 +40,15 @@ adapters/<agent-id>/
 }
 ```
 
-Правила: `id` равен имени каталога и совпадает с `^[a-z][a-z0-9-]*$`;
-`apiVersion` — текущая версия контракта (1); `entrypoint` — `adapter.mjs`;
-`executable` — имя CLI для поиска в PATH (можно переопределить абсолютным
-путём через конфигурацию).
+Rules: `id` equals the directory name and matches `^[a-z][a-z0-9-]*$`;
+`apiVersion` is the current contract version (1); `entrypoint` is
+`adapter.mjs`; `executable` is the CLI name for the PATH lookup (an absolute
+path through configuration can override it).
 
-## 2. Минимальный адаптер
+## 2. A minimal adapter
 
-Скелет реального адаптера (см. [`adapters/codex/adapter.mjs`](../adapters/codex/adapter.mjs)):
+The skeleton of a real adapter (see
+[`adapters/codex/adapter.mjs`](../adapters/codex/adapter.mjs)):
 
 ```js
 import {
@@ -91,8 +92,8 @@ export default class ExampleAdapter extends AgentAdapter {
   }
 
   async resumeSession(sessionId, context = {}) {
-    // Когда возобновление невозможно — бросьте AgentError:
-    // оркестратор создаст новую сессию и восстановит контекст сам.
+    // When resume is impossible, throw AgentError: the orchestrator opens a
+    // new session and restores the context itself.
     throw new AgentError("IDEA2GO-AGENT-006", "This adapter cannot resume sessions.");
   }
 
@@ -113,87 +114,89 @@ export default class ExampleAdapter extends AgentAdapter {
 
     session.handle = spawnProcess({
       executable,
-      args: ["run", "--quiet", "-"],       // только подтверждённые флаги
-      cwd: request.context.workspace,      // изолированный рабочий каталог
-      stdin: options.message,               // единое сообщение оркестратора
+      args: ["run", "--quiet", "-"],       // only confirmed flags
+      cwd: request.context.workspace,      // the isolated working directory
+      stdin: options.message,               // the orchestrator's single message
       timeoutMs: options.timeoutMs
     });
     const run = await session.handle.done;
     assertRunOk(run, { agent: this.manifest.name });
 
-    const [result] = parseJsonl(run.stdout);   // свой формат вывода — ваш код
+    const [result] = parseJsonl(run.stdout);   // your output format, your code
     if (!result?.text) throw new AgentError("IDEA2GO-AGENT-003", "No reply.");
     return {
       type: classifyReply(result.text),       // question | message
       content: result.text,
-      sessionId: result.sessionId ?? null,    // нативный id сессии, если есть
+      sessionId: result.sessionId ?? null,    // the native session id, if any
       metadata: { exitCode: run.code }
     };
   }
 }
 ```
 
-Ключевые правила:
+Key rules:
 
-- `sendMessage` получает уже готовое сообщение (`options.message`) и
-  `request.context.workspace`. Контекст этапа формирует оркестратор; адаптер
-  его не строит и не меняет.
-- Тайм-аут передаётся оркестратором (`options.timeoutMs`); адаптер не
-  подменяет его silently.
-- Ошибки — только `AgentError` с кодами из
+- `sendMessage` receives the ready message (`options.message`) and
+  `request.context.workspace`. The stage context is built by the orchestrator;
+  the adapter neither builds nor changes it.
+- The timeout comes from the orchestrator (`options.timeoutMs`); the adapter
+  never overrides it silently.
+- Errors are only `AgentError` with the codes from
   [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
-- Никогда не передавайте CLI флаги полного доступа (`yolo`,
-  `danger-full-access`, bypass) и не добавляйте их в конфигурацию.
-- Не интерпретируйте ответ агента как команды Idea2Go: черновик
-  определяется по байтам файла в workspace.
+- Never pass full-access CLI flags (`yolo`, `danger-full-access`, bypass) and
+  never accept them in configuration.
+- Never interpret an agent reply as an Idea2Go command: the draft is detected
+  by workspace file bytes.
 
-## 3. Имитатор CLI для тестов
+## 3. A CLI emulator for tests
 
-Рабочий имитатор — [`adapters/mock/cli.mjs`](../adapters/mock/cli.mjs):
-скрипт Bun, читающий сообщение, пишущий черновик в workspace и печатающий
-одну JSON-строку результата. Скриптовые команды (`MOCK:REPLY`, `MOCK:WRITE`,
-`MOCK:FAIL`, `MOCK:HANG`, `MOCK:SLOWWRITE`) делают тесты детерминированными.
+The working emulator is [`adapters/mock/cli.mjs`](../adapters/mock/cli.mjs):
+a Bun script that reads the message, writes the draft into the workspace, and
+prints one JSON result line. Scripted commands (`MOCK:REPLY`, `MOCK:WRITE`,
+`MOCK:FAIL`, `MOCK:HANG`, `MOCK:SLOWWRITE`) keep the tests deterministic.
 
-Для реального адаптера проверьте контракт подложным исполняемым файлом, как
-в `tests/contract/adapter-contract.test.mjs` (раздел codex): скрипт печатает
-заранее известный поток событий, адаптер обязан разобрать его в валидный
-результат.
+For a real adapter, check the contract with a fake executable the way
+`tests/contract/adapter-contract.test.mjs` does (the codex section): the
+script prints a known event stream, and the adapter must parse it into a
+valid result.
 
-## 4. Capabilities честно
+## 4. Capabilities honestly
 
-Матрица из раздела 4 [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
-Примеры последствий:
+Use the matrix from section 4 of
+[AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md). Examples of the
+consequences:
 
-- `sessionResume: false` → оркестратор передаёт полный контекст и предшествующий
-  диалог в каждом сообщении; `resumeSession` может просто бросать ошибку.
-- `modelSelection: false` → установщик не спрашивает модель для этого агента
-  (`getModelOptions()` верните `null`).
-- `toolRestrictions: true` → адаптер обязан применять минимальные права
-  (например, запрещать shell), если CLI это позволяет.
+- `sessionResume: false` → the orchestrator sends the full context and the
+  prior dialogue in every message; `resumeSession` may simply throw.
+- `modelSelection: false` → the installer asks no model for this agent
+  (return `null` from `getModelOptions()`).
+- `toolRestrictions: true` → the adapter must apply least privilege (for
+  example, deny shell) when the CLI allows it.
 
-## 5. Тесты
+## 5. Tests
 
-1. Реестр подхватывает адаптер автоматически: `idea2go agents list` и
-   `tests/contract` проверяют загрузку, манифест и capabilities.
-2. Добавьте сценарий в `tests/contract/adapter-contract.test.mjs`, если у
-   вашего CLI есть особенности (по образцу скриптованного codex-хода).
-3. Запустите полный набор: `bun test`.
+1. The registry picks the adapter up automatically: `idea2go agents list`
+   and `tests/contract` check loading, the manifest, and capabilities.
+2. Add a scenario to `tests/contract/adapter-contract.test.mjs` if your CLI
+   has specifics (follow the scripted codex turn example).
+3. Run the full suite: `bun test`.
 
-## 6. Установщик
+## 6. Installer
 
-Изменения не нужны: список агентов формируется из `adapters/`. Установщик
-спрашивает только параметры, поддерживаемые выбранным адаптером
-(`getModelOptions`), и детектирует установленные CLI через `detect()`.
+No changes are needed: the installer builds the agent list from `adapters/`.
+It asks only for the parameters the selected adapter supports
+(`getModelOptions`) and detects installed CLIs through `detect()`.
 
-## 7. Чек-лист
+## 7. Checklist
 
-- [ ] `manifest.json` проходит `schemas/agent/manifest.schema.json`.
-- [ ] Все методы контракта реализованы; `validateConfig` отклоняет
-      неизвестные ключи.
-- [ ] Capabilities отражают только подтверждённые возможности CLI.
-- [ ] Полные доступы отсутствуют в коде и отклоняются в конфигурации.
-- [ ] Ошибки нормализованы в `AgentError` с устойчивыми кодами.
-- [ ] `idea2go agents list` показывает агента; `idea2go doctor` — его
-      состояние.
-- [ ] `bun test` зелёный (unit + contract + integration).
-- [ ] `README.md` адаптера содержит ссылки на использованную документацию.
+- [ ] `manifest.json` passes `schemas/agent/manifest.schema.json`.
+- [ ] All contract methods are implemented; `validateConfig` rejects unknown
+      keys.
+- [ ] Capabilities reflect only confirmed CLI abilities.
+- [ ] Full-access modes are absent from the code and rejected in
+      configuration.
+- [ ] Errors are normalized into `AgentError` with stable codes.
+- [ ] `idea2go agents list` shows the agent; `idea2go doctor` shows its
+      state.
+- [ ] `bun test` is green (unit + contract + integration).
+- [ ] The adapter `README.md` links the documentation that was used.

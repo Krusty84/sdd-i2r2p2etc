@@ -142,23 +142,23 @@
     },
     {
       "path": "docs/AGENT_ADAPTER_CONTRACT.md",
-      "sha256": "40e2d247f7eeb1df751182ba399f9b256a356972f36427bdd7bdd07b329d3214"
+      "sha256": "5e7decccdf40b54054ebf6741c316825fa374c349acefe8d337f2bb8cafeff30"
     },
     {
       "path": "docs/AGENT_COMPATIBILITY.md",
-      "sha256": "722ef458191cb4e38ced1cc7451ec96beeecbffdee78cac5099d4f2702aa22e7"
+      "sha256": "054d4c026202c48e0f768eba3e89a3a81e78e2df419a00b37c37e3b5ba499d1f"
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "sha256": "23d2b8aa858076111b5ebabfbeb4fb96de5d7f5adba3b6073d169bb550a2866a"
+      "sha256": "6b564419e5df211f4b50133361c6eecc571ebb42ffe07d920fd187bd9b64c073"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_AGENT.md",
-      "sha256": "0b42507c1b811f8742404483f781be3f639cffbb830b93da8f904e760752e511"
+      "sha256": "4fcee8a7276d04cab73aaf6fe4936a13af9ace2e6a12a3507fc5c7d3aed1e659"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_STAGE.md",
-      "sha256": "3d9e89ea0a82a98544ee6f6efcb4ab8c1c825449b05023090b1ce36261792602"
+      "sha256": "718baaf4c3270717b84bd4063f0480f2e370a92c4a236043eb087b443d518ec5"
     },
     {
       "path": "docs/IDEA.md",
@@ -166,11 +166,15 @@
     },
     {
       "path": "docs/MIGRATION.md",
-      "sha256": "a7151fcb1e16a07767432b4bfcbaebcf24251e608c1c59b74eb5117aee1604dc"
+      "sha256": "669347a45cbd982946c6f6ca4eec815ffa8c590757e94dc42bc8c3168575467f"
     },
     {
       "path": "docs/SECURITY_MODEL.md",
-      "sha256": "3f169510357cd112424dbb55d9fef89bb67396f36def765ca64607c590e70341"
+      "sha256": "6d46c3e84a801b9c07481e83a69ec9b73df50771960bed53949ae579253aa4e6"
+    },
+    {
+      "path": "docs/adr/0001-external-orchestrator-adapter-contract.md",
+      "sha256": "df7fdd987e63fb2e77bd077e0406e9119818907168d202dfacdc9e7ce438ad18"
     },
     {
       "path": "install.mjs",
@@ -306,7 +310,7 @@
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "2ef3b70f1cd0f94979f20c2bd96e18fda6a85f03e3c5799693bfea6285415f46"
+      "sha256": "e639efe98cb36c5058890b01a9cae61f7317586c354e09774feaab12da6ab37d"
     },
     {
       "path": "tests/integration/mock-agent.test.mjs",

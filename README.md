@@ -165,9 +165,8 @@ agents without web capabilities report that limitation honestly.
 ## Extending
 
 - New stage: [docs/HOW_TO_ADD_A_NEW_STAGE.md](docs/HOW_TO_ADD_A_NEW_STAGE.md)
-  (Russian).
-- New agent: [docs/HOW_TO_ADD_A_NEW_AGENT.md](docs/HOW_TO_ADD_A_NEW_AGENT.md)
-  (Russian), with the full working mock adapter example.
+- New agent: [docs/HOW_TO_ADD_A_NEW_AGENT.md](docs/HOW_TO_ADD_A_NEW_AGENT.md),
+  with the full working mock adapter example.
 - Adapter contract: [docs/AGENT_ADAPTER_CONTRACT.md](docs/AGENT_ADAPTER_CONTRACT.md).
 - Agent capabilities and confirmed CLI facts:
   [docs/AGENT_COMPATIBILITY.md](docs/AGENT_COMPATIBILITY.md).

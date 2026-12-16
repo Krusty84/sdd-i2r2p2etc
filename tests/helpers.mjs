@@ -19,7 +19,7 @@ export async function copyDistribution(targetRoot) {
     });
   }
   for (const file of [
-    "LICENSE", "README.md", "MIGRATION_PLAN.md",
+    "LICENSE", "README.md",
     "distribution.mjs",
     "install.mjs", "install.sh", "installer-lib.mjs", "update-manifest.mjs",
     "package.json", "distribution-manifest.json"

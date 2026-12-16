@@ -1,82 +1,82 @@
 # AGENT_COMPATIBILITY.md
 
-Матрица возможностей поддерживаемых агентов и подтверждённые факты об их CLI.
-Все значения проверены по официальной документации, исходному коду или
-локально установленным CLI (2026-12). Неподтверждённые параметры не
-используются адаптерами.
+The capability matrix of the supported agents and the confirmed facts about
+their CLIs. All values are verified against official documentation, source
+code, or locally installed CLIs (2026-12). Unconfirmed parameters are never
+used by the adapters.
 
-## Матрица capabilities
+## Capability matrix
 
-| Возможность | Codex CLI | OpenCode | DeepSeek Harness | ZCode |
+| Capability | Codex CLI | OpenCode | DeepSeek Harness | ZCode |
 |---|---|---|---|---|
 | headless | ✅ `codex exec` | ✅ `opencode run` | ✅ `dsh headless` | ✅ `-p` |
-| structuredOutput | ✅ `--json` (JSONL) | ✅ `--format json` (JSONL) | ✅ `--json` (NDJSON) | ❌ нет стабильной схемы |
-| streaming | ✅ события по ходу | ✅ события по ходу | ✅ события по ходу | ❌ |
+| structuredOutput | ✅ `--json` (JSONL) | ✅ `--format json` (JSONL) | ✅ `--json` (NDJSON) | ❌ no stable schema |
+| streaming | ✅ live events | ✅ live events | ✅ live events | ❌ |
 | sessionResume | ✅ `exec resume <id>` | ✅ `--session <id>` | ✅ `--session-id <id>` | ❌ |
-| modelSelection | ✅ `-m` | ✅ `--model provider/model` | ❌ нет CLI-флага | ❌ нет CLI-флага |
+| modelSelection | ✅ `-m` | ✅ `--model provider/model` | ❌ no CLI flag | ❌ no CLI flag |
 | reasoningEffort | ✅ `-c model_reasoning_effort` | ❌ | ❌ | ❌ |
-| toolRestrictions | ✅ `-s workspace-write` | ✅ `permissions` в opencode.json | ✅ `--permission-mode` | ✅ `--mode edit/build` |
-| internetSearch | ❌ не управляется из exec CLI | ✅ webfetch/websearch политики | ❌ | ❌ |
+| toolRestrictions | ✅ `-s workspace-write` | ✅ `permissions` in opencode.json | ✅ `--permission-mode` | ✅ `--mode edit/build` |
+| internetSearch | ❌ not controllable from the exec CLI | ✅ webfetch/websearch policies | ❌ | ❌ |
 | attachments | ✅ `-i` | ✅ `--file` | ❌ | ✅ `--attach` |
 
-`mock` — тестовый агент из поставки; его возможности описаны в
-[HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
+`mock` is the test agent shipped with the kit; its capabilities are described
+in [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 
-## Подтверждённые детали по агентам
+## Confirmed details per agent
 
-### Codex CLI (проверено на 0.172.0; исходники openai/codex, docs developers.openai.com/codex)
+### Codex CLI (verified on 0.172.0; openai/codex sources, developers.openai.com/codex docs)
 
-- Ход: `codex exec --json --skip-git-repo-check -C <workspace> -s workspace-write -c approval_policy="never" [-m M] [-c model_reasoning_effort="E"] -` (сообщение на stdin).
-- События JSONL: `thread.started` (`thread_id`), `turn.started`, `item.started|updated|completed` (`item.type`: `agent_message` — финальный текст, `command_execution`, `reasoning`, `file_change`, …), `turn.completed` (`usage`), `turn.failed` (`error`), `error` (`message`).
-- Возобновление: `codex exec resume <thread-id> -`; идентификатор — `thread_id` из `thread.started`.
-- Коды выхода: 0 — ход завершён; 1 — сбой хода/фатальная ошибка; 2 — ошибка аргументов. Параметры `-s/-C` у resume отсутствуют: корень и sandbox записаны в потоке.
-- Headless-режим не запрашивает подтверждений: запросы approvals отклоняются самим CLI (`approval_policy=never` по умолчанию в exec).
-- `--dangerously-bypass-approvals-and-sandbox`, `--approve-for-me`, `danger-full-access` адаптером не используются (политика безопасности Idea2Go).
+- Turn: `codex exec --json --skip-git-repo-check -C <workspace> -s workspace-write -c approval_policy="never" [-m M] [-c model_reasoning_effort="E"] -` (message on stdin).
+- JSONL events: `thread.started` (`thread_id`), `turn.started`, `item.started|updated|completed` (`item.type`: `agent_message` holds the final text, `command_execution`, `reasoning`, `file_change`, …), `turn.completed` (`usage`), `turn.failed` (`error`), `error` (`message`).
+- Resume: `codex exec resume <thread-id> -`; the id is the `thread_id` from `thread.started`.
+- Exit codes: 0 — turn completed; 1 — turn failure / fatal error; 2 — argument error. Resume takes no `-s/-C`: the root and sandbox are recorded in the thread.
+- Headless mode never asks for approvals: the CLI itself denies approval requests (`approval_policy=never` is the exec default).
+- `--dangerously-bypass-approvals-and-sandbox`, `--approve-for-me`, and `danger-full-access` are never used by the adapter (Idea2Go security policy).
 
-### OpenCode (проверено на v2.0.32; исходники sst/opencode)
+### OpenCode (verified on v2.0.32; sst/opencode sources)
 
-- Ход: `opencode run --format json [--session <id>] [--model provider/model]`; сообщение через stdin (`run` читает не-TTY stdin и склеивает с аргументами).
-- JSONL: каждая строка содержит `sessionID`; типы `step_start`, `text` (`part.text`), `tool_use`, `step_finish`, `error`. Финального сводного объекта нет.
-- `--session <id>` продолжает сессию, при неизвестном id создаёт новую с этим id — поэтому `resumeSession` адаптера сначала проверяет id через `opencode session list --format json`.
-- Права: массив `permissions` в `opencode.json`; без `--auto` любые `ask`-запросы автоматически отклоняются, и ход продолжается — это и есть минимальные полномочия. `--auto` (и скрытые алиасы) адаптер не использует.
-- Адаптер пишет `opencode.json` в изолированный workspace: `edit` разрешён, `shell` запрещён, webfetch/websearch — по политике этапа.
-- Коды выхода: 0 — успех (включая отклонённые ask-запросы), 1 — ошибка, 130 — SIGINT.
+- Turn: `opencode run --format json [--session <id>] [--model provider/model]`; the message goes through stdin (`run` reads non-TTY stdin and merges it with arguments).
+- JSONL: every line carries `sessionID`; types are `step_start`, `text` (`part.text`), `tool_use`, `step_finish`, `error`. There is no final summary object.
+- `--session <id>` continues a session; an unknown id silently creates a new session with that id — therefore the adapter's `resumeSession` first verifies the id through `opencode session list --format json`.
+- Permissions: the `permissions` array in `opencode.json`; without `--auto`, every ask request is auto-denied and the run continues — which is exactly least privilege. `--auto` (and its hidden aliases) is never used by the adapter.
+- The adapter writes an `opencode.json` into the isolated workspace: `edit` allowed, `shell` denied, webfetch/websearch follow the stage policy.
+- Exit codes: 0 — success (including denied ask requests), 1 — error, 130 — SIGINT.
 
-### DeepSeek Harness (github.com/deepseek-ai/deepseek-harness; `dsh`, официальный open-source харнес DeepSeek)
+### DeepSeek Harness (github.com/deepseek-ai/deepseek-harness; `dsh`, DeepSeek's official open-source harness)
 
-- Ход: `dsh headless --json --permission-mode workspace-write --approval-policy never [--session-id <id>] -` (сообщение на stdin, cwd = workspace; resume требует совпадения cwd и preset).
-- NDJSON: `session` (`sessionId`), `status` (`turn_start|step_start|step_end|turn_end`), `thinking`, `text`, `tool_call`, `tool_result`, финальное `final` (`sessionId`, `reason.kind`, `text`). Успех = код 0 И `reason.kind === "completed"`.
-- Строки headless ограничены самим dsh (8 КБ на строку, 32 КБ на событие): длинные черновики идут через файл workspace, не через текст.
-- Выбор модели из headless CLI недоступен (настройки профиля/UI) → `modelSelection: false`; `getModelOptions()` возвращает `null`.
-- Профили и конфигурация — `$DSH_HOME/profiles/<name>` (по умолчанию `~/.dsh`). Глобальные настройки dsh Idea2Go не меняет.
+- Turn: `dsh headless --json --permission-mode workspace-write --approval-policy never [--session-id <id>] -` (message on stdin, cwd = workspace; resume requires the same cwd and preset).
+- NDJSON: `session` (`sessionId`), `status` (`turn_start|step_start|step_end|turn_end`), `thinking`, `text`, `tool_call`, `tool_result`, and the final `final` (`sessionId`, `reason.kind`, `text`). Success = exit 0 AND `reason.kind === "completed"`.
+- Headless strings are bounded by dsh itself (8 KB per string, 32 KB per event): long drafts travel through the workspace file, never through chat text.
+- Model choice from the headless CLI is unavailable (profile/UI settings) → `modelSelection: false`; `getModelOptions()` returns `null`.
+- Profiles and configuration live in `$DSH_HOME/profiles/<name>` (default `~/.dsh`). Idea2Go does not change dsh global settings.
 
-### ZCode (Z.ai; проверено локально: ZCode.app 0.18.4, CLI `zcode.cjs` в комплекте приложения)
+### ZCode (Z.ai; verified locally: ZCode.app 0.18.4, the `zcode.cjs` CLI bundled with the app)
 
-- Ход: `zcode.cjs -p <message> --mode edit --cwd <workspace> --json`.
-- `-p` по умолчанию работает в режиме yolo — Idea2Go всегда передаёт `--mode` явно (`edit`; `yolo` запрещён контрактом).
-- `--json` у `-p` не имеет документированной схемы: `structuredOutput: false`; адаптер защищённо извлекает текст (JSON/JSONL/фолбэк на сырой текст).
-- Нативного возобновления headless-ходов в подтверждённой сборке нет (`--resume`/`-c` относятся к интерактивным сессиям) → `sessionResume: false`; оркестратор восстанавливает контекст из данных Idea2Go в каждом сообщении.
-- Выбора модели из CLI нет → `modelSelection: false`.
-- Обнаружение: PATH → встроенный путь `/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs`.
-- Официальной публичной документации headless CLI нет; всё перечисленное проверено локально по `--help` и поведению бинарника. При смене сборки ZCode адаптер нужно перепроверить.
+- Turn: `zcode.cjs -p <message> --mode edit --cwd <workspace> --json`.
+- `-p` defaults to yolo mode — Idea2Go always passes `--mode` explicitly (`edit`; `yolo` is forbidden by the contract).
+- `-p --json` output has no documented schema: `structuredOutput: false`; the adapter extracts text defensively (JSON/JSONL/raw-text fallback).
+- The confirmed build has no native headless session resume (`--resume`/`-c` belong to interactive sessions) → `sessionResume: false`; the orchestrator restores context from Idea2Go data in every message.
+- No model selection from the CLI → `modelSelection: false`.
+- Detection: PATH → the bundled path `/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs`.
+- There is no official public documentation of the headless CLI; everything above was verified locally through `--help` and binary behavior. Re-verify the adapter when the ZCode build changes.
 
-## Поведение при отсутствии возможности
+## Behavior when a capability is missing
 
-- Нет `sessionResume` → оркестратор передаёт инструкции, подтверждённые
-  документы, реестр ID и предшествующий диалог в каждом сообщении и
-  открывает новую сессию на каждый ход.
-- Нет `modelSelection`/`reasoningEffort` → установщик не спрашивает эти
-  параметры; их отсутствие явно отражено здесь и в выводе
-  `idea2go agents detect`.
-- Нет `structuredOutput` → адаптер использует консервативный разбор и
-  честно сообщает о неудаче; безопасность от этого не зависит: черновик
-  читается из workspace, а не из текста ответа.
-- Агент недоступен (`detect()` = false) → `idea2go start` отказывает с
-  понятной ошибкой; `idea2go doctor` помечает строку FAIL. Установка
-  отсутствующего агента без согласия пользователя не выполняется.
+- No `sessionResume` → the orchestrator sends the instructions, the approved
+  documents, the ID registry, and the prior dialogue in every message, and
+  opens a new session for each turn.
+- No `modelSelection` / `reasoningEffort` → the installer does not ask for
+  these parameters; their absence is stated here and in the
+  `idea2go agents detect` output.
+- No `structuredOutput` → the adapter parses conservatively and reports a
+  failure honestly; safety does not depend on it: the draft is read from the
+  workspace, not from reply text.
+- Agent unavailable (`detect()` = false) → `idea2go start` refuses with a
+  clear error; `idea2go doctor` marks the line FAIL. A missing agent is
+  never installed without user consent.
 
-## Запрещённый агент
+## Forbidden agent
 
-Claude не поддерживается: адаптер, конфигурация, инструкции, тесты и
-зависимости не создаются; `agents/claude` отсутствует в поставке, и реестр
-отклоняет такой id как неизвестный.
+Claude is not supported: no adapter, configuration, instructions, tests, or
+dependencies are created; `adapters/claude` is absent from the kit, and the
+registry rejects the id as unknown.

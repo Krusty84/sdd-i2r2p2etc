@@ -1,16 +1,16 @@
 # AGENT_ADAPTER_CONTRACT.md
 
-Программный контракт адаптера агента Idea2Go (apiVersion 1).
+The Idea2Go agent adapter program contract (apiVersion 1).
 
-Адаптер — единственное место, где известен конкретный CLI агента: поиск
-исполняемого файла, аргументы командной строки, форматы вывода, сессии,
-полномочия и нормализация ошибок. Всё, что не входит в адаптер, работает
-с любым агентом без изменений.
+An adapter is the only place that knows a specific agent CLI: locating the
+executable, command-line arguments, output formats, sessions, permissions,
+and error normalization. Everything outside an adapter works with any agent
+unchanged.
 
-## 1. Манифест
+## 1. Manifest
 
-Каждый адаптер живёт в каталоге `adapters/<id>/` и описывается
-`manifest.json`, проверяемым по `schemas/agent/manifest.schema.json`:
+Every adapter lives in an `adapters/<id>/` directory and is described by a
+`manifest.json` checked against `schemas/agent/manifest.schema.json`:
 
 ```json
 {
@@ -23,149 +23,153 @@
 }
 ```
 
-| Поле | Смысл |
+| Field | Meaning |
 |---|---|
-| `id` | Ключ конфигурации и аргумент CLI: `[a-z][a-z0-9-]*`, равен имени каталога |
-| `name` | Человекочитаемое имя для вывода |
-| `apiVersion` | Версия контракта; реестр отклоняет несовместимые значения |
-| `entrypoint` | Всегда `adapter.mjs`; модуль должен экспортировать класс по умолчанию |
-| `executable` | Имя исполняемого файла для поиска в PATH (или абсолютный путь) |
-| `transport` | Транспорт; в apiVersion 1 поддержан только `cli` |
+| `id` | The configuration key and CLI argument: `[a-z][a-z0-9-]*`, equal to the directory name |
+| `name` | A human-readable name for output |
+| `apiVersion` | The contract version; the registry rejects incompatible values |
+| `entrypoint` | Always `adapter.mjs`; the module must export a default class |
+| `executable` | The executable name for the PATH lookup (or an absolute path) |
+| `transport` | The transport; apiVersion 1 supports only `cli` |
 
-## 2. Класс адаптера
+## 2. The adapter class
 
-Класс расширяет `AgentAdapter` из [`adapters/contract.mjs`](../adapters/contract.mjs)
-и реализует все методы:
+The class extends `AgentAdapter` from
+[`adapters/contract.mjs`](../adapters/contract.mjs) and implements all
+methods:
 
 ```js
 export default class MyAdapter extends AgentAdapter {
   async detect()                  // { available, executable, version }
   async getVersion()              // string | null
-  async getCapabilities()         // объект capabilities (раздел 4)
-  async validateConfig()          // проверка секции config.agents.<id>; бросает AgentError
+  async getCapabilities()         // the capabilities object (section 4)
+  async validateConfig()          // checks config.agents.<id>; throws AgentError
   async startSession(request)      // { sessionId, nativeSessionId? }
-  async sendMessage(session, request, options)   // нормализованный результат
+  async sendMessage(session, request, options)   // a normalized result
   async resumeSession(sessionId, context)        // { sessionId, nativeSessionId }
-  async cancel(session)           // boolean: был ли активный ход
-  async closeSession(session)    // идемпотентно
-  async getModelOptions()         // необязательно: список моделей для установщика
+  async cancel(session)           // boolean: whether a turn was active
+  async closeSession(session)    // idempotent
+  async getModelOptions()         // optional: the model list for the installer
 }
 ```
 
-Проверка контракта в реестре структурная (наличие всех методов), а не
-`instanceof`: реестр и адаптер могут быть загружены из разных копий набора
-(исходники и установленная копия).
+The registry checks the contract structurally (the presence of all methods),
+not with `instanceof`: the registry and the adapter may be loaded from two
+copies of the kit (the sources and the installed copy).
 
-### Ошибки
+### Errors
 
-Все сбои адаптер нормализует в `AgentError` с устойчивым кодом:
+All adapter failures normalize into an `AgentError` with a stable code:
 
-| Код | Ситуация |
+| Code | Situation |
 |---|---|
-| `IDEA2GO-AGENT-001` | Нарушение манифеста или контракта |
-| `IDEA2GO-AGENT-002` | Сообщение не прошло проверку схемы |
-| `IDEA2GO-AGENT-003` | Исполняемый файл отсутствует, аварийное завершение, некорректный вывод |
-| `IDEA2GO-AGENT-004` | Некорректная конфигурация агента |
-| `IDEA2GO-AGENT-005` | Тайм-аут или отмена хода |
-| `IDEA2GO-AGENT-006` | Сохранённая сессия недоступна |
-| `IDEA2GO-SECURITY-001` | Попытка использовать режим полного доступа |
+| `IDEA2GO-AGENT-001` | Manifest or contract violation |
+| `IDEA2GO-AGENT-002` | A message failed schema validation |
+| `IDEA2GO-AGENT-003` | Missing executable, crash exit, malformed output |
+| `IDEA2GO-AGENT-004` | Invalid agent configuration |
+| `IDEA2GO-AGENT-005` | Turn timeout or cancellation |
+| `IDEA2GO-AGENT-006` | A saved session is unavailable |
+| `IDEA2GO-SECURITY-001` | An attempt to use a full-access mode |
 
-## 3. Запрос и результат
+## 3. Request and result
 
-Оркестратор готовит агент-независимый запрос (схема
-`schemas/agent/request.schema.json`) и сам renders единое сообщение
-(`orchestrator/context.mjs`). Адаптер НЕ формирует контекст — он только
-доставляет `options.message` своему CLI и превращает вывод в результат
-(схема `schemas/agent/result.schema.json`):
+The orchestrator prepares an agent-neutral request (the
+`schemas/agent/request.schema.json` schema) and renders the single message
+itself ([`orchestrator/context.mjs`](../orchestrator/context.mjs)). The
+adapter does NOT build context — it only delivers `options.message` to its
+CLI and turns the output into a result (the
+`schemas/agent/result.schema.json` schema):
 
 ```json
 { "type": "message", "content": "...", "sessionId": "...", "metadata": {} }
 ```
 
 - `type` ∈ `question | message | draft | progress | error`.
-- `sessionId` — идентификатор нативной сессии агента (или null). Оркестратор
-  сохраняет его и при следующем ходе вызывает `resumeSession`.
-- Черновик определяется по байтам файла в изолированном рабочем каталоге
-  (`context.workspace`); самоотчёт агента не влияет на решение о сохранении.
+- `sessionId` is the agent's native session id (or null). The orchestrator
+  stores it and calls `resumeSession` on the next turn.
+- A draft is detected by the bytes of a file in the isolated working
+  directory (`context.workspace`); the agent's self-report never influences
+  the save decision.
 
-Ошибки хода бросаются как `AgentError`; результат с `type: "error"`
-зарезервирован для мягких сообщений об ошибке, которые оркестратор
-показывает пользователю без прерывания диалога.
+Turn errors are thrown as `AgentError`; the `type: "error"` result is
+reserved for soft error messages that the orchestrator shows to the user
+without ending the dialogue.
 
 ## 4. Capabilities
 
-`getCapabilities()` возвращает честную матрицу (схема
-`schemas/agent/capabilities.schema.json`), основанную на подтверждённой
-документации и установленной версии:
+`getCapabilities()` returns an honest matrix (the
+`schemas/agent/capabilities.schema.json` schema) based on confirmed
+documentation and the installed version:
 
 ```json
 {
-  "headless": true,          // неинтерактивный режим CLI существует
-  "structuredOutput": true,  // документированный машиночитаемый формат вывода
-  "streaming": true,         // события приходят по мере выполнения хода
-  "sessionResume": true,     // нативное возобновление сессии
-  "modelSelection": true,     // выбор модели из CLI
-  "reasoningEffort": true,   // настройка уровня усилий из CLI
-  "toolRestrictions": true,  // ограничение прав из CLI
-  "internetSearch": true,    // управляемый веб-поиск
-  "attachments": true         // передача файлов в сообщении
+  "headless": true,          // a non-interactive CLI mode exists
+  "structuredOutput": true,  // a documented machine-readable output format
+  "streaming": true,         // events arrive while the turn runs
+  "sessionResume": true,     // native session resume
+  "modelSelection": true,     // model choice from the CLI
+  "reasoningEffort": true,   // effort-level control from the CLI
+  "toolRestrictions": true,  // permission restriction from the CLI
+  "internetSearch": true,    // controllable web search
+  "attachments": true         // file attachments in the message
 }
 ```
 
-При `sessionResume: false` оркестратор сам восстанавливает контекст: передаёт
-инструкции, подтверждённые документы, реестр ID и предшествующий диалог в
-каждом сообщении. При `sessionResume: true`, но недоступной сохранённой
-сессии (`AgentError` из `resumeSession`), оркестратор делает то же самое
-однократно и сбрасывает сохранённый id.
+With `sessionResume: false`, the orchestrator restores the context itself: it
+sends the instructions, the approved documents, the ID registry, and the prior
+dialogue in every message. With `sessionResume: true` but an unavailable
+saved session (an `AgentError` from `resumeSession`), the orchestrator does
+the same once and clears the saved id.
 
-Запрещено ослаблять безопасность автоматически. Полные доступы
-(`danger-full-access`, `yolo`, bypass) отклоняются с `IDEA2GO-SECURITY-001`
-как в конфигурации, так и в аргументах CLI.
+Security is never weakened automatically. Full-access modes
+(`danger-full-access`, `yolo`, bypass) are rejected with
+`IDEA2GO-SECURITY-001` in both configuration and CLI arguments.
 
-## 5. Конфигурация
+## 5. Configuration
 
-Секция `agents.<id>` в `.agents/config.json` принадлежит адаптеру. Общие
-правила: неизвестные ключи отклоняются; ключи и типы проверяет сам адаптер в
-`validateConfig()` (помощник `validateConfigSection` в
-`adapters/cli-shared.mjs`). Ключи, токены и пароли в конфигурации проекта
-не хранятся.
+The `agents.<id>` section of `.agents/config.json` belongs to the adapter.
+Common rules: unknown keys are rejected; keys and types are checked by the
+adapter itself in `validateConfig()` (the `validateConfigSection` helper in
+`adapters/cli-shared.mjs`). Keys, tokens, and passwords are never stored in
+the project configuration.
 
-Стандартные ключи:
+Standard keys:
 
-| Ключ | Тип | Смысл |
+| Key | Type | Meaning |
 |---|---|---|
-| `executable` | string | Абсолютный путь к исполняемому файлу (переопределяет PATH) |
-| `model` | string | Модель; формат проверяет адаптер |
-| `reasoningEffort` | string | Уровень усилий; допустимые значения проверяет адаптер |
-| `timeoutMs` | integer | Позитивный тайм-аут хода в миллисекундах |
+| `executable` | string | Absolute path to the executable (overrides PATH) |
+| `model` | string | Model; the adapter validates the format |
+| `reasoningEffort` | string | Effort level; the adapter validates allowed values |
+| `timeoutMs` | integer | A positive per-turn timeout in milliseconds |
 
-## 6. Транспорт
+## 6. Transport
 
-Единственный транспорт apiVersion 1 — запуск CLI через `Bun.spawn`
-(`orchestrator/transport/process.mjs`). Транспорт даёт адаптеру:
+The only apiVersion 1 transport starts a CLI through `Bun.spawn`
+([`orchestrator/transport/process.mjs`](../orchestrator/transport/process.mjs)).
+The transport gives the adapter:
 
-- ограничение захвата вывода (64 МБ) и флаг переполнения;
-- тайм-аут хода с SIGTERM и страховочным SIGKILL;
-- отмену хода (`cancel`);
-- построчный колбэк stdout для JSONL-прогресса.
+- bounded output capture (64 MB) and an overflow flag;
+- a turn timeout with SIGTERM and a fail-safe SIGKILL;
+- turn cancellation (`cancel`);
+- a per-line stdout callback for JSONL progress.
 
-Хуки, MCP и ACP не используются. Альтернативные транспортов допускаются в
-будущих версиях контракта через новое значение `transport` в манифесте.
+Hooks, MCP, and ACP are not used. Alternative transports may arrive in future
+contract versions through a new `transport` value in the manifest.
 
-## 7. Реестр
+## 7. Registry
 
-`adapters/registry.mjs` загружает только доверенные адаптеры из поставки
-набора (`.agents/idea2go/adapters/`). Проверяются: схема манифеста,
-`apiVersion`, совпадение `id` с именем каталога, отсутствие дубликатов,
-структурная реализация контракта и валидность capabilities. Произвольный код
-из рабочего проекта не загружается. Добавление нового адаптера не требует
-изменений ядра, оркестратора, CLI или установщика — см.
+`adapters/registry.mjs` loads only the trusted adapters shipped with the kit
+(`.agents/idea2go/adapters/`). It checks the manifest schema, `apiVersion`,
+that `id` matches the directory name, the absence of duplicates, the
+structural implementation of the contract, and capability validity. Arbitrary
+code from a user project is never loaded. Adding a new adapter requires no
+changes to the core, the orchestrator, the CLI, or the installer — see
 [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 
-## 8. Контрактные тесты
+## 8. Contract tests
 
-`tests/contract/adapter-contract.test.mjs` обязателен для каждого адаптера и
-проверяет контракт независимо от реализации: загрузку реестра, матрицу
-capabilities, отказ от полных доступов, отказ от неизвестных ключей
-конфурации, детекцию и скриптованный ход (mock-адаптер — полный, реальный
-адаптер — через подложный исполняемый файл).
+`tests/contract/adapter-contract.test.mjs` is mandatory for every adapter and
+checks the contract independently of the implementation: registry loading,
+the capabilities matrix, the refusal of full-access modes, the refusal of
+unknown configuration keys, detection, and a scripted turn (the mock adapter
+runs the full path; a real adapter runs against a fake executable).

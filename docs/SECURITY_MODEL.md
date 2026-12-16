@@ -1,110 +1,111 @@
 # SECURITY_MODEL.md
 
-Модель безопасности Idea2Go: принцип минимальных полномочий и разделение
-ответственности между пользователем, Idea2Go и AI-агентом.
+The Idea2Go security model: the least-privilege principle and the separation
+of responsibility between the user, Idea2Go, and the AI agent.
 
-## 1. Кто что делает
+## 1. Who does what
 
-| Операция | Агент | Idea2Go | Пользователь |
+| Operation | Agent | Idea2Go | User |
 |---|---|---|---|
-| Чтение контекста этапа | да | да | да |
-| Генерация черновика | да | — | — |
-| Сохранение черновика в проект | нет | да | да (через Idea2Go) |
-| Изменение STATUS.json / TRACE.json | нет | да | нет |
-| Валидация документов | нет | да | да (`idea2go validate`) |
-| Инициирование approve | нет | нет | только пользователь |
-| Инициирование reject / reopen | нет | нет | только пользователь |
+| Reading stage context | yes | yes | yes |
+| Draft generation | yes | — | — |
+| Saving a draft into the project | no | yes | yes (through Idea2Go) |
+| Changing STATUS.json / TRACE.json | no | yes | no |
+| Document validation | no | yes | yes (`idea2go validate`) |
+| Starting approve | no | no | the user only |
+| Starting reject / reopen | no | no | the user only |
 
-Управляющие команды принимаются исключительно через CLI Idea2Go
-(`idea2go approve`, `idea2go reject`). Текст ответа агента никогда не
-интерпретируется как команда: черновик определяется сравнением байтов файла в
-рабочем каталоге агента, а состояние меняет только детерминированный
-контроллер по явной команде пользователя.
+Control commands are accepted exclusively through the Idea2Go CLI
+(`idea2go approve`, `idea2go reject`). Agent reply text is never interpreted
+as a command: a draft is detected by comparing the bytes of a file in the
+agent's working directory, and only the deterministic controller changes
+state on an explicit user command.
 
-## 2. Изолированный рабочий каталог агента
+## 2. The isolated agent workspace
 
-Каждый этап имеет свой рабочий каталог
-`.agents/runs/<runId>/workspace`. Оркестратор:
+Each stage has its own working directory:
+`.agents/runs/<runId>/workspace`. The orchestrator:
 
-1. копирует в него инструкции этапа (`AGENTS.md`), канонический шаблон,
-   подтверждённые документы предыдущих этапов и текущий черновик;
-2. запускает агент CLI с `cwd = workspace`;
-3. после хода валидирует черновик из workspace на фоне реального состояния
-   проекта и только затем записывает его в проект.
+1. copies the stage instructions (`AGENTS.md`), the canonical template, the
+   approved upstream documents, and the current draft into it;
+2. starts the agent CLI with `cwd = workspace`;
+3. after the turn, validates the workspace draft against the real project
+   state and only then writes it into the project.
 
-**Честность границ.** Отдельный рабочий каталог сам по себе не является
-изоляцией файловой системы: процесс агента технически может обратиться к
-путям за его пределами. Idea2Go не заявляет гарантированный контроль записи.
-Фактическое ограничение обеспечивают механизмы самих агентов — и оно
-различается:
+**Honesty about the boundary.** A separate working directory is not by itself
+filesystem isolation: the agent process can technically reach paths outside
+it. Idea2Go does not claim guaranteed write control. The actual restriction
+comes from each agent's own mechanisms — and it differs:
 
-| Агент | Механизм ограничения | Что подтверждено |
+| Agent | Restriction mechanism | What is confirmed |
 |---|---|---|
-| Codex CLI | `-s workspace-write` + `approval_policy="never"` | sandbox ОС не даёт писать вне workspace; подтверждения в exec-режиме недоступны, опасные запросы отклоняются |
-| OpenCode | `permissions` в `opencode.json` внутри workspace; без `--auto` все ask-запросы отклоняются | политикой запрещены shell и, по этапу, web; deny-правила принудительны |
-| DeepSeek Harness | `--permission-mode workspace-write --approval-policy never` | режим прав задан CLI при запуске |
-| ZCode | `--mode edit` | режим задан CLI; встроенной изоляции ФС не подтверждено — самый слабый периметр из поддерживаемых |
+| Codex CLI | `-s workspace-write` + `approval_policy="never"` | the OS sandbox blocks writes outside the workspace; approvals are unavailable in exec mode and dangerous requests are denied |
+| OpenCode | `permissions` in the `opencode.json` inside the workspace; without `--auto`, every ask request is denied | shell is forbidden by policy and, per stage, so is web; deny rules are enforced |
+| DeepSeek Harness | `--permission-mode workspace-write --approval-policy never` | the permission mode is set by the CLI at start |
+| ZCode | `--mode edit` | the mode is set by the CLI; no built-in filesystem isolation is confirmed — the weakest perimeter of the supported set |
 
-Даже если периметр агента будет нарушен, целостность проекта защищает вторая
-линия — сам оркестратор: STATUS/TRACE меняются только транзакционным
-контроллером под блокировкой `flock`, `#saveDraft` сверяет дайджест проекта
-до записи и отклоняет внешние изменения, а `approve` всегда перепроверяет
-подтверждённые артефакты по SHA-256.
+Even if an agent's perimeter is breached, a second line protects project
+integrity — the orchestrator itself: STATUS/TRACE change only through the
+transactional controller under a `flock` lock, `#saveDraft` compares the
+project digest before writing and rejects external changes, and `approve`
+always re-verifies approved artifacts by SHA-256.
 
-## 3. Запрещённые режимы
+## 3. Forbidden modes
 
-Полные доступы не используются ни автоматически, ни по конфигурации:
+Full-access modes are never used, neither automatically nor through
+configuration:
 
 - Codex: `danger-full-access`, `--approve-for-me`,
-  `--dangerously-bypass-approvals-and-sandbox`, `-c approval_policy` кроме
-  `never`;
-- OpenCode: `--auto` и скрытые алиасы (`--yolo`,
+  `--dangerously-bypass-approvals-and-sandbox`, any `-c approval_policy`
+  other than `never`;
+- OpenCode: `--auto` and its hidden aliases (`--yolo`,
   `--dangerously-skip-permissions`);
-- ZCode: `--mode yolo` (и любой режим, матчящийся на
+- ZCode: `--mode yolo` (and any mode matching
   `full-access|yolo|bypass|dangerously`);
-- DeepSeek Harness: `--permission-mode` кроме `workspace-write`.
+- DeepSeek Harness: any `--permission-mode` other than `workspace-write`.
 
-Адаптер обязан отклонять такие значения в конфигурации
-(`IDEA2GO-SECURITY-001`). Состояние также недоступно в режиме обхода
-разрешений: `executeControlCommand` отказывает при
+Adapters must reject such values in configuration
+(`IDEA2GO-SECURITY-001`). State is also unavailable in a bypass-permissions
+mode: `executeControlCommand` refuses when
 `permissionMode === "bypassPermissions"` (`IDEA2GO-SECURITY-001`).
 
-## 4. Конфигурация и секреты
+## 4. Configuration and secrets
 
-- `.agents/config.json` содержит только локаль, политику webSearch на этап,
-  `activeAgent` и параметры агентов (модель, путь к CLI, тайм-аут). API-ключи,
-  токены и пароли в конфигурации проекта не хранятся.
-- Глобальные настройки агентов (CODEX_HOME, `~/.config/opencode`,
-  `$DSH_HOME`, ZCode settings) Idea2Go не изменяет.
-- Установщик проверяет версию Bun, обнаруживает агентов, не запускает их
-  сессии и не устанавливает отсутствующие агенты без согласия.
-- Файлы состояния записываются транзакционно: временный файл `wx` (0600),
-  fsync, rename, fsync каталога; публикация STATUS — последней.
+- `.agents/config.json` holds only the locale, the per-stage webSearch policy,
+  `activeAgent`, and agent parameters (model, CLI path, timeout). API keys,
+  tokens, and passwords are never stored in the project configuration.
+- Idea2Go never changes the global agent settings (CODEX_HOME,
+  `~/.config/opencode`, `$DSH_HOME`, ZCode settings).
+- The installer checks the Bun version, detects agents, runs no agent
+  sessions, and installs no missing agent without consent.
+- State files are written transactionally: a `wx` temporary file (0600),
+  fsync, rename, directory fsync; STATUS is published last.
 
-## 5. Файловые проверки
+## 5. Filesystem checks
 
-Устойчивые к символическим ссылкам проверки путей (`core/storage/project-root.mjs`):
-запрет symlink в путях `.agents` и артефактов, запрет выхода за корень
-проекта, отказ при невалидном UTF-8. Журнал транзакции проверяется по
-контрольной сумме и списку допустимых файлов; неизвестные байты любого
-участника останавливают восстановление с требованием сохранить журнал для
-ручного разбора.
+Path checks that resist symbolic links
+([core/storage/project-root.mjs](../core/storage/project-root.mjs)):
+symlinks are forbidden in `.agents` and artifact paths, escaping the project
+root is forbidden, and invalid UTF-8 is rejected. The transaction journal is
+verified by checksum and an allowed-file list; unknown bytes of any
+participant stop recovery and demand that the journal be kept for manual
+analysis.
 
-## 6. Чего мы не обещаем
+## 6. What we do not promise
 
-- Изоляции файловой системы для агентов без собственного sandbox.
-- Детерминированного контроля записи со стороны Idea2Go как процесса.
-- Защиты от сознательных действий самого пользователя (например, ручного
-  редактирования STATUS.json — это обнаружится следующей валидацией, но не
-  будет заблокировано).
+- Filesystem isolation for agents without their own sandbox.
+- Deterministic write control from Idea2Go as a process.
+- Protection from deliberate actions by the user (for example, manually
+  editing STATUS.json — the next validation detects it, but nothing blocks
+  it).
 
-## 7. Нарушения и диагностика
+## 7. Violations and diagnostics
 
-- `idea2go doctor` — целостность проекта, доступность агентов и валидность
-  их конфигурации.
-- `./Idea2Go-Validator` — автономная проверка состояния и документов без
-  записи.
-- `idea2go validate` — та же проверка через CLI.
-- Любая ошибка хода агента (авария, тайм-аут, битый вывод) оставляет
-  проект без изменений; следующая команда управления сначала завершает
-  прерванную транзакцию.
+- `idea2go doctor` — project integrity, agent availability, and the validity
+  of their configuration.
+- `./Idea2Go-Validator` — a standalone check of state and documents without
+  writing.
+- `idea2go validate` — the same check through the CLI.
+- Any agent-turn error (crash, timeout, malformed output) leaves the project
+  unchanged; the next control command first finishes the interrupted
+  transaction.

@@ -5,12 +5,12 @@
 
 ## Overview
 
-Idea2Go превращает проверенную идею в требования и задачи (Specification-Driven
-Development). Каждый этап имеет локализованный шаблон, префикс ID и одного
-преемника. Состояние меняет только детерминированное ядро, и только по явной
-команде пользователя. AI-агент подключается через адаптеры и не знает о
-состоянии процесса: он пишет черновик в изолированном рабочем каталоге, а
-оркестратор валидирует и сохраняет его в проект сам.
+Idea2Go turns a reviewed idea into requirements and tasks (Specification-Driven
+Development). Each stage has a localized template, an ID prefix, and one
+successor. Only the deterministic engine changes state, and only on an explicit
+user command. An AI agent is attached through adapters and knows nothing about
+the workflow state: it writes a draft in an isolated workspace, and the
+orchestrator validates the draft and saves it into the project itself.
 
 ```plantuml
 @startuml
@@ -35,127 +35,130 @@ Orchestrator --> Files : saves the validated draft
 @enduml
 ```
 
-## Компоненты
+## Components
 
-| Компонент | Расположение | Ответственность |
+| Component | Location | Responsibility |
 |---|---|---|
-| Ядро | [core/](../core/) | Машина состояний, контроллер решений, валидатор, трассируемость, реестры ID, транзакции. Не зависит от агентов. |
-| Оркестратор | [orchestrator/](../orchestrator/) | Жизненный цикл сессий агента, контекст этапа, изолированные рабочие каталоги, транспорт Bun.spawn, сохранение черновиков. |
-| Контракт и реестр адаптеров | [adapters/contract.mjs](../adapters/contract.mjs), [adapters/registry.mjs](../adapters/registry.mjs) | Программный контракт агента, загрузка доверенных адаптеров. |
-| Адаптеры | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | Вся специфика конкретных CLI: аргументы, разбор вывода, сессии, полномочия. |
-| CLI | [cli/args.mjs](../cli/args.mjs), [cli/idea2go.mjs](../cli/idea2go.mjs) | Команды init/start/status/validate/approve/reject/agents/doctor, интерактивный режим. |
-| Схемы | [schemas/](../schemas/) | JSON-схемы артефактов, STATUS, TRACE, workflow и сообщений агента. |
-| Локали | [locales/{en,ru}/](../locales/) | messages, templates, инструкции этапов. |
-| Установщик | [install.sh](../install.sh), [install.mjs](../install.mjs), [installer-lib.mjs](../installer-lib.mjs) | Транзакционная установка набора в проект, лаунчер `idea2go`, `Idea2Go-Validator`. |
+| Core | [core/](../core/) | State machine, decision controller, validator, traceability, ID registries, transactions. Independent of agents. |
+| Orchestrator | [orchestrator/](../orchestrator/) | Agent session lifecycle, stage context, isolated workspaces, the Bun.spawn transport, draft saving. |
+| Adapter contract and registry | [adapters/contract.mjs](../adapters/contract.mjs), [adapters/registry.mjs](../adapters/registry.mjs) | The agent program contract and loading of trusted adapters. |
+| Adapters | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | All CLI-specific facts of each agent: arguments, output parsing, sessions, permissions. |
+| CLI | [cli/args.mjs](../cli/args.mjs), [cli/idea2go.mjs](../cli/idea2go.mjs) | The init/start/status/validate/approve/reject/agents/doctor commands and the interactive mode. |
+| Schemas | [schemas/](../schemas/) | JSON schemas for artifacts, STATUS, TRACE, the workflow, and agent messages. |
+| Locales | [locales/{en,ru}/](../locales/) | messages, templates, stage instructions. |
+| Installer | [install.sh](../install.sh), [install.mjs](../install.mjs), [installer-lib.mjs](../installer-lib.mjs) | Transactional installation of the kit into a project, the `idea2go` launcher, `Idea2Go-Validator`. |
 
-## Разделение ответственности
+## Separation of responsibility
 
-| Операция | Агент | Idea2Go | Пользователь |
+| Operation | Agent | Idea2Go | User |
 |---|---|---|---|
-| Чтение контекста | да | да | да |
-| Генерация черновика | да | — | — |
-| Сохранение черновика | нет | да | да |
-| STATUS.json / TRACE.json | нет | да | нет |
-| Валидация | нет | да | да |
-| approve / reject | нет | нет | только пользователь |
+| Reading context | yes | yes | yes |
+| Draft generation | yes | — | — |
+| Saving a draft | no | yes | yes |
+| STATUS.json / TRACE.json | no | yes | no |
+| Validation | no | yes | yes |
+| approve / reject | no | no | the user only |
 
-Управляющие решения инициирует только пользователь через CLI. Текст ответа
-агента никогда не интерпретируется как команда. Подробности — в
-[SECURITY_MODEL.md](SECURITY_MODEL.md).
+Only the user starts control decisions, through the CLI. Agent reply text is
+never interpreted as a command. See [SECURITY_MODEL.md](SECURITY_MODEL.md)
+for details.
 
-## Поток работы
+## Work flow
 
-1. Пользователь: `idea2go start` (интерактивно или `--message`).
-2. Оркестратор под блокировкой читает STATUS (`inspectProject`), собирает
-   контекст этапа и готовит изолированный рабочий каталог
-   `.agents/runs/<runId>/workspace`: инструкции (`AGENTS.md`), шаблон,
-   подтверждённые документы предыдущих этапов, текущий черновик.
-3. Оркестратор берёт адаптер из реестра (`detect()` → `getCapabilities()` →
-   `resumeSession()` или `startSession()`), формирует единое сообщение
-   (`orchestrator/context.mjs`) и вызывает `sendMessage()` с тайм-аутом.
-4. Адаптер запускает CLI агента через `Bun.spawn`
+1. User: `idea2go start` (interactive, or `--message`).
+2. Under the project lock, the orchestrator reads STATUS (`inspectProject`),
+   builds the stage context, and prepares the isolated workspace
+   `.agents/runs/<runId>/workspace`: instructions (`AGENTS.md`), the
+   template, the approved upstream documents, and the current draft.
+3. The orchestrator takes the adapter from the registry (`detect()` →
+   `getCapabilities()` → `resumeSession()` or `startSession()`), renders one
+   message ([orchestrator/context.mjs](../orchestrator/context.mjs)), and
+   calls `sendMessage()` with a timeout.
+4. The adapter starts the agent CLI through `Bun.spawn`
    ([orchestrator/transport/process.mjs](../orchestrator/transport/process.mjs)),
-   разбирает вывод и возвращает нормализованный результат
-   (`question | message | draft | progress | error`), проверенный схемой.
-5. Оркестратор сравнивает байты черновика workspace с проектом; при
-   расхождении — валидирует черновик на фоне реального состояния
-   (`inspectProject` c overrides) и сохраняет его как единственную запись в
-   проект (`#saveDraft`: сверка дайджеста, временный файл 0600, fsync,
-   rename, fsync каталога).
-6. Пользователь решает: `idea2go approve` / `idea2go reject` /
-   `idea2go reject <stage>` — тот же детерминированный контроллер
-   ([core/workflow/controller.mjs](../core/workflow/controller.mjs)),
-   транзакция через журнал
+   parses the output, and returns a normalized result
+   (`question | message | draft | progress | error`) checked against the
+   schema.
+5. The orchestrator compares the workspace draft bytes with the project; on a
+   difference it validates the draft against the real project state
+   (`inspectProject` with overrides) and saves it through the single write
+   path (`#saveDraft`: digest comparison, a 0600 temporary file, fsync,
+   rename, parent-directory fsync).
+6. The user decides: `idea2go approve` / `idea2go reject` /
+   `idea2go reject <stage>` — the same deterministic controller
+   ([core/workflow/controller.mjs](../core/workflow/controller.mjs)) commits
+   the decision through the journal
    ([core/storage/transaction.mjs](../core/storage/transaction.mjs)).
 
-Смена агента (`idea2go agents use <id>`) не трогает данные: следующая итерация
-запускает новую нативную сессию и восстанавливает контекст из инструкций,
-подтверждённых документов, реестра ID и предшествующего диалога
+Switching the agent (`idea2go agents use <id>`) touches no data: the next
+turn opens a new native session and restores the context from the
+instructions, the approved documents, the ID registry, and the prior dialogue
 (`.agents/sessions.json`).
 
-## Данные и состояние
+## Data and state
 
-- `docs/{IDEA,REQUIREMENTS,TASKS}.md` — артефакты; шаблонная структура,
-  прямые ссылки `EXP-* → REQ-* → TASK-*`, пустые парные маркеры
-  `IDEA2GO:TRACE` / `IDEA2GO:EXPECTATIONS`.
-- `.agents/STATUS.json` — ревизия, `currentStage`, состояния этапов
-  (`locked | draft | approved`), реестры ID (`maxIssued`, `activeIds`,
+- `docs/{IDEA,REQUIREMENTS,TASKS}.md` — the artifacts; template structure,
+  direct `EXP-* → REQ-* → TASK-*` references, empty paired
+  `IDEA2GO:TRACE` / `IDEA2GO:EXPECTATIONS` markers.
+- `.agents/STATUS.json` — revision, `currentStage`, stage states
+  (`locked | draft | approved`), ID registries (`maxIssued`, `activeIds`,
   `retiredIds`, `approvalDigest`).
-- `.agents/TRACE.json` — только утверждённые связи соседних этапов; ревизия
-  совпадает со STATUS.
-- `.agents/config.json` — `locale`, `webSearch` на этап, необязательные
-  `activeAgent` и `agents`. Секреты не хранятся.
-- `.agents/sessions.json` — состояние оркестратора (агент этапа, нативная
-  сессия, дайджест проекта, диалог). Не участвует в решениях workflow.
-- `.agents/runs/<runId>/workspace` — изолированные рабочие каталоги агентов.
+- `.agents/TRACE.json` — only approved adjacent-stage links; the revision
+  matches STATUS.
+- `.agents/config.json` — `locale`, per-stage `webSearch`, optional
+  `activeAgent` and `agents`. No secrets.
+- `.agents/sessions.json` — orchestrator state (the stage's agent, the native
+  session, the project digest, the dialogue). Takes no part in workflow
+  decisions.
+- `.agents/runs/<runId>/workspace` — isolated agent workspaces.
 
-Транзакция решений не изменилась: журнал с контрольной суммой публикуется
-первым, изменённые документы — потом, STATUS — последним; восстановление
-идемпотентно и не выполняет новую команду. Читатели вне Bun используют
-shared-lock и повторную сверку байтов (`readProject`).
+The decision transaction is unchanged: the checksummed journal is published
+first, the changed documents next, STATUS last; recovery is idempotent and
+does not run a new command. Readers outside Bun use a shared lock and a
+second byte comparison (`readProject`).
 
-## Установленный набор
+## Installed kit
 
 ```text
 <project>/
-├── idea2go                  лаунчер CLI (shell, абсолютные пути)
-├── Idea2Go-Validator        автономная проверка (без записи)
+├── idea2go                  CLI launcher (shell, absolute paths)
+├── Idea2Go-Validator        standalone read-only check
 └── .agents/
     ├── STATUS.json  TRACE.json  TRANSACTION.json  config.json  sessions.json
     ├── runs/<runId>/workspace
     └── idea2go/
         ├── cli/  core/  orchestrator/  adapters/  schemas/
         ├── defaults/{STATUS,TRACE}.json
-        └── templates/  messages/  instructions/   (только выбранная локаль)
+        └── templates/  messages/  instructions/   (the selected locale only)
 ```
 
-`.codex/` и `.agents/skills/` не устанавливаются. Поддерживаемые агенты:
-codex, opencode, deepseek-harness, zcode; mock — для тестов. Возможности и
-ограничения каждого — в [AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md);
-контракт — в [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
+`.codex/` directories and agent skills are not installed. Supported agents:
+codex, opencode, deepseek-harness, zcode; mock is for tests. Capabilities and
+limitations of each are in [AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md);
+the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
 
-## Внешние зависимости
+## External dependencies
 
-- Bun 1.4+ (FS, FFI `flock` на macOS/Linux).
-- CLI агентов — внешние продукты; Idea2Go не меняет их глобальные настройки
-  и не хранит их секреты.
+- Bun 1.4+ (FS, the `flock` FFI binding on macOS/Linux).
+- Agent CLIs are external products; Idea2Go does not change their global
+  settings and stores none of their secrets.
 
-## Тесты
+## Tests
 
-- `bun run test:unit` — ядро, установщик, CLI-аргументы, messages, инструкции.
-- `bun run test:contract` — контракт адаптеров (реестр, capabilities,
-  конфигурация, скриптованные ходы).
-- `bun run test:integration` — полный цикл через mock-агента, смена агента,
-  сбои CLI, тайм-аут, повреждённые сессии, гонки записи.
-- Реальные платные API в тестах не используются.
+- `bun run test:unit` — core, installer, CLI arguments, messages, instructions.
+- `bun run test:contract` — the adapter contract (registry, capabilities,
+  configuration, scripted turns).
+- `bun run test:integration` — the full cycle through the mock agent, agent
+  switching, CLI crashes, timeouts, corrupted sessions, write races.
+- Tests contact no paid API.
 
-## Известные ограничения
+## Known constraints
 
-- Установка create-only; конфликты путей требуют ручного разрешения.
-- Изоляция файловой системы зависит от механизмов конкретного агента; Idea2Go
-  гарантирует целостность состояния второй линией (транзакции, дайджесты),
-  а не периметром — см. [SECURITY_MODEL.md](SECURITY_MODEL.md).
-- ZCode headless не имеет стабильной схемы вывода и возобновления сессий:
-  адаптер работает с `structuredOutput: false`, `sessionResume: false`.
-- Idea2Go-Workspace (VSCode) читает те же данные, но интеграция с
-  оркестратором — будущая работа.
+- Installation is create-only; path conflicts need manual resolution.
+- Filesystem isolation depends on each agent's own mechanisms; Idea2Go
+  guarantees state integrity with a second line (transactions, digests), not
+  with a perimeter — see [SECURITY_MODEL.md](SECURITY_MODEL.md).
+- ZCode headless has no stable output schema or session resume: its adapter
+  runs with `structuredOutput: false`, `sessionResume: false`.
+- Idea2Go-Workspace (VSCode) reads the same data, but orchestrator
+  integration is future work.

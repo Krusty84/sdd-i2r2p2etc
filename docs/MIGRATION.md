@@ -1,83 +1,84 @@
 # MIGRATION.md
 
-Руководство по переходу с прежней hook-интеграции Idea2Go для Codex на
-агент-независимую архитектуру с внешним оркестратором. Внутренний план
-рефакторинга — в [MIGRATION_PLAN.md](../MIGRATION_PLAN.md).
+The guide for moving from the former Codex hook-based Idea2Go integration to
+the agent-independent architecture with an external orchestrator.
 
-## Что изменилось
+## What changed
 
-| Прежняя архитектура | Новая архитектура |
+| Former architecture | New architecture |
 |---|---|
-| Агент — Codex CLI в интерактивном чате | Любой поддерживаемый агент через CLI-адаптеры: codex, opencode, deepseek-harness, zcode (+ mock для тестов) |
-| Команды `$idea2go-approve` / `$idea2go-reject` в чате Codex | Команды `./idea2go approve` / `./idea2go reject` в терминале |
-| Хуки Codex `UserPromptSubmit` и `PreToolUse` (`.codex/hooks.json`) | Внешний оркестратор: изолированный рабочий каталог агента и единственный валидируемый путь записи черновика |
-| Skills `.agents/skills/idea2go-*` | Инструкции этапов `.agents/idea2go/instructions/*`, передаваемые оркестратором любому агенту |
-| Лаунчер отсутствовал; работа начиналась новой сессией Codex | Лаунчер `./idea2go` (`init`, `start`, `status`, `validate`, `approve`, `reject`, `agents`, `doctor`) |
-| Модель и reasoning задавались в `.codex/config.toml` проекта | Параметры агентов в `.agents/config.json` (без секретов) |
+| The agent is Codex CLI in an interactive chat | Any supported agent through CLI adapters: codex, opencode, deepseek-harness, zcode (+ mock for tests) |
+| Commands `$idea2go-approve` / `$idea2go-reject` in the Codex chat | Commands `./idea2go approve` / `./idea2go reject` in the terminal |
+| Codex hooks `UserPromptSubmit` and `PreToolUse` (`.codex/hooks.json`) | An external orchestrator: the isolated agent workspace and a single validated draft-write path |
+| Skills `.agents/skills/idea2go-*` | Stage instructions `.agents/idea2go/instructions/*` delivered by the orchestrator to any agent |
+| No launcher; work started with a new Codex session | The `./idea2go` launcher (`init`, `start`, `status`, `validate`, `approve`, `reject`, `agents`, `doctor`) |
+| Model and reasoning were set in the project's `.codex/config.toml` | Agent parameters in `.agents/config.json` (no secrets) |
 
-## Совместимость данных
+## Data compatibility
 
-Существующие проекты продолжают работать без миграции файлов данных:
+Existing projects keep working without data migration:
 
-- `docs/{IDEA,REQUIREMENTS,TASKS}.md` — без изменений;
-- `.agents/STATUS.json`, `.agents/TRACE.json`, `TRANSACTION.json`,
-  реестры ID, approval-дайджесты, ревизии — формат без изменений;
-- `.agents/config.json` — прежние обязательные ключи `locale` и `webSearch`
-  сохранены; новые `activeAgent` и `agents` необязательны;
-- `Idea2Go-Validator` — работает как раньше.
+- `docs/{IDEA,REQUIREMENTS,TASKS}.md` — unchanged;
+- `.agents/STATUS.json`, `.agents/TRACE.json`, `TRANSACTION.json`, the ID
+  registries, approval digests, revisions — the format is unchanged;
+- `.agents/config.json` — the former required keys `locale` and `webSearch`
+  stay; the new `activeAgent` and `agents` are optional;
+- `Idea2Go-Validator` — works as before.
 
-Новая установка не создаёт `.codex/` и `.agents/skills/`; в уже установленном
-проекте их можно удалить вручную — оркестратор их не читает.
+A new installation creates no `.codex/` and no `.agents/skills/`; in an
+already installed project these can be removed by hand — the orchestrator
+never reads them.
 
-## Переход существующего проекта
+## Moving an existing project
 
-1. Установите обновлённый набор в проект, где ещё нет установки Idea2Go
-   (установщик create-only), либо продолжайте работать в существующем
-   проекте старой установки: данные не конфликтуют, но новый CLI ожидает
-   установленную раскладку `.agents/idea2go/{cli,core,orchestrator,adapters}`.
-2. Выберите агента: `./idea2go agents detect` покажет, что установлено;
-   `./idea2go agents use codex` (или opencode / deepseek-harness / zcode)
-   зафиксирует выбор в `.agents/config.json`.
-3. Проверьте окружение: `./idea2go doctor`.
-4. Работайте по циклу:
-   1. `./idea2go start` — интервью и черновик текущего этапа; черновик
-      сохраняется в проект только после валидации Idea2Go;
-   2. просмотрите документ;
-   3. `./idea2go approve` или `./idea2go reject`;
-   4. для пересмотра — `./idea2go reject idea|requirements|tasks`.
-5. Смена агента в любой момент: `./idea2go agents use <id>`. Документы,
-   состояние, ревизии, трассировка, история ID и прежние утверждения
-   сохраняются; оркестратор создаст новую нативную сессию и восстановит
-   контекст из данных Idea2Go.
+1. Install the updated kit into a project that has no Idea2Go installation
+   yet (the installer is create-only), or keep working in the existing
+   project of the old installation: the data does not conflict, but the new
+   CLI expects the installed layout
+   `.agents/idea2go/{cli,core,orchestrator,adapters}`.
+2. Choose an agent: `./idea2go agents detect` shows what is installed;
+   `./idea2go agents use codex` (or opencode / deepseek-harness / zcode)
+   records the choice in `.agents/config.json`.
+3. Check the environment: `./idea2go doctor`.
+4. Work the loop:
+   1. `./idea2go start` — the interview and the draft of the current stage;
+      the draft enters the project only after Idea2Go validation;
+   2. review the document;
+   3. `./idea2go approve` or `./idea2go reject`;
+   4. to reopen — `./idea2go reject idea|requirements|tasks`.
+5. Switch the agent at any moment: `./idea2go agents use <id>`. Documents,
+   state, revisions, traceability, ID history, and prior approvals stay; the
+   orchestrator opens a new native session and restores the context from
+   Idea2Go data.
 
-## С чего начать в новом проекте
+## Starting a new project
 
 ```sh
-./install.sh --agent codex      # или opencode | deepseek-harness | zcode
-cd <проект>
+./install.sh --agent codex      # or opencode | deepseek-harness | zcode
+cd <project>
 ./idea2go doctor
 ./idea2go start
 ```
 
-Без аргументов `install.sh` спросит язык, агента, поддерживаемые агентом
-параметры и политику интернет-поиска.
+Without arguments, `install.sh` asks for the language, the agent, the
+parameters the agent supports, and the Internet-search policy.
 
-## Что удаляется и чем заменяется
+## What is removed and what replaces it
 
-| Удаляемое | Эквивалент |
+| Removed | Replacement |
 |---|---|
-| `.codex/hooks.json`, trust хуков Codex | Не нужно: оркестратор не зависит от хуков |
-| `.codex/config.toml` проекта (ставился установщиком) | Не ставится; параметры в `.agents/config.json` |
+| `.codex/hooks.json`, Codex hook trust | Not needed: the orchestrator does not depend on hooks |
+| The project's `.codex/config.toml` (written by the old installer) | Not installed; parameters live in `.agents/config.json` |
 | `.agents/skills/idea2go-*` | `.agents/idea2go/instructions/*` |
-| Команды `$idea2go-*` в чате | Команды `./idea2go *` в терминале |
-| Файл `.agents/TRANSACTION.json` после сбоя | Тот же механизм восстановления; следующая команда управления завершает транзакцию |
+| `$idea2go-*` chat commands | `./idea2go *` terminal commands |
+| A `.agents/TRANSACTION.json` left after a crash | The same recovery mechanism; the next control command finishes the transaction |
 
-## Ограничения перехода
+## Migration constraints
 
-- Установка create-only: при конфликте путей установщик отказывает без
-  изменений; используйте свежий каталог или удалите старую установку
-  вручную после сохранения документов.
-- Роль VSCode-расширения Idea2Go-Workspace не входила в этот рефакторинг;
-  оно читает те же STATUS/TRACE/документы, но пока отправляет решения в чат
-  Codex прежним способом.
-- Claude не поддерживается (см. [AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md)).
+- Installation is create-only: on a path conflict the installer refuses
+  without changes; use a fresh directory or remove the old installation by
+  hand after saving the documents.
+- The role of the Idea2Go-Workspace VSCode extension was outside this
+  refactoring; it reads the same STATUS/TRACE/documents but still sends
+  decisions into the Codex chat the old way.
+- Claude is not supported (see [AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md)).

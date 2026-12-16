@@ -1,13 +1,13 @@
-# Как добавить новый этап в Idea2Go
+# How to Add a New Stage to Idea2Go
 
-Этот документ описывает добавление этапа `architecture` между `requirements` и `tasks`:
+This document describes adding an `architecture` stage between `requirements` and `tasks`:
 
 ```text
 idea -> requirements -> architecture -> tasks
  EXP       REQ              ARC          TASK
 ```
 
-Переходы состояния остаются прежними:
+State transitions stay the same:
 
 ```text
 locked -> draft --approve--> approved
@@ -15,48 +15,48 @@ locked -> draft --approve--> approved
           +--reject--> draft
 ```
 
-Следующий этап открывается только явной командой `idea2go approve`. Она, как и `idea2go reject`, применяется к этапу из `STATUS.json.currentStage`. Ходы агента никогда не меняют состояние процесса.
+The next stage opens only through the explicit `idea2go approve` command. Like `idea2go reject`, it applies to the stage named by `STATUS.json.currentStage`. Agent turns never change the workflow state.
 
-## 1. Зафиксировать контракт нового этапа
+## 1. Fix the contract of the new stage
 
-До изменения кода нужно определить модель данных и правила трассируемости. В примере используется следующий контракт:
+Before changing code, define the data model and the traceability rules. This example uses the following contract:
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---|
-| ID этапа | `architecture` |
+| Stage ID | `architecture` |
 | Skill | `idea2go-architecture` |
-| Артефакт | `docs/ARCHITECTURE.md` |
-| Шаблон | `templates/architecture.md` |
+| Artifact | `docs/ARCHITECTURE.md` |
+| Template | `templates/architecture.md` |
 | JSON Schema | `schemas/architecture.schema.json` |
-| Префикс сущностей | `ARC` |
-| Предыдущий этап | `requirements` |
-| Следующий этап | `tasks` |
+| Entity prefix | `ARC` |
+| Previous stage | `requirements` |
+| Next stage | `tasks` |
 
-В этом варианте каждая запись `ARC-*` описывает архитектурное решение и ссылается на один или несколько `REQ-*`. Автор задачи указывает только `ARC-*`. При утверждении runtime вычисляет и выводит связанные `REQ-*` и `EXP-*`.
+In this variant, each `ARC-*` record describes an architecture decision and references one or more `REQ-*`. The task author names only `ARC-*`. On approval, the runtime computes and renders the linked `REQ-*` and `EXP-*`.
 
-Граф в `.agents/TRACE.json` должен содержать только связи соседних этапов:
+The graph in `.agents/TRACE.json` must contain only links between adjacent stages:
 
 ```text
 EXP-* -> REQ-* -> ARC-* -> TASK-*
 ```
 
-Прямую связь `REQ-* -> TASK-*` сохранять в `TRACE.json` нельзя: после вставки `architecture` она перестаёт быть связью соседних этапов и будет отклонена `trace-store.mjs`.
+A direct `REQ-* -> TASK-*` link must not be stored in `TRACE.json`: after the `architecture` insertion it is no longer an adjacent-stage link and `trace-store.mjs` will reject it.
 
-> Альтернативный дизайн возможен: задачи могут по-прежнему ссылаться непосредственно на требования, а `architecture` оставаться нетрассируемым документом. Это уже не вставка полноценного этапа в существующий граф, поэтому для такого варианта нужно отдельно определить смысл покрытия и допустимых связей.
+> An alternative design is possible: tasks may keep referencing requirements directly, and `architecture` may stay a non-traceable document. That is no longer an insertion of a full stage into the existing graph, so such a variant needs its own definition of coverage and allowed links.
 
-## 2. Проверить исходное состояние
+## 2. Check the baseline
 
-Перед изменениями запустить полный набор тестов:
+Before any change, run the full test suite:
 
 ```bash
 bun test
 ```
 
-Это контрольная точка: после добавления этапа должны проходить старые, обновлённые и новые тесты.
+This is the checkpoint: after the stage is added, the old, updated, and new tests must all pass.
 
-## 3. Добавить этап в декларативный workflow
+## 3. Add the stage to the declarative workflow
 
-Изменить [`core/workflow/workflow.json`](core/workflow/workflow.json):
+Change [`core/workflow/workflow.json`](../core/workflow/workflow.json):
 
 ```json
 {
@@ -88,15 +88,15 @@ bun test
 }
 ```
 
-Порядок элементов важен. `loadWorkflow()` проверяет, что `nextStage` каждого этапа совпадает со следующим элементом массива. Значения `states` менять не нужно.
+Element order matters. `loadWorkflow()` verifies that each stage's `nextStage` equals the next array element. The `states` values need no change.
 
-Схема [`schemas/workflow.schema.json`](schemas/workflow.schema.json) уже допускает новый этап, путь и префикс, поэтому для этого примера её менять не требуется.
+The [`schemas/workflow.schema.json`](../schemas/workflow.schema.json) schema already accepts the new stage, paths, and prefix, so this example needs no schema change.
 
-## 4. Расширить начальный STATUS.json и его схему
+## 4. Extend the initial STATUS.json and its schema
 
-### 4.1. Начальное состояние
+### 4.1. Initial state
 
-В [`common/config/STATUS.json`](common/config/STATUS.json) добавить `architecture` между `requirements` и `tasks`:
+In [`common/config/STATUS.json`](../common/config/STATUS.json), add `architecture` between `requirements` and `tasks`:
 
 ```json
 "architecture": {
@@ -111,15 +111,15 @@ bun test
 }
 ```
 
-Начальный `currentStage` остаётся `idea`. Начальные состояния всех этапов после `idea` остаются `locked`.
+The initial `currentStage` stays `idea`. The initial states of all stages after `idea` stay `locked`.
 
-### 4.2. Схема STATUS.json
+### 4.2. The STATUS.json schema
 
-В [`schemas/status.schema.json`](schemas/status.schema.json):
+In [`schemas/status.schema.json`](../schemas/status.schema.json):
 
-1. Добавить `"architecture"` в `properties.currentStage.enum`.
-2. Добавить `"architecture"` в `properties.stages.required`.
-3. Добавить в `properties.stages.properties`:
+1. Add `"architecture"` to `properties.currentStage.enum`.
+2. Add `"architecture"` to `properties.stages.required`.
+3. Add to `properties.stages.properties`:
 
 ```json
 "architecture": {
@@ -127,11 +127,11 @@ bun test
 }
 ```
 
-Определение `$defs.stage` менять не требуется: оно уже общее для всех этапов. `identity-registry.mjs` также использует `entityPrefix` из workflow и автоматически сможет хранить `ARC-*`.
+The `$defs.stage` definition needs no change: it is already shared by all stages. `identity-registry.mjs` also reads `entityPrefix` from the workflow, so it can store `ARC-*` automatically.
 
-## 5. Описать модель ARCHITECTURE
+## 5. Describe the ARCHITECTURE model
 
-Создать `schemas/architecture.schema.json`. Минимальная модель для данного примера:
+Create `schemas/architecture.schema.json`. The minimal model for this example:
 
 ```json
 {
@@ -196,16 +196,16 @@ bun test
 }
 ```
 
-Использовать следует только JSON Schema keywords, поддержанные локальным [`schema-validator.mjs`](core/validation/schema-validator.mjs). Приведённая схема использует уже поддерживаемый набор.
+Use only JSON Schema keywords supported by the local [`schema-validator.mjs`](../core/validation/schema-validator.mjs). The schema above uses the already supported set.
 
-## 6. Создать локализованные шаблоны
+## 6. Create localized templates
 
-Создать два файла:
+Create two files:
 
 - `locales/en/templates/architecture.md`;
 - `locales/ru/templates/architecture.md`.
 
-Английский шаблон может выглядеть так:
+The English template can look like this:
 
 ```markdown
 # Architecture
@@ -236,7 +236,7 @@ Explain why this decision satisfies the referenced requirements.
 <!-- IDEA2GO:TRACE:END -->
 ```
 
-Русский шаблон:
+The Russian template:
 
 ```markdown
 # Архитектура
@@ -267,17 +267,17 @@ Explain why this decision satisfies the referenced requirements.
 <!-- IDEA2GO:TRACE:END -->
 ```
 
-Шаблон является частью контракта валидации, а не только примером оформления:
+The template is part of the validation contract, not only a formatting example:
 
-- заголовки первого и второго уровня должны совпадать с локализованным шаблоном;
-- поля каждой записи должны идти в том же порядке;
-- обязательные разделы не могут быть пустыми;
-- в готовом артефакте не должны оставаться `<placeholders>`;
-- шаблон должен содержать хотя бы один корректный прототип `### ARC-001 — ...`.
+- first- and second-level headings must match the localized template;
+- each record's fields must keep the same order;
+- required sections must not be empty;
+- the finished artifact must not keep `<placeholders>`;
+- the template must contain at least one correct `### ARC-001 — ...` prototype.
 
-## 7. Добавить parser для `ARC-*`
+## 7. Add the parser for `ARC-*`
 
-В [`core/validation/artifact-parser.mjs`](core/validation/artifact-parser.mjs) экспортировать новый parser:
+In [`core/validation/artifact-parser.mjs`](../core/validation/artifact-parser.mjs), export the new parser:
 
 ```javascript
 export function parseArchitecture(content, template) {
@@ -308,22 +308,22 @@ export function parseArchitecture(content, template) {
 }
 ```
 
-После этого в [`core/validation/validator.mjs`](core/validation/validator.mjs):
+Then in [`core/validation/validator.mjs`](../core/validation/validator.mjs):
 
-1. Импортировать `parseArchitecture`.
-2. Зарегистрировать функцию в `validateDocument()` под ключом `architecture`. Извлечь ID из `model.architectures`.
-3. Расширить `loadWorkflow()` и проверку настроек этапов в `status-store.mjs`. Добавить локализованные подписи в `messages.json` и генерацию таблицы в `renderGenerated()`.
+1. Import `parseArchitecture`.
+2. Register it in `validateDocument()` under the `architecture` key. Extract IDs from `model.architectures`.
+3. Extend `loadWorkflow()` and the stage-settings checks in `status-store.mjs`. Add localized labels to `messages.json` and table generation to `renderGenerated()`.
 
-## 8. Обновить модель TASKS
+## 8. Update the TASKS model
 
-После вставки нового этапа задачи должны ссылаться на `ARC-*`. При этом полезно сохранить в задаче вычисляемые `REQ-*` и `EXP-*`, чтобы runtime мог проверить полную транзитивную трассировку.
+After the new stage is inserted, tasks must reference `ARC-*`. It is useful to keep the computed `REQ-*` and `EXP-*` in each task so the runtime can verify the full transitive trace.
 
-### 8.1. Схема задач
+### 8.1. The tasks schema
 
-В [`schemas/tasks.schema.json`](schemas/tasks.schema.json):
+In [`schemas/tasks.schema.json`](../schemas/tasks.schema.json):
 
-1. Добавить `"architectures"` в список обязательных полей задачи.
-2. Добавить свойство:
+1. Add `"architectures"` to the required task fields.
+2. Add the property:
 
 ```json
 "architectures": {
@@ -337,11 +337,11 @@ export function parseArchitecture(content, template) {
 }
 ```
 
-Заменить первичное поле `requirements` полем `architectures`. Вычисляемые списки требований и ожиданий хранить только внутри блока runtime.
+Replace the primary `requirements` field with `architectures`. Keep the computed requirement and expectation lists only inside the runtime-generated block.
 
-### 8.2. Шаблоны задач
+### 8.2. Task templates
 
-Заменить `REQ-*` на `ARC-*` в обоих шаблонах задач. Сохранить пустые маркеры.
+Replace `REQ-*` with `ARC-*` in both task templates. Keep the empty markers.
 
 ```markdown
 **Implements Architecture:**
@@ -352,37 +352,37 @@ export function parseArchitecture(content, template) {
 <!-- IDEA2GO:EXPECTATIONS:END -->
 ```
 
-### 8.3. Parser задач
+### 8.3. The tasks parser
 
-В `parseTasks()` читать ID `ARC-*` из первого поля. Проверять положение пустого блока. При утверждении заполнить блок через `renderGenerated()`.
+In `parseTasks()`, read `ARC-*` IDs from the first field. Check the position of the empty block. On approval, fill the block through `renderGenerated()`.
 
-## 9. Расширить детерминированную трассируемость
+## 9. Extend the deterministic traceability
 
-Это основная недекларативная часть изменения. [`core/traceability/traceability.mjs`](core/traceability/traceability.mjs) сейчас знает только модели IDEA, REQUIREMENTS и TASKS.
+This is the main non-declarative part of the change. [`core/traceability/traceability.mjs`](../core/traceability/traceability.mjs) currently knows only the IDEA, REQUIREMENTS, and TASKS models.
 
-### 9.1. Валидация
+### 9.1. Validation
 
-Расширить `validateTraceability()` параметром `architecture` и проверять:
+Extend `validateTraceability()` with an `architecture` parameter and check:
 
-1. ID `ARC-*` уникальны.
-2. Каждый `architecture.requirements[]` указывает на существующий `REQ-*`.
-3. Каждый `REQ-*` покрыт хотя бы одним `ARC-*`.
-4. Каждый `task.architectures[]` указывает на существующий `ARC-*`.
-5. Для каждой задачи множество `requirements` точно равно объединению требований всех связанных `ARC-*`.
-6. Для каждой задачи множество `expectations` точно равно объединению ожиданий всех вычисленных `REQ-*`.
-7. Каждый `ARC-*` реализуется хотя бы одной задачей.
+1. `ARC-*` IDs are unique.
+2. Every `architecture.requirements[]` entry points to an existing `REQ-*`.
+3. Every `REQ-*` is covered by at least one `ARC-*`.
+4. Every `task.architectures[]` entry points to an existing `ARC-*`.
+5. For each task, the `requirements` set equals exactly the union of the requirements of all linked `ARC-*`.
+6. For each task, the `expectations` set equals exactly the union of the expectations of all computed `REQ-*`.
+7. Every `ARC-*` is implemented by at least one task.
 
-Для новых нарушений лучше добавить отдельные коды `IDEA2GO-TRACE-*`, чтобы тесты могли различать висячую ссылку, неправильное транзитивное множество и отсутствие покрытия.
+Add separate `IDEA2GO-TRACE-*` codes for the new violations so tests can tell a dangling link, a wrong transitive set, and missing coverage apart.
 
-Проверки должны быть поэтапными:
+The checks must be stage-aware:
 
-- при approve `requirements` архитектуры ещё нет, поэтому проверяются только `EXP → REQ`;
-- при approve `architecture` проверяются `EXP → REQ → ARC` и покрытие требований;
-- при approve `tasks` проверяется весь граф `EXP → REQ → ARC → TASK`.
+- approving `requirements` happens before any architecture exists, so only `EXP → REQ` is checked;
+- approving `architecture` checks `EXP → REQ → ARC` and requirement coverage;
+- approving `tasks` checks the full `EXP → REQ → ARC → TASK` graph.
 
-### 9.2. Ссылки для TRACE.json
+### 9.2. Links for TRACE.json
 
-Изменить `buildTraceabilityLinks()` так, чтобы он возвращал только соседние рёбра:
+Change `buildTraceabilityLinks()` so it returns only adjacent edges:
 
 ```javascript
 for (const architectureItem of architecture?.architectures ?? []) {
@@ -398,9 +398,9 @@ for (const task of tasks?.tasks ?? []) {
 }
 ```
 
-Существующая генерация `EXP-* -> REQ-*` остаётся. Генерацию `REQ-* -> TASK-*` нужно удалить.
+The existing `EXP-* -> REQ-*` generation stays. The `REQ-* -> TASK-*` generation must be removed.
 
-[`core/storage/trace-store.mjs`](core/storage/trace-store.mjs) строит разрешённые пары префиксов из соседних элементов workflow, поэтому после изменения workflow он автоматически разрешит:
+[`core/storage/trace-store.mjs`](../core/storage/trace-store.mjs) builds the allowed prefix pairs from adjacent workflow elements, so after the workflow change it will automatically allow:
 
 ```text
 EXP -> REQ
@@ -408,11 +408,11 @@ REQ -> ARC
 ARC -> TASK
 ```
 
-Схему [`schemas/trace.schema.json`](schemas/trace.schema.json) менять не требуется: её шаблон ID уже допускает `ARC-*`.
+The [`schemas/trace.schema.json`](../schemas/trace.schema.json) schema needs no change: its ID pattern already accepts `ARC-*`.
 
-### 9.3. Представление графа
+### 9.3. Graph representation
 
-Обновить `buildTraceabilityGraph()` и `formatTraceabilityGraph()`, если они остаются частью публичного runtime API. Итоговая вложенность должна отражать четыре уровня:
+Update `buildTraceabilityGraph()` and `formatTraceabilityGraph()` if they stay part of the public runtime API. The final nesting must show four levels:
 
 ```text
 EXP-001
@@ -421,22 +421,22 @@ EXP-001
           -> TASK-001
 ```
 
-### 9.4. Подключение в validator
+### 9.4. Wiring into the validator
 
-В [`core/validation/validator.mjs`](core/validation/validator.mjs) передавать `models.architecture` в проверку прямых ссылок и генерацию блоков. В `approvedLinks()` учитывать только утверждённые этапы. При пересмотре очищать вычисленные блоки в общей транзакции с STATUS и TRACE.
+In [`core/validation/validator.mjs`](../core/validation/validator.mjs), pass `models.architecture` into the direct-reference checks and block generation. In `approvedLinks()`, count only approved stages. On reopening, clear the computed blocks in the same transaction with STATUS and TRACE.
 
-## 10. Добавить инструкцию этапа для двух локалей
+## 10. Add the stage instructions for both locales
 
-Создать:
+Create:
 
 ```text
 locales/en/instructions/architecture.md
 locales/ru/instructions/architecture.md
 ```
 
-Инструкции не зависят от агента: оркестратор передаёт их каждому адаптеру единым сообщением. Установленные копии находятся в `.agents/idea2go/instructions/`, остальные ресурсы — рядом в `.agents/idea2go/`.
+The instructions are agent-neutral: the orchestrator delivers them to every adapter in one message. Installed copies live in `.agents/idea2go/instructions/`, the remaining resources next to them in `.agents/idea2go/`.
 
-Сохранить структуру существующих инструкций этапов, включая маркеры пользовательского блока:
+Keep the structure of the existing stage instructions, including the user-editable block markers:
 
 ```markdown
 <!-- USER-EDITABLE:START -->
@@ -444,99 +444,99 @@ locales/ru/instructions/architecture.md
 <!-- USER-EDITABLE:END -->
 ```
 
-Installer-тесты проверяют наличие этих маркеров у каждой инструкции этапа.
+Installer tests check these markers in every stage instruction.
 
-Инструкция должна явно требовать:
+The instruction must explicitly require:
 
-1. Прочитать блок `[Idea2Go stage context]` в сообщении оркестратора.
-2. Проверить `Stage: architecture (draft)`.
-3. Проверить, что подтверждённые документы предыдущих этапов присутствуют в рабочем каталоге.
-4. Прочитать канонический шаблон из `templates/architecture.md`.
-5. Сохранить существующие стабильные `ARC-*`, не перенумеровывать их и не переиспользовать известные удалённые ID. Пропуски допустимы; новые номера должны превышать и `maxIssued` из контекста этапа. Runtime запрещает повторное использование зарегистрированных `retiredIds`, но не хранит полную историю удаления и повторного использования ID до первого утверждения и не гарантирует детерминированную проверку такой истории.
-6. Связать каждое архитектурное решение с существующими `REQ-*` и обеспечить покрытие всех требований.
-7. Записывать только артефакт, названный в контексте этапа (`docs/ARCHITECTURE.md`).
-8. Не менять шаблон, предыдущие артефакты, `docs/TASKS.md`, состояние процесса и что-либо вне рабочего каталога.
-9. Не менять состояние процесса и не выводить подтверждение из разговора; вопросы задавать обычным текстом и завершать ход.
-10. В результате напоминать пользователю о командах `idea2go approve` и `idea2go reject`.
+1. Reading the `[Idea2Go stage context]` block in the orchestrator message.
+2. Checking `Stage: architecture (draft)`.
+3. Checking that the approved upstream documents are present in the working directory.
+4. Reading the canonical template from `templates/architecture.md`.
+5. Keeping existing stable `ARC-*` IDs, never renumbering them, and never reusing known deleted IDs. Gaps are allowed; new numbers must exceed `maxIssued` from the stage context. The runtime forbids reuse of registered `retiredIds`, but it keeps no full history of ID deletion and reuse before the first approval and does not guarantee deterministic detection of that history.
+6. Linking every architecture decision to existing `REQ-*` and covering all requirements.
+7. Writing only the artifact named in the stage context (`docs/ARCHITECTURE.md`).
+8. Never changing the template, previous artifacts, `docs/TASKS.md`, the workflow state, or anything outside the working directory.
+9. Never changing the workflow state and never inferring approval from the conversation; asking questions as plain text and ending the turn.
+10. Reminding the user about the `idea2go approve` and `idea2go reject` commands in the result.
 
-Агентные skills, hook-интерфейсы и metadata-файлы больше не существуют: ничего аналогичного создавать не нужно.
+Agent skills, hook interfaces, and metadata files no longer exist: nothing of the kind is needed.
 
-## 11. Обновить соседние инструкции
+## 11. Update the neighboring instructions
 
-Изменить `tasks.md` в обеих локалях:
+Change `tasks.md` in both locales:
 
-- предусловия должны требовать `docs/ARCHITECTURE.md` среди подтверждённых документов предыдущих этапов;
-- задачи должны ссылаться на `ARC-*` и содержать пустые маркеры для результатов runtime;
-- все `ARC-*` должны быть покрыты задачами;
-- запрет на изменение предыдущих артефактов должен включать `docs/ARCHITECTURE.md`.
+- the preconditions must require `docs/ARCHITECTURE.md` among the approved upstream documents;
+- tasks must reference `ARC-*` and keep the empty runtime markers;
+- all `ARC-*` must be covered by tasks;
+- the prohibition on changing previous artifacts must include `docs/ARCHITECTURE.md`.
 
-В `requirements.md` желательно явно запретить создание `ARCHITECTURE.md`, так же как сейчас запрещено преждевременное создание задач. Это не заменяет изолированный рабочий каталог, но делает инструкции согласованными.
+In `requirements.md`, it is desirable to forbid the premature creation of `ARCHITECTURE.md` explicitly, as the premature creation of tasks is forbidden now. This does not replace the isolated working directory, but it keeps the instructions consistent.
 
-Инструкции этапа `idea` менять необязательно, если их текст не перечисляет все последующие этапы. Любые такие перечисления нужно обновить.
+The `idea` stage instructions need no change unless their text lists all later stages. Update any such lists.
 
-## 12. Обновить CLI, оркестратор и установочную справку
+## 12. Update the CLI, the orchestrator, and the installer help
 
-### 12.1. Разбор команд
+### 12.1. Command parsing
 
-`idea2go approve` и `idea2go reject` без аргумента используют `STATUS.json.currentStage`. Аргумент `idea2go reject <stage>` открывает указанный approved-этап для пересмотра, поэтому добавить `architecture` в `REOPEN_STAGES` в [`cli/args.mjs`](cli/args.mjs) и в сообщения об использовании. Approve по-прежнему не принимает аргументов. Тесты контроллера должны подтвердить последовательное утверждение всех четырёх этапов и пересмотр `architecture`: последующие этапы блокируются, история ID сохраняется, approvalDigest очищается, связи с ними удаляются из TRACE.
+`idea2go approve` and `idea2go reject` without an argument use `STATUS.json.currentStage`. The `idea2go reject <stage>` argument reopens the named approved stage, so add `architecture` to `REOPEN_STAGES` in [`cli/args.mjs`](../cli/args.mjs) and to the usage messages. Approve still takes no arguments. Controller tests must confirm the sequential approval of all four stages and the reopening of `architecture`: later stages lock, ID history stays, approval digests are cleared, and their links are removed from TRACE.
 
-### 12.2. Установка, манифест дистрибутива и справка
+### 12.2. Installer, distribution manifest, and help
 
-Обновить:
+Update:
 
-- [`installer-lib.mjs`](installer-lib.mjs): проверить, что копирование набора `locales/<locale>/instructions` переносит новый файл автоматически (отдельных списков нет);
-- [`package.json`](package.json): release-версию пакета;
-- [`install.mjs`](install.mjs): последовательности этапов в post-install help;
-- [`README.md`](README.md): возможности, порядок работы и граф префиксов;
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): количество этапов, таблицу артефактов, data flow, traceability и известные ограничения.
+- [`installer-lib.mjs`](../installer-lib.mjs): verify that copying the `locales/<locale>/instructions` set carries the new file automatically (there are no separate lists);
+- [`package.json`](../package.json): the package release version;
+- [`install.mjs`](../install.mjs): the stage sequences in the post-install help;
+- [`README.md`](../README.md): features, the work order, and the prefix graph;
+- [`docs/ARCHITECTURE.md`](ARCHITECTURE.md): the stage count, the artifact table, the data flow, traceability, and the known constraints.
 
-Добавить заголовки таблиц и подписи вычисляемых полей в обе локали `messages/messages.json`.
+Add table headers and computed-field captions to both locales of `messages/messages.json`.
 
-## 13. Что должно заработать без изменения runtime-кода
+## 13. What must work without runtime code changes
 
-После корректного обновления workflow следующие компоненты уже являются общими:
+After a correct workflow update, the following components are already generic:
 
-| Компонент | Почему изменение не требуется |
+| Component | Why no change is needed |
 |---|---|
-| `core/workflow/state-machine.mjs` | При `approve` читает `workflowStage.nextStage`. |
-| `core/workflow/controller.mjs` | Находит этапы по workflow. При пересмотре очищает блоки утративших утверждение документов. |
-| `orchestrator/orchestrator.mjs` | Разрешает сохранить только `artifact` текущего draft-этапа; контекст этапа строится по workflow. |
-| `core/traceability/identity-registry.mjs` | Проверяет ID по `entityPrefix` текущего этапа. |
-| `core/storage/trace-store.mjs` | Вычисляет допустимые пары соседних префиксов из workflow. |
-| `schemas/workflow.schema.json` | Уже принимает произвольный корректный stage ID, skill, пути и префикс. |
-| `schemas/trace.schema.json` | Уже принимает любой префикс вида `[A-Z][A-Z0-9]*`. |
-| `installer-lib.mjs` | Копирует новые schemas/workflow/templates и инструкции целиком в `.agents/idea2go`. |
-| адаптеры | Не зависят от набора этапов: контекст приходит из request. |
+| `core/workflow/state-machine.mjs` | On `approve` it reads `workflowStage.nextStage`. |
+| `core/workflow/controller.mjs` | Finds stages through the workflow. On reopening, it clears the generated blocks of documents that lost approval. |
+| `orchestrator/orchestrator.mjs` | Saves only the current draft stage's `artifact`; the stage context is built from the workflow. |
+| `core/traceability/identity-registry.mjs` | Validates IDs against the stage's `entityPrefix`. |
+| `core/storage/trace-store.mjs` | Builds allowed adjacent prefix pairs from the workflow. |
+| `schemas/workflow.schema.json` | Already accepts any valid stage ID, skill, paths, and prefix. |
+| `schemas/trace.schema.json` | Already accepts any prefix of the form `[A-Z][A-Z0-9]*`. |
+| `installer-lib.mjs` | Copies the new schemas/workflow/templates and instructions wholesale into `.agents/idea2go`. |
+| adapters | Do not depend on the stage set: the context arrives in the request. |
 
-Изменять эти компоненты нужно только если новый этап требует иной логики перехода, отдельной политики записи или несоседних trace-связей.
+Change these components only if the new stage needs different transition logic, a separate write policy, or non-adjacent trace links.
 
-## 14. Обновить тестовые fixtures и тесты
+## 14. Update test fixtures and tests
 
 ### 14.1. Fixtures
 
-В [`tests/helpers.mjs`](tests/helpers.mjs):
+In [`tests/helpers.mjs`](../tests/helpers.mjs):
 
-- добавить `VALID_ARCHITECTURE_EN` с `ARC-001 -> REQ-001`;
-- обновить `VALID_TASKS_EN`: добавить `ARC-001` и пустые блоки. После утверждения проверить `REQ-001` и `EXP-001`;
-- добавить русскую fixture, если новый parser проверяется через русскую локаль.
+- add `VALID_ARCHITECTURE_EN` with `ARC-001 -> REQ-001`;
+- update `VALID_TASKS_EN`: add `ARC-001` and the empty blocks. After approval, verify `REQ-001` and `EXP-001`;
+- add a Russian fixture if the new parser is checked through the Russian locale.
 
-### 14.2. Обязательные тестовые сценарии
+### 14.2. Mandatory test scenarios
 
-Обновить или добавить проверки:
+Update or add checks:
 
-| Файл | Что проверить |
+| File | What to verify |
 |---|---|
-| `tests/unit/args.test.mjs` | `approve` без аргумента; `reject` принимает один допустимый этап для пересмотра, неизвестные этапы отклоняются. Approve с аргументом отклоняется. |
-| `tests/unit/state-machine.test.mjs` | Approval `requirements` открывает только `architecture`; approval `architecture` открывает только `tasks`. |
-| `tests/unit/status-store.test.mjs` | STATUS.json без `architecture` отклоняется; допустимые состояния четырёх этапов принимаются. |
-| `tests/unit/traceability.test.mjs` | Полный граф `EXP → REQ → ARC → TASK`, висячие ссылки, неверные транзитивные множества и отсутствие покрытия. |
-| `tests/unit/trace-store.test.mjs` | `REQ → ARC` и `ARC → TASK` разрешены; `REQ → TASK` и `EXP → ARC` отклоняются. |
-| `tests/unit/controller.test.mjs` | Полный happy path, approve/reject `architecture`, approval digest и сохранение только утверждённых ссылок после reject. |
-| `tests/unit/installer.test.mjs` | Оба locale-варианта содержат новую инструкцию и template. |
-| `tests/integration/mock-agent.test.mjs` | Полный цикл из четырёх этапов через mock-агента; попытка сохранить чужой артефакт отклоняется оркестратором. |
-| `tests/unit/install-script.test.mjs` | Post-install help показывает `idea -> requirements -> architecture -> tasks`. |
+| `tests/unit/args.test.mjs` | `approve` without an argument; `reject` accepts one allowed stage to reopen; unknown stages are rejected. Approve with an argument is rejected. |
+| `tests/unit/state-machine.test.mjs` | Approving `requirements` opens only `architecture`; approving `architecture` opens only `tasks`. |
+| `tests/unit/status-store.test.mjs` | A STATUS.json without `architecture` is rejected; valid four-stage states are accepted. |
+| `tests/unit/traceability.test.mjs` | The full `EXP → REQ → ARC → TASK` graph, dangling links, wrong transitive sets, and missing coverage. |
+| `tests/unit/trace-store.test.mjs` | `REQ → ARC` and `ARC → TASK` are allowed; `REQ → TASK` and `EXP → ARC` are rejected. |
+| `tests/unit/controller.test.mjs` | The full happy path, approve/reject of `architecture`, approval digests, and storage of only approved links after a reject. |
+| `tests/unit/installer.test.mjs` | Both locale variants contain the new instruction and template. |
+| `tests/integration/mock-agent.test.mjs` | The full four-stage cycle through the mock agent; an attempt to save a foreign artifact is rejected by the orchestrator. |
+| `tests/unit/install-script.test.mjs` | The post-install help shows `idea -> requirements -> architecture -> tasks`. |
 
-Полный успешный проход теперь содержит четыре смены состояния:
+A full successful pass now contains four state changes:
 
 ```text
 idea2go approve  # idea
@@ -545,7 +545,7 @@ idea2go approve  # architecture
 idea2go approve  # tasks
 ```
 
-Ожидаемый итог:
+Expected result:
 
 ```json
 {
@@ -560,9 +560,9 @@ idea2go approve  # tasks
 }
 ```
 
-Поле `states` выше показано сокращённо для проверки; фактический `.agents/STATUS.json` сохраняет состояния внутри `stages.<id>.state`, пути внутри `stages.<id>.artifact` и registries.
+The `states` field above is shown abbreviated for the check; the real `.agents/STATUS.json` keeps states inside `stages.<id>.state`, paths inside `stages.<id>.artifact`, and the registries.
 
-После approve `tasks` ожидаемые связи в `.agents/TRACE.json`:
+After approving `tasks`, the expected links in `.agents/TRACE.json`:
 
 ```json
 {
@@ -575,43 +575,43 @@ idea2go approve  # tasks
 }
 ```
 
-Такой порядок соответствует сортировке по префиксу и номеру в `buildTraceabilityLinks()`. Проверка сохранённого графа не зависит от порядка элементов.
+This order matches the prefix-and-number sort in `buildTraceabilityLinks()`. The stored-graph check does not depend on element order.
 
-## 15. Проверить результат
+## 15. Verify the result
 
-Запустить:
+Run:
 
 ```bash
 bun test
 ```
 
-Добавить новые файлы в Git tracking, учесть удалённые файлы в индексе и обновить `bun run manifest:update` из итогового дерева. В манифесте не должно быть plugin manifest или marketplace. Повторить `bun test` после генерации манифеста.
+Add the new files to Git tracking, record the deleted files in the index, and run `bun run manifest:update` from the final tree. The manifest must not contain a plugin manifest or marketplace. Run `bun test` again after generating the manifest.
 
-Затем проверить, что не остались устаревшие списки и связи:
+Then check that no stale lists and links remain:
 
 ```bash
-rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \
+rg -n 'idea -> requirements -> tasks|EXP.*REQ.*TASK|REQ-001.*TASK-001' \\
   README.md docs install.mjs locales tests core
 ```
 
-Каждое совпадение нужно просмотреть вручную: некоторые упоминания могут быть частью исторического теста или объяснения, но пользовательская документация и ожидаемые trace-рёбра должны отражать новый порядок.
+Review every hit manually: some mentions may belong to a historical test or an explanation, but the user documentation and the expected trace edges must show the new order.
 
-Критерии готовности:
+Completion criteria:
 
-- свежая установка создаёт STATUS.json с четырьмя этапами и путями к их артефактам;
-- `idea2go approve` при `currentStage === "requirements"` открывает `architecture`, а не `tasks`;
-- оркестратор сохраняет в проект только `docs/ARCHITECTURE.md` во время `architecture.draft`;
-- approve архитектуры проверяет schema, `REQ-*` ссылки, стабильность `ARC-*` и покрытие требований;
-- approval архитектуры замораживает `ARCHITECTURE.md` и открывает `tasks`;
-- approve задач проверяет полный транзитивный граф;
-- `TRACE.json` содержит только соседние рёбра;
-- английская и русская установки содержат одинаковый runtime и локализованные инструкции/template;
-- все unit, contract, integration и installer-тесты проходят.
+- a fresh installation creates STATUS.json with four stages and their artifact paths;
+- `idea2go approve` with `currentStage === "requirements"` opens `architecture`, not `tasks`;
+- the orchestrator saves only `docs/ARCHITECTURE.md` into the project while `architecture` is in draft;
+- approving the architecture checks the schema, the `REQ-*` links, `ARC-*` stability, and requirement coverage;
+- architecture approval freezes `ARCHITECTURE.md` and unlocks `tasks`;
+- approving tasks checks the full transitive graph;
+- `TRACE.json` contains only adjacent edges;
+- the English and Russian installations contain the same runtime and localized instructions/templates;
+- all unit, contract, integration, and installer tests pass.
 
-## 16. Учесть уже установленные проекты
+## 16. Account for already installed projects
 
-Эта инструкция непосредственно покрывает исходники набора и **новые установки**. Установщик работает в режиме create-only и не перезаписывает собственные установленные пути.
+This instruction covers the kit sources and **new installations** directly. The installer is create-only and does not overwrite its own installed paths.
 
-Не заменять `workflow.json` в установленном проекте. В его `.agents/STATUS.json` нет этапа `architecture`, поэтому проверка структуры завершится ошибкой.
+Do not replace `workflow.json` in an installed project. Its `.agents/STATUS.json` has no `architecture` stage, so the structure check will fail.
 
-Проверять новую установку в отдельном временном проекте: `./install.sh --agent mock` не требует никакого реального CLI, а mock-агент проводит полный цикл без платных API. Для реальных агентов установите их обычным способом и выполните `./idea2go doctor`.
+Test the new installation in a separate temporary project: `./install.sh --agent mock` needs no real CLI, and the mock agent runs the full cycle without paid APIs. For real agents, install them the usual way and run `./idea2go doctor`.
