@@ -16,6 +16,7 @@
 //   events       JSONL events emitted before the result
 //   result       overrides of the result event (null: no result event)
 //   noTerminalReason   emit the result without terminal_reason
+//   noIsError    emit the result without is_error
 //   exitCode     process exit code (default 0)
 //   stdout       replaces the whole stdout stream (raw text)
 //   stderr       more stderr lines
@@ -173,6 +174,7 @@ if (scenario.result !== null) {
     usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [], ...scenario.result
   };
   if (scenario.noTerminalReason === true) delete result.terminal_reason;
+  if (scenario.noIsError === true) delete result.is_error;
   emit(result);
 }
 process.stderr.write(scenario.stderr ?? "");

@@ -485,6 +485,29 @@ test("QWEN-REQ-008: CLI failures become normalized errors", async () => {
   }
 });
 
+test("DEF-001: the terminal result must state its outcome as a boolean is_error", async () => {
+  const fx = await fixture();
+  const instance = await adapter(fx);
+
+  // false: validation continues.
+  await fx.scenario({ result: { is_error: false } });
+  assert.equal((await turn(instance, fx)).content, "done");
+
+  // true: the existing error classification of a failed turn.
+  await fx.scenario({ result: { is_error: true, terminal_reason: "api_error",
+    error: { message: "[API Error: 500 Internal]" } }, exitCode: 1 });
+  await failure(turn(instance, fx), "IDEA2GO-AGENT-003",
+    /turn failed \(api_error: the model API returned an error\): \[API Error: 500 Internal\]/u);
+
+  // Missing and every non-boolean value are a malformed result, including
+  // the ones that look like a success.
+  for (const value of [undefined, null, "false", "true", 0, 1]) {
+    await fx.scenario(value === undefined ? { noIsError: true } : { result: { is_error: value } });
+    await failure(turn(instance, fx), "IDEA2GO-AGENT-003",
+      new RegExp(`malformed result event: is_error must be a boolean, got ${JSON.stringify(value)}`));
+  }
+});
+
 test("QWEN-REQ-006: Qwen configuration in the workspace is removed before a turn", async () => {
   const fx = await fixture();
   const instance = await adapter(fx);

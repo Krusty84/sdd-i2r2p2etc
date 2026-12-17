@@ -50,7 +50,7 @@
     },
     {
       "path": "adapters/qwen-code/adapter.mjs",
-      "sha256": "7a902972007c1284054a3d22e278d238223551aca18a03515ff34ce8a1f12ef2"
+      "sha256": "d348c7cc8a62d5418d9b46e7279d71b8acee384d4f70b1260cefc092a825d874"
     },
     {
       "path": "adapters/qwen-code/launcher.mjs",
@@ -342,11 +342,11 @@
     },
     {
       "path": "tests/contract/qwen-code-adapter.test.mjs",
-      "sha256": "28148c9419ba979b2c39dd714968d8cd2d8b9534dbae0f0a3e94669ddb81f20e"
+      "sha256": "0bc19a12aac869e471759715d41b8a1725438f6330a6c3dacdd8f570c85f8fac"
     },
     {
       "path": "tests/fixtures/fake-qwen.mjs",
-      "sha256": "86cba5697e18a8ab0849c38886d4db85b4054f5edacaaa5eef33aaa6dd85d8c5"
+      "sha256": "914b78b49e61ecb481c462c1aab0ab626a7dde173a5fa31a138727e92085277b"
     },
     {
       "path": "tests/helpers.mjs",
@@ -358,7 +358,7 @@
     },
     {
       "path": "tests/integration/qwen-code-agent.test.mjs",
-      "sha256": "81c55b32c3fb53899c15ffc30e9c91ee84d6b7aff6d263de3822201122081b13"
+      "sha256": "a873f7d69a879d585ddca75f2bedf0609e108cf8952815f3db2c08c1ab0af50a"
     },
     {
       "path": "tests/unit/artifact-fill.test.mjs",

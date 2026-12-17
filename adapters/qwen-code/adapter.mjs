@@ -425,6 +425,11 @@ export default class QwenCodeAdapter extends AgentAdapter {
       const reason = result.terminal_reason ?? "execution_error";
       throw new AgentError("IDEA2GO-AGENT-003",
         `Qwen Code turn failed (${reason}: ${FAILED_REASONS[reason] ?? UNCLASSIFIED_REASON}): ${detail}`);
+    } else if (result.is_error !== false) {
+      // The outcome must be stated, not inferred: a missing or non-boolean
+      // is_error is a malformed terminal result, never a success.
+      throw new AgentError("IDEA2GO-AGENT-003",
+        `Qwen Code produced a malformed result event: is_error must be a boolean, got ${JSON.stringify(result.is_error)}.`);
     }
     if (result.terminal_reason !== "completed") {
       const reason = result.terminal_reason;

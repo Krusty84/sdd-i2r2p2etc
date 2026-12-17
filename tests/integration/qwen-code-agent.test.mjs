@@ -89,6 +89,9 @@ test("QWEN-TST-013: a draft is not imported after an unsuccessful turn", async (
     [{ write: draft, result: null }, "IDEA2GO-AGENT-003"],
     [{ write: draft, result: { is_error: true, terminal_reason: "api_error", error: { message: "[API Error: 503]" } }, exitCode: 1 }, "IDEA2GO-AGENT-003"],
     [{ write: draft, result: { terminal_reason: "max_tokens" } }, "IDEA2GO-AGENT-003"],
+    // Malformed terminal output: a missing or non-boolean is_error.
+    [{ write: draft, noIsError: true }, "IDEA2GO-AGENT-003"],
+    [{ write: draft, result: { is_error: "false" } }, "IDEA2GO-AGENT-003"],
     [{ write: draft, init: { permission_mode: "yolo" }, hangMs: 1500 }, "IDEA2GO-SECURITY-001"],
     [{ write: draft, hangMs: 60000 }, "IDEA2GO-AGENT-005"]
   ]) {
