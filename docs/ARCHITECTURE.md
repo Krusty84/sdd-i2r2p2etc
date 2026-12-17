@@ -42,7 +42,7 @@ Orchestrator --> Files : saves the validated draft
 | Core | [core/](../core/) | State machine, decision controller, validator, traceability, ID registries, transactions. Independent of agents. |
 | Orchestrator | [orchestrator/](../orchestrator/) | Agent session lifecycle, stage context, isolated workspaces, the Bun.spawn transport, draft saving. |
 | Adapter contract and registry | [adapters/contract.mjs](../adapters/contract.mjs), [adapters/registry.mjs](../adapters/registry.mjs) | The agent program contract and loading of trusted adapters. |
-| Adapters | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | All CLI-specific facts of each agent: arguments, output parsing, sessions, permissions. |
+| Adapters | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/qwen-code/](../adapters/qwen-code/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | All CLI-specific facts of each agent: arguments, output parsing, sessions, permissions. |
 | CLI | [cli/args.mjs](../cli/args.mjs), [cli/idea2go.mjs](../cli/idea2go.mjs) | The init/start/status/validate/approve/reject/agents/doctor commands and the interactive mode. |
 | Schemas | [schemas/](../schemas/) | JSON schemas for artifacts, STATUS, TRACE, the workflow, and agent messages. |
 | Locales | [locales/{en,ru}/](../locales/) | messages, templates, stage instructions. |
@@ -133,8 +133,9 @@ second byte comparison (`readProject`).
 ```
 
 `.codex/` directories and agent skills are not installed. Supported agents:
-codex, opencode, deepseek-harness, zcode; mock is for tests. Capabilities and
-limitations of each are in [AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md);
+codex, opencode, deepseek-harness, qwen-code, zcode; mock is for tests.
+Capabilities and limitations of each are in
+[AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md);
 the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
 
 ## External dependencies
@@ -147,9 +148,10 @@ the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
 
 - `bun run test:unit` — core, installer, CLI arguments, messages, instructions.
 - `bun run test:contract` — the adapter contract (registry, capabilities,
-  configuration, scripted turns).
+  configuration, scripted turns), and each adapter against its fake CLI.
 - `bun run test:integration` — the full cycle through the mock agent, agent
-  switching, CLI crashes, timeouts, corrupted sessions, write races.
+  switching, CLI crashes, timeouts, corrupted sessions, write races; the
+  installed kit with the Qwen Code adapter and its fake CLI.
 - Tests contact no paid API.
 
 ## Known constraints
@@ -160,5 +162,12 @@ the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
   with a perimeter — see [SECURITY_MODEL.md](SECURITY_MODEL.md).
 - ZCode headless has no stable output schema or session resume: its adapter
   runs with `structuredOutput: false`, `sessionResume: false`.
+- Qwen Code runs only inside a filesystem sandbox: the built-in Seatbelt
+  sandbox on macOS, `tools.executionSandbox` (user settings) on Linux.
+  Without a sandbox its adapter starts no turn. Its adapter also verifies
+  the effective permission mode and the tool list before the model runs, and
+  starts the CLI through `adapters/qwen-code/launcher.mjs` so that a cancel
+  stops the sandboxed process. Internet search is not available with Qwen
+  Code (`web_search` is removed by the mandatory `--safe-mode`).
 - Idea2Go-Workspace (VSCode) reads the same data, but orchestrator
   integration is future work.

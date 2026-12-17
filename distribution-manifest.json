@@ -45,6 +45,22 @@
       "sha256": "b1827d4dcd5b62a4e33ae066390eb471544aae596b7f4850d2155fabbe2235c8"
     },
     {
+      "path": "adapters/qwen-code/README.md",
+      "sha256": "8d455eb46dec339c9593a7fc4774ed4b86c21a4231545d336790657461c41937"
+    },
+    {
+      "path": "adapters/qwen-code/adapter.mjs",
+      "sha256": "7a902972007c1284054a3d22e278d238223551aca18a03515ff34ce8a1f12ef2"
+    },
+    {
+      "path": "adapters/qwen-code/launcher.mjs",
+      "sha256": "64d520078f0eaa764ef186d66e705e4e0c85d30d9adb57cceb2155e6aea78420"
+    },
+    {
+      "path": "adapters/qwen-code/manifest.json",
+      "sha256": "4140925d8a4e1ae540cb47762f62854c2bfec4a96fdfa592cd2e85c0b4ad7d98"
+    },
+    {
       "path": "adapters/registry.mjs",
       "sha256": "1ba3dd50967dccab1fc65631a697e6c299a8c9d5f87eb86b75e7dec1ec325ed3"
     },
@@ -146,11 +162,11 @@
     },
     {
       "path": "docs/AGENT_COMPATIBILITY.md",
-      "sha256": "054d4c026202c48e0f768eba3e89a3a81e78e2df419a00b37c37e3b5ba499d1f"
+      "sha256": "6771784960838b9d241c8fd3cfe3fc8d15ec39bfd6453b7d9823c8fe54f74270"
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "sha256": "6b564419e5df211f4b50133361c6eecc571ebb42ffe07d920fd187bd9b64c073"
+      "sha256": "bf08703ef07e7181b09d9dd0846ea937f0027062fc6997a5216fd57ae863b7d5"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_AGENT.md",
@@ -166,19 +182,35 @@
     },
     {
       "path": "docs/MIGRATION.md",
-      "sha256": "669347a45cbd982946c6f6ca4eec815ffa8c590757e94dc42bc8c3168575467f"
+      "sha256": "6f339e500f9a9aae9d075f885c8ed21d77e29ec9e0e79471407f0e637a7d1a74"
     },
     {
       "path": "docs/SECURITY_MODEL.md",
-      "sha256": "6d46c3e84a801b9c07481e83a69ec9b73df50771960bed53949ae579253aa4e6"
+      "sha256": "9a47e4b6058145909335f1b1aa684fb188688544d29877acf8bf0d7c9a786f9f"
     },
     {
       "path": "docs/adr/0001-external-orchestrator-adapter-contract.md",
       "sha256": "df7fdd987e63fb2e77bd077e0406e9119818907168d202dfacdc9e7ce438ad18"
     },
     {
+      "path": "docs/adr/0002-transactional-decision-journal-and-recovery.md",
+      "sha256": "7acd4377388010e53912b2a3cd3e0351eb7a4ec54132444c7eca16ddb84f9a2c"
+    },
+    {
+      "path": "docs/adr/0003-forbid-full-access-agent-modes.md",
+      "sha256": "72492ec5167ae03b65ea81f33dec24591771a3e44e2f5f1d68552758edb668ce"
+    },
+    {
+      "path": "docs/adr/0004-create-only-staged-installation.md",
+      "sha256": "997424a5aaef412cd65854cfdbd161939ed10dcfeec9aeab0c856cc25de0873f"
+    },
+    {
+      "path": "docs/adr/0005-remove-schema-version-fields.md",
+      "sha256": "291f16e267ddc15497d1c1b2513473e607c2796132c47c1cde371bcdfdd3d4fe"
+    },
+    {
       "path": "install.mjs",
-      "sha256": "3c0168e57cbccd6c119cca72323048a4b4f14cbf3133808d1b17e69a4c7c82d7"
+      "sha256": "4823c333238c7aef45bc67cd10da81f8da9368489bda7bec18d4b82e967eba5a"
     },
     {
       "path": "install.sh",
@@ -306,15 +338,27 @@
     },
     {
       "path": "tests/contract/adapter-contract.test.mjs",
-      "sha256": "5e99fb5229fc535aa7ba106d1a625a73a18eb048155e698b9538f0c2c9d78d33"
+      "sha256": "998d8be0e369fbf7afe77e3b3dfdc8cf1b3434fd09bdf2014a54d9552645531e"
+    },
+    {
+      "path": "tests/contract/qwen-code-adapter.test.mjs",
+      "sha256": "28148c9419ba979b2c39dd714968d8cd2d8b9534dbae0f0a3e94669ddb81f20e"
+    },
+    {
+      "path": "tests/fixtures/fake-qwen.mjs",
+      "sha256": "86cba5697e18a8ab0849c38886d4db85b4054f5edacaaa5eef33aaa6dd85d8c5"
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "e639efe98cb36c5058890b01a9cae61f7317586c354e09774feaab12da6ab37d"
+      "sha256": "471482f9f49a3737ac89f6cd33b2a27ee2dba0e8a531a801542abcbdd857f29c"
     },
     {
       "path": "tests/integration/mock-agent.test.mjs",
       "sha256": "093fdc6cbbe6cb2bd1626b59357478229e8ef54547dd2444f381c88bec38a90e"
+    },
+    {
+      "path": "tests/integration/qwen-code-agent.test.mjs",
+      "sha256": "81c55b32c3fb53899c15ffc30e9c91ee84d6b7aff6d263de3822201122081b13"
     },
     {
       "path": "tests/unit/artifact-fill.test.mjs",
@@ -338,7 +382,7 @@
     },
     {
       "path": "tests/unit/installer.test.mjs",
-      "sha256": "e3225f9e82257a2107092a65b06ace2d74474c25867749db41d87a4e6825be0c"
+      "sha256": "50ba9b72603edadef4c70dda2ae59a9bd1d3ec3e8ff93b69cc93a21261aa38b7"
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",

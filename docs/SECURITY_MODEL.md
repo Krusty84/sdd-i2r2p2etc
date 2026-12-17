@@ -42,7 +42,22 @@ comes from each agent's own mechanisms — and it differs:
 | Codex CLI | `-s workspace-write` + `approval_policy="never"` | the OS sandbox blocks writes outside the workspace; approvals are unavailable in exec mode and dangerous requests are denied |
 | OpenCode | `permissions` in the `opencode.json` inside the workspace; without `--auto`, every ask request is denied | shell is forbidden by policy and, per stage, so is web; deny rules are enforced |
 | DeepSeek Harness | `--permission-mode workspace-write --approval-policy never` | the permission mode is set by the CLI at start |
+| Qwen Code | `--approval-mode auto-edit` + `--safe-mode` + `--exclude-tools`, inside a filesystem sandbox: macOS Seatbelt through `--sandbox sandbox-exec`; on Linux `tools.executionSandbox` from the user settings, confirmed by `qwen sandbox --verify` before each turn | the permission mode alone does not confine writes: `auto-edit` approves a write to any path (tested). The macOS sandbox blocks a write outside the workspace (`EPERM`, tested). The adapter reads the effective mode, tools, MCP servers and sandbox from the CLI before the model runs and stops the turn on a difference. Without a sandbox, it starts no turn |
 | ZCode | `--mode edit` | the mode is set by the CLI; no built-in filesystem isolation is confirmed — the weakest perimeter of the supported set |
+
+For Qwen Code, the least-privilege policy needs three more controls
+(`adapters/qwen-code/README.md` has the details):
+
+- only the read and edit tools (`read_file`, `glob`, `grep_search`,
+  `write_file`, `edit`) are registered; `web_fetch` is added when the stage
+  policy permits Internet access; commands, sub-agents, scheduling, memory,
+  and MCP bridges are removed with `--exclude-tools`;
+- the security-relevant environment variables of the CLI process are set by
+  the adapter (`.env` files cannot override them), because `QWEN_SANDBOX`
+  overrides the `--sandbox` flag and a `SANDBOX` marker disables the sandbox;
+- the adapter removes `.qwen`, `.env`, and `.mcp.json` from the isolated
+  workspace before each turn: the agent can write them, and Qwen Code reads
+  them because folder trust is off by default.
 
 Even if an agent's perimeter is breached, a second line protects project
 integrity — the orchestrator itself: STATUS/TRACE change only through the
@@ -62,7 +77,10 @@ configuration:
   `--dangerously-skip-permissions`);
 - ZCode: `--mode yolo` (and any mode matching
   `full-access|yolo|bypass|dangerously`);
-- DeepSeek Harness: any `--permission-mode` other than `workspace-write`.
+- DeepSeek Harness: any `--permission-mode` other than `workspace-write`;
+- Qwen Code: `--yolo`, `-y`, `--approval-mode yolo`, `--approval-mode auto`.
+  The adapter passes `--approval-mode auto-edit`, accepts no other key, and
+  stops a turn that reports another effective mode.
 
 Adapters must reject such values in configuration
 (`IDEA2GO-SECURITY-001`). State is also unavailable in a bypass-permissions
@@ -75,7 +93,7 @@ mode: `executeControlCommand` refuses when
   `activeAgent`, and agent parameters (model, CLI path, timeout). API keys,
   tokens, and passwords are never stored in the project configuration.
 - Idea2Go never changes the global agent settings (CODEX_HOME,
-  `~/.config/opencode`, `$DSH_HOME`, ZCode settings).
+  `~/.config/opencode`, `$DSH_HOME`, `~/.qwen`, ZCode settings).
 - The installer checks the Bun version, detects agents, runs no agent
   sessions, and installs no missing agent without consent.
 - State files are written transactionally: a `wx` temporary file (0600),
@@ -95,6 +113,9 @@ analysis.
 
 - Filesystem isolation for agents without their own sandbox.
 - Deterministic write control from Idea2Go as a process.
+- Read confinement. Qwen Code and its sandboxes permit reads of any file of
+  the OS user. The macOS Seatbelt sandbox also permits writes to the
+  temporary and cache directories, `~/.qwen`, `~/.npm`, and `~/.gitconfig`.
 - Protection from deliberate actions by the user (for example, manually
   editing STATUS.json — the next validation detects it, but nothing blocks
   it).

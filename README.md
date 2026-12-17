@@ -7,7 +7,8 @@ workflow state; the agent only interviews you and drafts documents.
 ## What Is This?
 
 An external orchestrator drives the agent CLI of your choice
-(**Codex CLI**, **OpenCode**, **DeepSeek Harness**, **ZCode**) through every
+(**Codex CLI**, **OpenCode**, **DeepSeek Harness**, **Qwen Code**, **ZCode**)
+through every
 stage: `idea -> requirements -> tasks`. The agent works in an isolated
 workspace and never touches project state. Idea2Go validates each draft and
 saves it into the project itself. Only you approve or reject a stage, from the
@@ -16,8 +17,8 @@ terminal, explicitly.
 ## Features
 
 - Agent-independent SDD workflow with an external orchestrator; adapters for
-  Codex CLI, OpenCode, DeepSeek Harness and ZCode, plus a deterministic mock
-  agent for tests.
+  Codex CLI, OpenCode, DeepSeek Harness, Qwen Code and ZCode, plus a
+  deterministic mock agent for tests.
 - Develops the IDEA through a mandatory plain-language opening, focused
   interview rounds, scoped Internet research, explicit alternatives and
   boundaries, and observable success criteria.
@@ -50,7 +51,9 @@ terminal, explicitly.
 
 macOS or Linux, Bun 1.4+, system `flock`. The workflow itself needs one of
 the supported agent CLIs installed and authenticated by you; the installer
-detects what is available and never installs agents without consent.
+detects what is available and never installs agents without consent. Qwen
+Code needs a filesystem sandbox: the built-in sandbox on macOS, or
+`tools.executionSandbox` in your Qwen Code settings on Linux.
 
 ## How to install
 
@@ -71,9 +74,10 @@ Non-interactive:
 ```
 
 `--agent` accepts any shipped adapter id: `codex`, `opencode`,
-`deepseek-harness`, `zcode`, `mock` (test-only). The installer asks only for
-the parameters the selected agent supports (for example, model and reasoning
-effort for Codex), checks the configuration, and installs transactionally.
+`deepseek-harness`, `qwen-code`, `zcode`, `mock` (test-only). The installer
+asks only for the parameters the selected agent supports (for example, model
+and reasoning effort for Codex), checks the configuration, and installs
+transactionally.
 
 If the complete Idea2Go distribution was copied into the target project, its
 local `./install.sh` also removes only unchanged distribution files listed in
@@ -160,7 +164,10 @@ changes to approved documents block the command.
 
 Edit the `webSearch` values in `.agents/config.json` to control focused
 Internet research per authoring stage. This is an authoring-stage policy;
-agents without web capabilities report that limitation honestly.
+agents without web capabilities report that limitation honestly. Qwen Code
+cannot search the web in Idea2Go (see
+[docs/AGENT_COMPATIBILITY.md](docs/AGENT_COMPATIBILITY.md)); with the policy
+on, it can retrieve a URL.
 
 ## Extending
 

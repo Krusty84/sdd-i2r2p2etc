@@ -7,7 +7,7 @@ the agent-independent architecture with an external orchestrator.
 
 | Former architecture | New architecture |
 |---|---|
-| The agent is Codex CLI in an interactive chat | Any supported agent through CLI adapters: codex, opencode, deepseek-harness, zcode (+ mock for tests) |
+| The agent is Codex CLI in an interactive chat | Any supported agent through CLI adapters: codex, opencode, deepseek-harness, qwen-code, zcode (+ mock for tests) |
 | Commands `$idea2go-approve` / `$idea2go-reject` in the Codex chat | Commands `./idea2go approve` / `./idea2go reject` in the terminal |
 | Codex hooks `UserPromptSubmit` and `PreToolUse` (`.codex/hooks.json`) | An external orchestrator: the isolated agent workspace and a single validated draft-write path |
 | Skills `.agents/skills/idea2go-*` | Stage instructions `.agents/idea2go/instructions/*` delivered by the orchestrator to any agent |
@@ -37,7 +37,8 @@ never reads them.
    CLI expects the installed layout
    `.agents/idea2go/{cli,core,orchestrator,adapters}`.
 2. Choose an agent: `./idea2go agents detect` shows what is installed;
-   `./idea2go agents use codex` (or opencode / deepseek-harness / zcode)
+   `./idea2go agents use codex` (or opencode / deepseek-harness / qwen-code /
+   zcode)
    records the choice in `.agents/config.json`.
 3. Check the environment: `./idea2go doctor`.
 4. Work the loop:
@@ -54,7 +55,7 @@ never reads them.
 ## Starting a new project
 
 ```sh
-./install.sh --agent codex      # or opencode | deepseek-harness | zcode
+./install.sh --agent codex      # or opencode | deepseek-harness | qwen-code | zcode
 cd <project>
 ./idea2go doctor
 ./idea2go start

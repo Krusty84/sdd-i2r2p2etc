@@ -18,7 +18,7 @@ import {
 
 const USAGE = [
   "Usage: install.sh [--target <directory>] [--locale en|ru]",
-  "  --agent <codex|opencode|deepseek-harness|zcode|...>",
+  "  --agent <codex|opencode|deepseek-harness|qwen-code|zcode|...>",
   "  [--model <model-id>] [--reasoning-effort <effort>]",
   "  [--web-search true|false]",
   "",

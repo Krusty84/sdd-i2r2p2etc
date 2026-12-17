@@ -268,7 +268,7 @@ test("installs only the agent-independent runtime kit without agent files", asyn
   assert.deepEqual((await readdir(result.resourceRoot)).sort(),
     ["adapters", "cli", "core", "defaults", "instructions", "messages", "orchestrator", "schemas", "templates"]);
   assert.deepEqual((await readdir(path.join(result.resourceRoot, "adapters"))).sort(),
-    ["cli-shared.mjs", "codex", "contract.mjs", "deepseek-harness", "mock", "opencode", "registry.mjs", "zcode"]);
+    ["cli-shared.mjs", "codex", "contract.mjs", "deepseek-harness", "mock", "opencode", "qwen-code", "registry.mjs", "zcode"]);
   await missing(path.join(root, ".agents", "plugins"));
   await missing(path.join(root, ".codex"));
 });

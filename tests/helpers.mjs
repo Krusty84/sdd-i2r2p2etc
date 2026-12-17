@@ -6,6 +6,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 
 import { installToProject } from "../installer-lib.mjs";
 
@@ -46,6 +47,34 @@ export async function writeArtifact(root, filename, content) {
 
 export async function readJson(filePath) {
   return JSON.parse(await readFile(filePath, "utf8"));
+}
+
+// A fake Qwen Code CLI (fixtures/fake-qwen.mjs) with its own state directory.
+// The caller removes `root` when the test ends.
+export async function createFakeQwen() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-qwen-"));
+  const state = path.join(root, "state");
+  const bin = path.join(root, "bin");
+  const workspace = path.join(root, "workspace");
+  for (const directory of [state, bin, workspace]) await mkdir(directory);
+  const executable = path.join(bin, "qwen");
+  const cli = path.join(SOURCE_ROOT, "tests", "fixtures", "fake-qwen.mjs");
+  await writeFile(executable, `#!/bin/sh\nexec '${process.execPath}' '${cli}' '${state}' "$@"\n`,
+    { encoding: "utf8", mode: 0o755 });
+  const records = async name => (await readFile(path.join(state, name), "utf8").catch(() => ""))
+    .split("\n").filter(line => line.trim() !== "").map(line => JSON.parse(line));
+  return {
+    root, state, bin, workspace, executable,
+    scenario: values => writeFile(path.join(state, "scenario.json"), JSON.stringify(values), "utf8"),
+    calls: () => records("calls.jsonl"),
+    modelRan: () => records("model-ran.jsonl")
+  };
+}
+
+// The value of a command-line option of a recorded fake CLI call.
+export function argument(args, name) {
+  const index = args.indexOf(name);
+  return index === -1 ? undefined : args[index + 1];
 }
 
 export const VALID_IDEA_EN = `# Idea

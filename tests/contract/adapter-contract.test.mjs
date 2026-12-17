@@ -25,7 +25,7 @@ async function registry(config = {}) {
 
 test("the registry loads every shipped adapter exactly once", async () => {
   const loaded = await registry();
-  assert.deepEqual(loaded.ids().sort(), ["codex", "deepseek-harness", "mock", "opencode", "zcode"]);
+  assert.deepEqual(loaded.ids().sort(), ["codex", "deepseek-harness", "mock", "opencode", "qwen-code", "zcode"]);
   for (const { id, adapter } of loaded.entries()) {
     assert.ok(adapter instanceof AgentAdapter, `${id} must extend AgentAdapter`);
     assert.equal(adapter.manifest.id, id);
@@ -74,6 +74,7 @@ test("unknown config keys are rejected by every adapter", async () => {
       codex: { model: "gpt-5.5", nonsense: true },
       opencode: { model: "openai/gpt", nonsense: true },
       "deepseek-harness": { nonsense: true },
+      "qwen-code": { nonsense: true },
       zcode: { mode: "edit", nonsense: true },
       mock: { nonsense: true }
     }
