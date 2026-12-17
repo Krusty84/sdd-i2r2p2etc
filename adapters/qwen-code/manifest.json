@@ -1,0 +1,8 @@
+{
+  "id": "qwen-code",
+  "name": "Qwen Code",
+  "apiVersion": 1,
+  "entrypoint": "adapter.mjs",
+  "executable": "qwen",
+  "transport": "cli"
+}
