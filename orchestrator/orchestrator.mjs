@@ -193,6 +193,9 @@ export class Orchestrator {
     await adapter.validateConfig();
 
     recordTurn(run, "user", userMessage === "" ? "(Continue the stage work.)" : userMessage);
+    // The input is durable before the agent runs: a termination during the
+    // agent request never loses it.
+    await saveSessions(this.#projectRoot, sessions);
     this.#active = { adapter, session };
     let result;
     try {
@@ -212,6 +215,8 @@ export class Orchestrator {
 
     recordTurn(run, "agent", result.content);
     if (result.sessionId) run.nativeSessionId = result.sessionId;
+    // The reply is durable as soon as it arrives.
+    await saveSessions(this.#projectRoot, sessions);
 
     const outcome = {
       result,

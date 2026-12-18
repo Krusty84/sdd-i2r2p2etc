@@ -14,7 +14,6 @@ import { digest, resolveProjectPath } from "../core/storage/project-root.mjs";
 // transaction journal are never derived from or written through this file.
 export const SESSIONS_FILE = ".agents/sessions.json";
 export const RUNS_DIRECTORY = ".agents/runs";
-const MAX_TRANSCRIPT_ENTRIES = 40;
 
 function assertRun(run, stageId) {
   if (!run || typeof run !== "object" || !Array.isArray(run.transcript) ||
@@ -61,6 +60,11 @@ export async function readSessions(projectRoot) {
 export async function saveSessions(projectRoot, sessions) {
   const target = await resolveProjectPath(projectRoot, SESSIONS_FILE);
   const temporary = `${target}.tmp`;
+  // A crash between the temporary write and the rename leaves a stale file
+  // that would fail every later save; remove it first.
+  await unlink(temporary).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
   const handle = await open(temporary, "wx", 0o600);
   try {
     await handle.writeFile(JSON.stringify(sessions, null, 2) + "\n", "utf8");
@@ -106,12 +110,18 @@ export function switchAgent(run, agentId) {
   return true;
 }
 
+// Appends a dialogue entry. The history is never truncated. A user message
+// that repeats the previous unanswered user message replaces it instead of
+// appending: a retry of one input must not duplicate the history.
 export function recordTurn(run, role, text) {
-  run.transcript.push({ role, text, at: new Date().toISOString() });
-  if (run.transcript.length > MAX_TRANSCRIPT_ENTRIES) {
-    run.transcript.splice(0, run.transcript.length - MAX_TRANSCRIPT_ENTRIES);
+  const last = run.transcript.at(-1);
+  const at = new Date().toISOString();
+  if (role === "user" && last?.role === "user" && last.text === text) {
+    last.at = at;
+  } else {
+    run.transcript.push({ role, text, at });
   }
-  run.updatedAt = new Date().toISOString();
+  run.updatedAt = at;
 }
 
 export function draftDigest(content) {

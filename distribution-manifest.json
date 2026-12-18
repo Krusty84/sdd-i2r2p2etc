@@ -282,11 +282,11 @@
     },
     {
       "path": "orchestrator/orchestrator.mjs",
-      "sha256": "b0e6c5f275433705992bc73f1c37b59fcb7832c7053196d8ebbe0eabfd1e00fa"
+      "sha256": "df3356d410dc11565e2862173c9bf49a30e246074725acf6b0913a961c63a47c"
     },
     {
       "path": "orchestrator/sessions.mjs",
-      "sha256": "4e99cd5ed627ade9bf58d61769f950b0c1363eeb6ff93acb3084b6a27590d2a8"
+      "sha256": "1f80d7eb2686d59c0e52608a0d41d67cecdd7d67a01f0517bcd7abb8723f716f"
     },
     {
       "path": "orchestrator/transport/process.mjs",
@@ -353,6 +353,10 @@
       "sha256": "471482f9f49a3737ac89f6cd33b2a27ee2dba0e8a531a801542abcbdd857f29c"
     },
     {
+      "path": "tests/integration/history-persistence.test.mjs",
+      "sha256": "fcc57c33e0b520fd6c5a4cc519487a5760504da7c4e81565e436dab518a8c9cd"
+    },
+    {
       "path": "tests/integration/mock-agent.test.mjs",
       "sha256": "093fdc6cbbe6cb2bd1626b59357478229e8ef54547dd2444f381c88bec38a90e"
     },
@@ -383,6 +387,10 @@
     {
       "path": "tests/unit/installer.test.mjs",
       "sha256": "50ba9b72603edadef4c70dda2ae59a9bd1d3ec3e8ff93b69cc93a21261aa38b7"
+    },
+    {
+      "path": "tests/unit/sessions.test.mjs",
+      "sha256": "41e2281dca909552b6ce825a7e077349f4b10f1282c9d4fe95019ab058b96f5e"
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
