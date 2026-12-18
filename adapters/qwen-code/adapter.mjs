@@ -246,7 +246,8 @@ export default class QwenCodeAdapter extends AgentAdapter {
     validateConfigSection(this.config, {
       executable: "string",
       model: "string",
-      timeoutMs: "integer"
+      timeoutMs: "integer",
+      contextWindowTokens: "integer"
     }, "qwen-code");
   }
 

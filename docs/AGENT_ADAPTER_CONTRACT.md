@@ -50,6 +50,7 @@ export default class MyAdapter extends AgentAdapter {
   async cancel(session)           // boolean: whether a turn was active
   async closeSession(session)    // idempotent
   async getModelOptions()         // optional: the model list for the installer
+  async getContextWindow(model)   // optional: context window in tokens; null = unknown
 }
 ```
 
@@ -141,6 +142,7 @@ Standard keys:
 | `model` | string | Model; the adapter validates the format |
 | `reasoningEffort` | string | Effort level; the adapter validates allowed values |
 | `timeoutMs` | integer | A positive per-turn timeout in milliseconds |
+| `contextWindowTokens` | integer | Context window override; sizes the restored dialogue (see `getContextWindow`) |
 
 ## 6. Transport
 

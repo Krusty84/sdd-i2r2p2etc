@@ -106,6 +106,33 @@ export function effectiveUserMessage(userMessage) {
   return userMessage === "" ? "(Continue the stage work.)" : userMessage;
 }
 
+// The conservative fallback context window (tokens) when neither the
+// configuration nor the adapter knows the selected model's limit.
+export const DEFAULT_CONTEXT_WINDOW_TOKENS = 32768;
+// The share of the window kept free for the agent's reply and its work.
+export const RESERVED_OUTPUT_TOKEN_RATIO = 0.25;
+// The workspace file that always holds the complete stored dialogue; the
+// agent message points here whenever dialogue is omitted.
+export const DIALOGUE_ARCHIVE = "prior-dialogue.md";
+
+// Deterministic token estimate, no model call: about three characters per
+// token. Overestimating tokens is safe (the restored window shrinks); the
+// stored history is never shortened.
+export function estimateTokens(text) {
+  return Math.ceil((text ?? "").length / 3);
+}
+
+export async function writeDialogueArchive(workspace, transcript) {
+  const body = transcript
+    .map(entry => `## ${entry.role} — ${entry.at}\n\n${entry.text}`)
+    .join("\n\n");
+  await writeWorkspaceFile(workspace, DIALOGUE_ARCHIVE,
+    "# Complete Idea2Go dialogue\n\n" +
+    "The full interview history stored by Idea2Go for this stage. The most recent " +
+    "part is delivered in the agent message; consult this file for the earlier dialogue.\n\n" +
+    body + "\n");
+}
+
 /**
  * Renders the single message all adapters pass to their CLI. Rendering lives
  * here, not in adapters: every agent receives byte-identical stage context.
@@ -133,12 +160,13 @@ export function renderAgentMessage(request) {
   );
 
   const sections = [header.join("\n"), "", "[Idea2Go stage instructions]", "", instructions];
-  if (context.priorDialogue?.length) {
+  if (context.priorDialogue?.length || context.priorDialogueOmitted > 0) {
     sections.push("", "[Prior dialogue restored from Idea2Go data]");
     if (context.priorDialogueOmitted > 0) {
-      sections.push(`(${context.priorDialogueOmitted} earlier messages are stored in the Idea2Go history and are omitted here.)`);
+      sections.push(`(${context.priorDialogueOmitted} earlier messages are stored in the Idea2Go history and are omitted here. ` +
+        `The complete dialogue is in ${DIALOGUE_ARCHIVE} in this workspace; read it when you need the earlier interview.)`);
     }
-    sections.push(...context.priorDialogue.map(entry => `${entry.role}: ${entry.text}`));
+    sections.push(...(context.priorDialogue ?? []).map(entry => `${entry.role}: ${entry.text}`));
   }
   sections.push("", "[User message]", effectiveUserMessage(userMessage));
   return sections.join("\n");

@@ -4,19 +4,22 @@
  */
 
 // Context restoration: interview continuity never depends on the native
-// session of the agent. Every scenario below breaks the native session in a
-// different way and checks that the next turn still receives the stage
-// instructions, the current artifact data and the prior dialogue. The mock
-// agent stands in for the LLM; no paid API is contacted.
+// session of the agent, and the restored dialogue is sized by the context
+// budget of the selected model, not by a fixed message count. Every scenario
+// below breaks the native session or the budget in a different way and checks
+// the message the agent received, the workspace archive and the stored
+// transcript. The mock agent stands in for the LLM; no paid API is contacted.
 
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
 import { createRegistry } from "../../adapters/registry.mjs";
 import { projectContext } from "../../core/validation/validator.mjs";
 import { Orchestrator } from "../../orchestrator/orchestrator.mjs";
+import { DIALOGUE_ARCHIVE } from "../../orchestrator/context.mjs";
 import { readSessions, saveSessions } from "../../orchestrator/sessions.mjs";
 import { createInstalledProject, removeProject } from "../helpers.mjs";
 
@@ -45,6 +48,52 @@ async function projectFixture(agents = {}) {
 async function lastAgentMessage(project) {
   const run = (await readSessions(project.root)).runs.idea;
   return readFile(path.join(run.workspace, ".idea2go-mock", "input.md"), "utf8");
+}
+
+// A long stored interview, the way an earlier session leaves it. `agentId`
+// "previous-agent" makes the next turn an agent switch as well.
+async function seedDialogue(project, entries, agentId = "mock") {
+  const sessions = await readSessions(project.root);
+  const runId = "seeded-run";
+  sessions.runs.idea = {
+    runId,
+    agentId,
+    nativeSessionId: null,
+    workspace: path.join(project.root, ".agents", "runs", runId, "workspace"),
+    projectDraftDigest: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    transcript: entries
+  };
+  await saveSessions(project.root, sessions);
+  return sessions.runs.idea.workspace;
+}
+
+const at = () => new Date().toISOString();
+// Long messages (about 430 characters) so a seeded interview measurably
+// outweighs a small test context window.
+const longMessage = index => `turn ${String(index).padStart(2, "0")}: ${"detail ".repeat(60)}`;
+const longTranscript = count => Array.from({ length: count }, (_, index) => ({
+  role: index % 2 === 0 ? "user" : "agent", text: longMessage(index), at: at()
+}));
+
+// A fake Codex CLI that records the prompt it receives on stdin and replies
+// in a fixed native thread, the way tests/fixtures do for Qwen Code.
+async function fakeCodex() {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "idea2go-codex-budget-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const executable = path.join(directory, "codex");
+  await writeFile(executable, [
+    "#!/bin/sh",
+    "if [ \"$1\" = \"--version\" ]; then printf '%s\\n' 'codex-cli test'; exit 0; fi",
+    "cat > \"$(dirname \"$0\")/recorded-message.txt\"",
+    "printf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"0199-fixture\"}'",
+    "printf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"agent_message\",\"text\":\"Codex reply.\"}}'",
+    "printf '%s\\n' '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}'",
+    ""
+  ].join("\n"), "utf8");
+  await chmod(executable, 0o755);
+  return { executable, recorded: path.join(directory, "recorded-message.txt") };
 }
 
 test("a restart without a valid native session restores the dialogue", async () => {
@@ -107,36 +156,112 @@ test("a retried message is restored once, never duplicated", async () => {
   assert.ok(message.includes("agent: setup"));
 });
 
-test("a restored dialogue is bounded and reports the omitted history", async () => {
+test("the complete dialogue is restored when it fits the context budget", async () => {
   const { project, orchestrator } = await projectFixture();
-
-  // A long stored interview, the way an earlier session leaves it.
-  const sessions = await readSessions(project.root);
-  const runId = "long-run";
-  sessions.runs.idea = {
-    runId,
-    agentId: "mock",
-    nativeSessionId: null,
-    workspace: path.join(project.root, ".agents", "runs", runId, "workspace"),
-    projectDraftDigest: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    transcript: Array.from({ length: 30 }, (_, index) => ({
-      role: index % 2 === 0 ? "user" : "agent",
-      text: `turn ${index}`, at: new Date().toISOString()
-    }))
-  };
-  await saveSessions(project.root, sessions);
+  const workspace = await seedDialogue(project, Array.from({ length: 40 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "agent", text: `turn ${String(index).padStart(2, "0")}`, at: at()
+  })));
 
   const outcome = await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY continue" });
   assert.equal(outcome.restored, true);
   const message = await lastAgentMessage(project);
-  assert.ok(message.includes("(10 earlier messages are stored in the Idea2Go history and are omitted here.)"),
-    "the truncation is visible");
-  assert.ok(message.includes("user: turn 10"), "the newest window entry is replayed");
-  assert.ok(message.includes("agent: turn 29"));
-  assert.ok(!message.includes("turn 3"), "entries outside the window are not replayed");
+  assert.ok(message.includes("user: turn 00"),
+    "more than twenty messages are restored: the budget, not the count, decides");
+  assert.ok(message.includes("agent: turn 39"));
+  assert.ok(!message.includes("earlier messages are stored"), "nothing was omitted");
+  await assert.rejects(access(path.join(workspace, DIALOGUE_ARCHIVE)), { code: "ENOENT" },
+    "no archive is written when the complete dialogue is delivered");
+});
 
-  // The stored history itself stays complete.
-  assert.equal((await readSessions(project.root)).runs.idea.transcript.length, 32);
+test("dialogue that exceeds the budget is windowed, reported and archived", async () => {
+  const { project, orchestrator } = await projectFixture({ mock: { contextWindowTokens: 8000 } });
+  const workspace = await seedDialogue(project, longTranscript(30));
+
+  const outcome = await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY continue" });
+  assert.equal(outcome.restored, true);
+  const message = await lastAgentMessage(project);
+  assert.ok(message.includes("turn 29"), "the newest entries are replayed");
+  assert.ok(!message.includes("turn 00"), "the oldest entries are not replayed");
+  const omitted = Number(message.match(/\((\d+) earlier messages/u)?.[1]);
+  const replayed = (message.match(/turn \d\d/gu) ?? []).length;
+  assert.ok(omitted > 0);
+  assert.equal(omitted + replayed, 30, "the report accounts for every stored message");
+  assert.match(message, new RegExp(`complete dialogue is in ${DIALOGUE_ARCHIVE}`, "u"),
+    "the message points the agent at the archive");
+
+  const archive = await readFile(path.join(workspace, DIALOGUE_ARCHIVE), "utf8");
+  assert.ok(archive.includes(longMessage(0)) && archive.includes(longMessage(29)),
+    "the archive holds the complete transcript");
+  assert.equal((await readSessions(project.root)).runs.idea.transcript.length, 32,
+    "the stored history keeps everything and gains only this turn");
+});
+
+test("the adapter's known model window sizes the restoration", async () => {
+  const { project, orchestrator } = await projectFixture({ mock: { model: "mock-narrow" } });
+  const workspace = await seedDialogue(project, longTranscript(30));
+
+  await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY continue" });
+  const message = await lastAgentMessage(project);
+  assert.ok(message.includes("turn 29"), "the newest entries are replayed");
+  assert.ok(!message.includes("turn 00"), "the oldest entries are not replayed");
+  assert.match(message, /\(\d+ earlier messages/u, "the reduction is reported");
+  await access(path.join(workspace, DIALOGUE_ARCHIVE));
+});
+
+test("an explicit contextWindowTokens override beats the adapter's known window", async () => {
+  const { project, orchestrator } = await projectFixture({
+    mock: { model: "mock-narrow", contextWindowTokens: 131072 }
+  });
+  await seedDialogue(project, longTranscript(30));
+
+  await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY continue" });
+  const message = await lastAgentMessage(project);
+  assert.ok(message.includes("turn 00"), "the override window restores the complete dialogue");
+  assert.ok(!message.includes("earlier messages are stored"));
+});
+
+test("an oversized user message is refused with a controlled error and kept in the history", async () => {
+  const { project, orchestrator } = await projectFixture({ mock: { sessionResume: false } });
+  await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY setup" });
+
+  const huge = "x".repeat(200000);
+  await assert.rejects(orchestrator.turn({ agentId: "mock", userMessage: huge }), error =>
+    error.name === "AgentError" && error.code === "IDEA2GO-AGENT-007" &&
+    /does not fit the model context window/u.test(error.message));
+
+  // The refused input is durable and never reached the agent.
+  const stored = (await readSessions(project.root)).runs.idea.transcript;
+  assert.ok(stored.some(entry => entry.text === huge));
+  assert.ok(!(await lastAgentMessage(project)).includes("x".repeat(1000)),
+    "the oversized message never reached the agent");
+
+  // The next turn succeeds: the oversized entry is skipped, reported and
+  // stays accessible in the archive.
+  const outcome = await orchestrator.turn({ agentId: "mock", userMessage: "MOCK:REPLY recovered" });
+  assert.equal(outcome.result.type, "message");
+  const message = await lastAgentMessage(project);
+  assert.ok(!message.includes("x".repeat(1000)), "an entry larger than the budget is never replayed");
+  assert.match(message, /\(1 earlier message/u, "the skipped entry is reported");
+  const workspace = (await readSessions(project.root)).runs.idea.workspace;
+  const archive = await readFile(path.join(workspace, DIALOGUE_ARCHIVE), "utf8");
+  assert.ok(archive.includes(huge), "the oversized message stays accessible in the archive");
+});
+
+test("the context budget is agent-independent: a codex turn gets the same windowed restoration", async () => {
+  const fake = await fakeCodex();
+  const { project, orchestrator } = await projectFixture({
+    codex: { executable: fake.executable, contextWindowTokens: 8000 }
+  });
+  const workspace = await seedDialogue(project, longTranscript(30), "previous-agent");
+
+  const outcome = await orchestrator.turn({ agentId: "codex", userMessage: "continue" });
+  assert.equal(outcome.restored, true);
+  assert.equal(outcome.result.sessionId, "0199-fixture");
+  const message = await readFile(fake.recorded, "utf8");
+  assert.ok(message.includes("turn 29"), "the newest entries are replayed");
+  assert.ok(!message.includes("turn 00"), "the oldest entries are not replayed");
+  assert.match(message, new RegExp(`\\(\\d+ earlier messages .*${DIALOGUE_ARCHIVE}`, "u"),
+    "the reduction is reported and points at the archive");
+  const archive = await readFile(path.join(workspace, DIALOGUE_ARCHIVE), "utf8");
+  assert.ok(archive.includes(longMessage(0)) && archive.includes(longMessage(29)));
 });

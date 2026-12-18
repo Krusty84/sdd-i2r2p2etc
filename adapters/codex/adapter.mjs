@@ -81,7 +81,8 @@ export default class CodexAdapter extends AgentAdapter {
       model: "string",
       reasoningEffort: "string",
       executable: "string",
-      timeoutMs: "integer"
+      timeoutMs: "integer",
+      contextWindowTokens: "integer"
     }, "codex");
     if (this.config.reasoningEffort !== undefined &&
         !REASONING_EFFORTS.includes(this.config.reasoningEffort)) {

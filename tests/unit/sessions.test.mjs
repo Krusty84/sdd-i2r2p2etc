@@ -12,6 +12,10 @@ import { onTestFinished, test } from "bun:test";
 import {
   SESSIONS_FILE, dialogueWindow, getOrCreateRun, readSessions, recordTurn, saveSessions
 } from "../../orchestrator/sessions.mjs";
+import { estimateTokens } from "../../orchestrator/context.mjs";
+
+// The exact cost the window assigns to one rendered dialogue line.
+const line = (role, text) => estimateTokens(`${role}: ${text}\n`);
 
 // A minimal project root: session storage only needs the .agents directory.
 async function projectRoot() {
@@ -102,34 +106,59 @@ test("a stale temporary file from a crash does not block the next save", async (
     "the save consumes the stale temporary file");
 });
 
-test("the dialogue window bounds the replay, reports the omission and drops the retried current message", () => {
+test("the dialogue window fills newest first within the token budget, not by message count", () => {
   const run = getOrCreateRun({ version: 1, runs: {} }, {
     stageId: "idea", agentId: "mock", projectRoot: "/tmp"
   });
-  for (let index = 0; index < 25; index += 1) {
+  for (let index = 0; index < 10; index += 1) {
     recordTurn(run, index % 2 === 0 ? "user" : "agent", `message ${index}`);
   }
-  recordTurn(run, "user", "retry me");
 
-  const windowed = dialogueWindow(run, { currentMessage: "retry me" });
-  assert.equal(windowed.omitted, 5, "the entries outside the window are reported, never deleted");
-  assert.equal(windowed.dialogue.length, 20);
-  assert.equal(windowed.dialogue[0].text, "message 5");
-  assert.equal(windowed.dialogue.at(-1).text, "message 24");
-  assert.ok(windowed.dialogue.every(entry => entry.text !== "retry me"),
-    "the retried input is not replayed as dialogue");
+  // A budget for exactly the three newest entries restores those three.
+  const budget = line("agent", "message 9") + line("user", "message 8") + line("agent", "message 7");
+  const { dialogue, omitted } = dialogueWindow(run, { budgetTokens: budget });
+  assert.deepEqual(dialogue.map(entry => entry.text), ["message 7", "message 8", "message 9"]);
+  assert.equal(omitted, 7, "the entries outside the budget are reported, never deleted");
 
-  // A different current message keeps the earlier attempt in the dialogue.
-  const kept = dialogueWindow(run, { currentMessage: "another question" });
-  assert.equal(kept.omitted, 6);
-  assert.equal(kept.dialogue.at(-1).text, "retry me");
+  // A budget that holds everything restores the complete dialogue.
+  const full = dialogueWindow(run, { budgetTokens: Number.POSITIVE_INFINITY });
+  assert.equal(full.dialogue.length, 10);
+  assert.equal(full.omitted, 0);
 
-  // A short history is replayed in full without an omission report.
-  const short = getOrCreateRun({ version: 1, runs: {} }, {
+  // A negative budget (the message alone overflows the window) restores none.
+  const none = dialogueWindow(run, { budgetTokens: -1 });
+  assert.deepEqual(none.dialogue, []);
+  assert.equal(none.omitted, 10);
+});
+
+test("an entry larger than the whole budget is skipped, kept in storage and reported", () => {
+  const run = getOrCreateRun({ version: 1, runs: {} }, {
     stageId: "idea", agentId: "mock", projectRoot: "/tmp"
   });
-  recordTurn(short, "user", "only entry");
-  assert.deepEqual(dialogueWindow(short, { currentMessage: "next" }), {
-    dialogue: [{ role: "user", text: "only entry", at: short.transcript[0].at }], omitted: 0
+  recordTurn(run, "user", "small question");
+  recordTurn(run, "agent", "x".repeat(3000));
+  recordTurn(run, "user", "small follow-up");
+
+  const budget = line("user", "small question") + line("user", "small follow-up");
+  const { dialogue, omitted } = dialogueWindow(run, { budgetTokens: budget });
+  assert.deepEqual(dialogue.map(entry => entry.text), ["small question", "small follow-up"],
+    "the small entries around the oversized one are still restored");
+  assert.equal(omitted, 1, "the oversized entry is counted as omitted");
+  assert.equal(run.transcript.length, 3, "the stored transcript is never shortened");
+});
+
+test("a retried current message is not replayed as dialogue", () => {
+  const run = getOrCreateRun({ version: 1, runs: {} }, {
+    stageId: "idea", agentId: "mock", projectRoot: "/tmp"
   });
+  recordTurn(run, "user", "retry me");
+
+  const retried = dialogueWindow(run, { currentMessage: "retry me", budgetTokens: 1000 });
+  assert.equal(retried.dialogue.length, 0, "the retried input is delivered once, as the user message");
+  assert.equal(retried.omitted, 0);
+
+  // A different current message keeps the earlier attempt in the window.
+  const kept = dialogueWindow(run, { currentMessage: "another question", budgetTokens: 1000 });
+  assert.deepEqual(kept.dialogue.map(entry => entry.text), ["retry me"]);
+  assert.equal(kept.omitted, 0);
 });

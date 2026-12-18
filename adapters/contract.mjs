@@ -163,4 +163,13 @@ export class AgentAdapter {
   async getModelOptions() {
     return null;
   }
+
+  /**
+   * Optional: the context window in tokens of the given model, or null when
+   * the adapter does not know it. Idea2Go sizes the restored dialogue from
+   * this value; a conservative fallback applies when it is null.
+   */
+  async getContextWindow(model) {
+    return null;
+  }
 }

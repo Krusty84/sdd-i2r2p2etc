@@ -13,6 +13,10 @@ import { assertRunOk, parseJsonl, validateConfigSection } from "../cli-shared.mj
 import { AgentAdapter, AgentError, resolveExecutable } from "../contract.mjs";
 import { spawnProcess } from "../../orchestrator/transport/process.mjs";
 
+// Known context windows of the test models; mirrors adapters that document
+// the capabilities of their models.
+const CONTEXT_WINDOWS = { "mock-narrow": 8000 };
+
 /**
  * Reference adapter over a test-only CLI emulator (cli.mjs in this
  * directory). It exercises every contract method against a deterministic
@@ -58,8 +62,13 @@ export default class MockAdapter extends AgentAdapter {
 
   async validateConfig() {
     validateConfigSection(this.config, {
-      executable: "string", timeoutMs: "integer", sessionResume: "boolean"
+      executable: "string", timeoutMs: "integer", sessionResume: "boolean",
+      model: "string", contextWindowTokens: "integer"
     }, "mock");
+  }
+
+  async getContextWindow(model) {
+    return typeof model === "string" ? (CONTEXT_WINDOWS[model] ?? null) : null;
   }
 
   async startSession(request) {

@@ -83,6 +83,7 @@ export default class ZCodeAdapter extends AgentAdapter {
     validateConfigSection(this.config, {
       executable: "string",
       timeoutMs: "integer",
+      contextWindowTokens: "integer",
       mode: "string"
     }, "zcode");
     if (this.config.mode !== undefined && !ALLOWED_MODES.has(this.config.mode)) {

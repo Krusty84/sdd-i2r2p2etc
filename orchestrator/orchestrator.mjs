@@ -18,7 +18,9 @@ import {
   assertProjectValid, inspectProject, projectContext
 } from "../core/validation/validator.mjs";
 import {
-  effectiveUserMessage, prepareWorkspace, readWorkspaceDraft, renderAgentMessage, upstreamStages
+  DEFAULT_CONTEXT_WINDOW_TOKENS, RESERVED_OUTPUT_TOKEN_RATIO,
+  effectiveUserMessage, estimateTokens, prepareWorkspace, readWorkspaceDraft, renderAgentMessage,
+  upstreamStages, writeDialogueArchive
 } from "./context.mjs";
 import {
   dialogueWindow, getOrCreateRun, readSessions, recordTurn, saveSessions, switchAgent
@@ -95,11 +97,37 @@ export class Orchestrator {
     };
   }
 
-  #buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue }) {
-    const window = includeDialogue || restore
-      ? dialogueWindow(run, { currentMessage: effectiveUserMessage(userMessage) })
-      : { dialogue: [], omitted: 0 };
+  // The context window of the selected model: an explicit configuration
+  // override wins, then the adapter's knowledge of the model, then the
+  // conservative fallback.
+  async #resolveContextWindow(adapter, agentId) {
+    const section = this.#config.agents?.[agentId];
+    if (Number.isSafeInteger(section?.contextWindowTokens) && section.contextWindowTokens > 0) {
+      return section.contextWindowTokens;
+    }
+    return (await adapter.getContextWindow(section?.model ?? null)) ?? DEFAULT_CONTEXT_WINDOW_TOKENS;
+  }
+
+  // The tokens left for the restored dialogue after the message itself
+  // (header, stage instructions, current input), the current artifact in the
+  // workspace and the reserved reply capacity. Measured on the message before
+  // any dialogue is attached: those parts must always fit.
+  #dialogueBudget(request, workspaceDraft, contextWindowTokens) {
+    const reservedOutputTokens = Math.floor(contextWindowTokens * RESERVED_OUTPUT_TOKEN_RATIO);
+    const messageTokens = estimateTokens(renderAgentMessage(request));
+    const artifactTokens = estimateTokens(workspaceDraft ?? "");
     return {
+      contextWindowTokens,
+      reservedOutputTokens,
+      messageTokens,
+      artifactTokens,
+      inputTokens: estimateTokens(effectiveUserMessage(request.userMessage)),
+      dialogueTokens: contextWindowTokens - reservedOutputTokens - messageTokens - artifactTokens
+    };
+  }
+
+  #buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft }) {
+    const request = {
       stage: stage.id,
       locale: this.#config.locale,
       instructions,
@@ -117,14 +145,19 @@ export class Orchestrator {
         },
         upstream: upstreamStages(this.#workflow, stage.id)
           .filter(upstream => status.stages[upstream.id].state === "approved")
-          .map(upstream => ({ stage: upstream.id, artifact: upstream.artifact, state: "approved" })),
-        ...(window.dialogue.length ? {
-          priorDialogue: window.dialogue,
-          ...(window.omitted ? { priorDialogueOmitted: window.omitted } : {})
-        } : {})
+          .map(upstream => ({ stage: upstream.id, artifact: upstream.artifact, state: "approved" }))
       },
       userMessage
     };
+    const budget = this.#dialogueBudget(request, workspaceDraft, contextWindowTokens);
+    const window = includeDialogue || restore
+      ? dialogueWindow(run, {
+          currentMessage: effectiveUserMessage(userMessage), budgetTokens: budget.dialogueTokens
+        })
+      : { dialogue: [], omitted: 0 };
+    if (window.dialogue.length) request.context.priorDialogue = window.dialogue;
+    if (window.omitted) request.context.priorDialogueOmitted = window.omitted;
+    return { request, budget };
   }
 
   /**
@@ -162,13 +195,16 @@ export class Orchestrator {
     const switched = run.agentId === agentId ? false : switchAgent(run, agentId);
     let restore = switched;
 
-    const { instructions } = await prepareWorkspace({
+    const { workspaceDraft: seededDraft, instructions } = await prepareWorkspace({
       projectRoot: this.#projectRoot, pluginRoot: this.#pluginRoot,
       workflow: this.#workflow, status, currentStageId: stage.id, run
     });
+    const contextWindowTokens = await this.#resolveContextWindow(adapter, agentId);
 
     const includeDialogue = capabilities.sessionResume === false;
-    let request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue });
+    let { request, budget } = this.#buildRequest({
+      stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft: seededDraft
+    });
 
     let session = null;
     let resumed = false;
@@ -188,9 +224,17 @@ export class Orchestrator {
       // absent after a restart, or the adapter cannot resume at all.
       if (run.transcript.length > 0) restore = true;
       if (restore) {
-        request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue });
+        ({ request, budget } = this.#buildRequest({
+          stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft: seededDraft
+        }));
       }
       session = await adapter.startSession(request);
+    }
+
+    // Omitted dialogue never disappears: the complete stored transcript is
+    // in the workspace archive the message points to.
+    if (request.context.priorDialogueOmitted > 0) {
+      await writeDialogueArchive(run.workspace, run.transcript);
     }
 
     const options = {
@@ -204,6 +248,16 @@ export class Orchestrator {
     // The input is durable before the agent runs: a termination during the
     // agent request never loses it.
     await saveSessions(this.#projectRoot, sessions);
+    if (budget.dialogueTokens < 0) {
+      // The message itself (instructions, artifact or input) cannot fit the
+      // model's window; the input stays stored and the turn is refused.
+      throw new AgentError("IDEA2GO-AGENT-007",
+        `This turn does not fit the model context window of ${budget.contextWindowTokens} tokens ` +
+        `(reply reserve ${budget.reservedOutputTokens}; stage message ~${budget.messageTokens} tokens, ` +
+        `of which the user input is ~${budget.inputTokens}; current artifact ~${budget.artifactTokens} tokens). ` +
+        "Shorten the user message or the current artifact, or use a model with a larger context window " +
+        "(agents.<id>.contextWindowTokens overrides the estimate). The message is kept in the stored history.");
+    }
     this.#active = { adapter, session };
     let result;
     try {

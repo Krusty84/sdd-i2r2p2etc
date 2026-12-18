@@ -9,15 +9,12 @@ import path from "node:path";
 
 import { Idea2GoError } from "../core/errors.mjs";
 import { digest, resolveProjectPath } from "../core/storage/project-root.mjs";
+import { estimateTokens } from "./context.mjs";
 
 // Orchestrator state. Independent of decision data: STATUS, TRACE and the
 // transaction journal are never derived from or written through this file.
 export const SESSIONS_FILE = ".agents/sessions.json";
 export const RUNS_DIRECTORY = ".agents/runs";
-// The number of dialogue entries replayed into a restored session. It bounds
-// the prompt for models with a limited context window; the stored transcript
-// itself is never shortened.
-export const RESTORED_DIALOGUE_ENTRIES = 20;
 
 function assertRun(run, stageId) {
   if (!run || typeof run !== "object" || !Array.isArray(run.transcript) ||
@@ -133,19 +130,27 @@ export function draftDigest(content) {
 }
 
 /**
- * The dialogue window replayed into a restored session: the newest entries of
- * the stored transcript, never the transcript itself. `omitted` counts the
- * older entries that stay outside the window so the truncation stays visible.
- * `currentMessage` (the text sent as this turn's user message) is excluded
- * from the window when it is already the newest unanswered entry: a retry
- * must not duplicate the input.
+ * The dialogue window replayed into a restored session, filled newest first
+ * until `budgetTokens` is exhausted. The stored transcript is never shortened;
+ * `omitted` counts every entry left outside the window, including a single
+ * entry too large for the whole budget. `currentMessage` (the text sent as
+ * this turn's user message) is excluded from the window when it is already
+ * the newest unanswered entry: a retry must not duplicate the input.
  */
-export function dialogueWindow(run, { currentMessage } = {}) {
+export function dialogueWindow(run, { currentMessage, budgetTokens = Number.POSITIVE_INFINITY } = {}) {
   let end = run.transcript.length;
   const last = run.transcript[end - 1];
   if (currentMessage !== undefined && last?.role === "user" && last.text === currentMessage) {
     end -= 1;
   }
-  const start = Math.max(0, end - RESTORED_DIALOGUE_ENTRIES);
-  return { dialogue: run.transcript.slice(start, end), omitted: start };
+  const dialogue = [];
+  let remaining = budgetTokens;
+  for (let index = end - 1; index >= 0; index -= 1) {
+    const entry = run.transcript[index];
+    const cost = estimateTokens(`${entry.role}: ${entry.text}\n`);
+    if (cost > remaining) continue;
+    dialogue.unshift(entry);
+    remaining -= cost;
+  }
+  return { dialogue, omitted: end - dialogue.length };
 }

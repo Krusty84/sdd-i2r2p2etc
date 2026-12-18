@@ -6,7 +6,7 @@
     },
     {
       "path": "adapters/codex/adapter.mjs",
-      "sha256": "ccc3192212626a9e5a010048c1ce398eed94f0eba91731b21e64878ece2aa4d6"
+      "sha256": "91affabb66ce9b97cd6b97c48043ddcf70ff3c1b8681caddb9fecb87f7dc8f3f"
     },
     {
       "path": "adapters/codex/manifest.json",
@@ -14,11 +14,11 @@
     },
     {
       "path": "adapters/contract.mjs",
-      "sha256": "54e188f88a5a10cbfecd4a2a95f09fdc92e10a93ddcad963aa37553811ef10fe"
+      "sha256": "6bb6c0e518b95a8cb1b0795c46b18e6b7be68bf0d906f6f75965ec2a025e9ca5"
     },
     {
       "path": "adapters/deepseek-harness/adapter.mjs",
-      "sha256": "5dfd6896b73b9f95f82c307acc143e92a78dba73edd96fd6726ff9fae0694605"
+      "sha256": "ef024403cf94e8d57e297f1b95f6b6504f051216c8c3b3fd7042916c06e77773"
     },
     {
       "path": "adapters/deepseek-harness/manifest.json",
@@ -26,7 +26,7 @@
     },
     {
       "path": "adapters/mock/adapter.mjs",
-      "sha256": "985cc8b76166abb295bae27ef1552ec5522aed75ee3e5b01cb71602efae74fcb"
+      "sha256": "0fb397e84410d588b70392ad216d12d198d0c1f0d8f9e946bd65b8cbd070c103"
     },
     {
       "path": "adapters/mock/cli.mjs",
@@ -38,7 +38,7 @@
     },
     {
       "path": "adapters/opencode/adapter.mjs",
-      "sha256": "cbd8c6e4f667d132f84d780bbdd6e048ed8d1b7a8a0139860523520d4d8d7104"
+      "sha256": "06283b6a5cfe6131a397596dbfb694fa8283196c4a5f562f96ebd97dd5c9c591"
     },
     {
       "path": "adapters/opencode/manifest.json",
@@ -50,7 +50,7 @@
     },
     {
       "path": "adapters/qwen-code/adapter.mjs",
-      "sha256": "d348c7cc8a62d5418d9b46e7279d71b8acee384d4f70b1260cefc092a825d874"
+      "sha256": "03b33770e7565ea71204af0a2be472431754483dd2c3b99c9574b4b3f30ade98"
     },
     {
       "path": "adapters/qwen-code/launcher.mjs",
@@ -66,7 +66,7 @@
     },
     {
       "path": "adapters/zcode/adapter.mjs",
-      "sha256": "378ae1a76b9b6e755603d33a8e01c5ca4dca96fcc8957980aed9d73f739e36d2"
+      "sha256": "77626e046d0d61b3a4107af5bab1401e8b835ba5ef443586defc79ed5e1dceb2"
     },
     {
       "path": "adapters/zcode/manifest.json",
@@ -158,7 +158,7 @@
     },
     {
       "path": "docs/AGENT_ADAPTER_CONTRACT.md",
-      "sha256": "5e7decccdf40b54054ebf6741c316825fa374c349acefe8d337f2bb8cafeff30"
+      "sha256": "772f1db7b39dbf1ec4c0030b31bdc5e80ddfdda6e45f34b2b8a242e65b39c020"
     },
     {
       "path": "docs/AGENT_COMPATIBILITY.md",
@@ -278,15 +278,15 @@
     },
     {
       "path": "orchestrator/context.mjs",
-      "sha256": "df64fcd4e5ab8add0862f9332aee91cc2f6ef140424b0f2f3d0c5d18625a97d8"
+      "sha256": "813749e763dc8b1f36bd974ac4ff834f76392adb118eee92995160e1e9d768e8"
     },
     {
       "path": "orchestrator/orchestrator.mjs",
-      "sha256": "8cd39621723158909ad5a776e730335320d1546d43e0e50326fe95803f87f341"
+      "sha256": "39a2d585cc8b34321ca495addf6a79e00ab4caaaf2c23dc8c7de1797c05ed6e7"
     },
     {
       "path": "orchestrator/sessions.mjs",
-      "sha256": "32c2ff24bc92c342250a367b60d15aa4aee1e7e2eee58b708f9e2196c01a8d41"
+      "sha256": "abf988e0c6633f2e66ccaeece9ee095fa5a07bac8a82547de13aeb426ad1651c"
     },
     {
       "path": "orchestrator/transport/process.mjs",
@@ -338,7 +338,7 @@
     },
     {
       "path": "tests/contract/adapter-contract.test.mjs",
-      "sha256": "998d8be0e369fbf7afe77e3b3dfdc8cf1b3434fd09bdf2014a54d9552645531e"
+      "sha256": "ae80450630815eb93460658eaf12802cf6c278d98d3ece18cd894ab707cf1073"
     },
     {
       "path": "tests/contract/qwen-code-adapter.test.mjs",
@@ -354,7 +354,7 @@
     },
     {
       "path": "tests/integration/context-restoration.test.mjs",
-      "sha256": "0776f456497bd07bbfa0876afb548793dacf70b36e6019b67b9fc33bf2be1421"
+      "sha256": "720156bdb36d4bb776ed6fce4a87a7c33a91e1132ebe54b19016971aa5568f1a"
     },
     {
       "path": "tests/integration/history-persistence.test.mjs",
@@ -394,7 +394,7 @@
     },
     {
       "path": "tests/unit/sessions.test.mjs",
-      "sha256": "49494bb3813663b1ece6a586769a7b1d640089756bdc4e19a4bd00bedce26fb6"
+      "sha256": "01f647731fd7821a2f8229892a541909399a61efc77087ad7b34e77e7e33970d"
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
