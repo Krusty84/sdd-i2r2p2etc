@@ -44,7 +44,10 @@ export default class MockAdapter extends AgentAdapter {
       headless: true,
       structuredOutput: true,
       streaming: false,
-      sessionResume: true,
+      // Test hook: `sessionResume: false` in the mock config section turns
+      // the adapter into an agent without native sessions, the way the
+      // orchestrator sees adapters like zcode.
+      sessionResume: this.config.sessionResume !== false,
       modelSelection: false,
       reasoningEffort: false,
       toolRestrictions: false,
@@ -54,7 +57,9 @@ export default class MockAdapter extends AgentAdapter {
   }
 
   async validateConfig() {
-    validateConfigSection(this.config, { executable: "string", timeoutMs: "integer" }, "mock");
+    validateConfigSection(this.config, {
+      executable: "string", timeoutMs: "integer", sessionResume: "boolean"
+    }, "mock");
   }
 
   async startSession(request) {

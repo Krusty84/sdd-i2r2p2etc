@@ -85,7 +85,8 @@
               "text": { "type": "string" }
             }
           }
-        }
+        },
+        "priorDialogueOmitted": { "type": "integer", "minimum": 0 }
       }
     },
     "userMessage": {

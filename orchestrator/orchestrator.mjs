@@ -18,14 +18,13 @@ import {
   assertProjectValid, inspectProject, projectContext
 } from "../core/validation/validator.mjs";
 import {
-  prepareWorkspace, readWorkspaceDraft, renderAgentMessage, upstreamStages
+  effectiveUserMessage, prepareWorkspace, readWorkspaceDraft, renderAgentMessage, upstreamStages
 } from "./context.mjs";
 import {
-  getOrCreateRun, readSessions, recordTurn, saveSessions, switchAgent
+  dialogueWindow, getOrCreateRun, readSessions, recordTurn, saveSessions, switchAgent
 } from "./sessions.mjs";
 
 export const DEFAULT_TURN_TIMEOUT_MS = 600000;
-const RESTORED_DIALOGUE_ENTRIES = 20;
 
 /**
  * The external orchestrator. It owns the agent lifecycle, the isolated agent
@@ -97,9 +96,9 @@ export class Orchestrator {
   }
 
   #buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue }) {
-    const dialogue = includeDialogue || restore
-      ? run.transcript.slice(-RESTORED_DIALOGUE_ENTRIES)
-      : [];
+    const window = includeDialogue || restore
+      ? dialogueWindow(run, { currentMessage: effectiveUserMessage(userMessage) })
+      : { dialogue: [], omitted: 0 };
     return {
       stage: stage.id,
       locale: this.#config.locale,
@@ -119,7 +118,10 @@ export class Orchestrator {
         upstream: upstreamStages(this.#workflow, stage.id)
           .filter(upstream => status.stages[upstream.id].state === "approved")
           .map(upstream => ({ stage: upstream.id, artifact: upstream.artifact, state: "approved" })),
-        ...(dialogue.length ? { priorDialogue: dialogue } : {})
+        ...(window.dialogue.length ? {
+          priorDialogue: window.dialogue,
+          ...(window.omitted ? { priorDialogueOmitted: window.omitted } : {})
+        } : {})
       },
       userMessage
     };
@@ -178,10 +180,16 @@ export class Orchestrator {
         // The native session is gone (for example the agent's storage was
         // cleared). Restore the context in a new session below.
         restore = true;
-        request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue });
       }
     }
     if (!session) {
+      // Every fresh native session over prior dialogue is a restoration: the
+      // history must be replayed whether the old session was lost, invalid,
+      // absent after a restart, or the adapter cannot resume at all.
+      if (run.transcript.length > 0) restore = true;
+      if (restore) {
+        request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue });
+      }
       session = await adapter.startSession(request);
     }
 
@@ -192,7 +200,7 @@ export class Orchestrator {
     };
     await adapter.validateConfig();
 
-    recordTurn(run, "user", userMessage === "" ? "(Continue the stage work.)" : userMessage);
+    recordTurn(run, "user", effectiveUserMessage(userMessage));
     // The input is durable before the agent runs: a termination during the
     // agent request never loses it.
     await saveSessions(this.#projectRoot, sessions);

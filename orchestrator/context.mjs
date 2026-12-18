@@ -99,6 +99,13 @@ export async function readWorkspaceDraft(workspace, artifact) {
   }
 }
 
+// The text recorded in the transcript and rendered for an empty user input.
+// One shared definition: the dialogue window compares transcript entries
+// against exactly this string.
+export function effectiveUserMessage(userMessage) {
+  return userMessage === "" ? "(Continue the stage work.)" : userMessage;
+}
+
 /**
  * Renders the single message all adapters pass to their CLI. Rendering lives
  * here, not in adapters: every agent receives byte-identical stage context.
@@ -126,10 +133,13 @@ export function renderAgentMessage(request) {
   );
 
   const sections = [header.join("\n"), "", "[Idea2Go stage instructions]", "", instructions];
-  if (context.restore && context.priorDialogue?.length) {
-    sections.push("", "[Prior dialogue restored from Idea2Go data]",
-      ...context.priorDialogue.map(entry => `${entry.role}: ${entry.text}`));
+  if (context.priorDialogue?.length) {
+    sections.push("", "[Prior dialogue restored from Idea2Go data]");
+    if (context.priorDialogueOmitted > 0) {
+      sections.push(`(${context.priorDialogueOmitted} earlier messages are stored in the Idea2Go history and are omitted here.)`);
+    }
+    sections.push(...context.priorDialogue.map(entry => `${entry.role}: ${entry.text}`));
   }
-  sections.push("", "[User message]", userMessage === "" ? "(Continue the stage work.)" : userMessage);
+  sections.push("", "[User message]", effectiveUserMessage(userMessage));
   return sections.join("\n");
 }

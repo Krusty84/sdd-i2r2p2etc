@@ -10,7 +10,7 @@ import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
 import {
-  SESSIONS_FILE, getOrCreateRun, readSessions, recordTurn, saveSessions
+  SESSIONS_FILE, dialogueWindow, getOrCreateRun, readSessions, recordTurn, saveSessions
 } from "../../orchestrator/sessions.mjs";
 
 // A minimal project root: session storage only needs the .agents directory.
@@ -100,4 +100,36 @@ test("a stale temporary file from a crash does not block the next save", async (
   assert.equal(transcript[0].text, "hello");
   assert.equal(await readFile(path.join(root, `${SESSIONS_FILE}.tmp`), "utf8").catch(() => "gone"), "gone",
     "the save consumes the stale temporary file");
+});
+
+test("the dialogue window bounds the replay, reports the omission and drops the retried current message", () => {
+  const run = getOrCreateRun({ version: 1, runs: {} }, {
+    stageId: "idea", agentId: "mock", projectRoot: "/tmp"
+  });
+  for (let index = 0; index < 25; index += 1) {
+    recordTurn(run, index % 2 === 0 ? "user" : "agent", `message ${index}`);
+  }
+  recordTurn(run, "user", "retry me");
+
+  const windowed = dialogueWindow(run, { currentMessage: "retry me" });
+  assert.equal(windowed.omitted, 5, "the entries outside the window are reported, never deleted");
+  assert.equal(windowed.dialogue.length, 20);
+  assert.equal(windowed.dialogue[0].text, "message 5");
+  assert.equal(windowed.dialogue.at(-1).text, "message 24");
+  assert.ok(windowed.dialogue.every(entry => entry.text !== "retry me"),
+    "the retried input is not replayed as dialogue");
+
+  // A different current message keeps the earlier attempt in the dialogue.
+  const kept = dialogueWindow(run, { currentMessage: "another question" });
+  assert.equal(kept.omitted, 6);
+  assert.equal(kept.dialogue.at(-1).text, "retry me");
+
+  // A short history is replayed in full without an omission report.
+  const short = getOrCreateRun({ version: 1, runs: {} }, {
+    stageId: "idea", agentId: "mock", projectRoot: "/tmp"
+  });
+  recordTurn(short, "user", "only entry");
+  assert.deepEqual(dialogueWindow(short, { currentMessage: "next" }), {
+    dialogue: [{ role: "user", text: "only entry", at: short.transcript[0].at }], omitted: 0
+  });
 });

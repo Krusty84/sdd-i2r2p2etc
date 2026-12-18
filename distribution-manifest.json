@@ -26,7 +26,7 @@
     },
     {
       "path": "adapters/mock/adapter.mjs",
-      "sha256": "0fee364804bbe954a34f0b3ee3b5d6725eb74ba9dd566ae01dbb9c0160dca431"
+      "sha256": "985cc8b76166abb295bae27ef1552ec5522aed75ee3e5b01cb71602efae74fcb"
     },
     {
       "path": "adapters/mock/cli.mjs",
@@ -278,15 +278,15 @@
     },
     {
       "path": "orchestrator/context.mjs",
-      "sha256": "d174428b08702fe50dca38c17dacb71b4552c2851af70ca17b5a6b27c245ef48"
+      "sha256": "df64fcd4e5ab8add0862f9332aee91cc2f6ef140424b0f2f3d0c5d18625a97d8"
     },
     {
       "path": "orchestrator/orchestrator.mjs",
-      "sha256": "df3356d410dc11565e2862173c9bf49a30e246074725acf6b0913a961c63a47c"
+      "sha256": "8cd39621723158909ad5a776e730335320d1546d43e0e50326fe95803f87f341"
     },
     {
       "path": "orchestrator/sessions.mjs",
-      "sha256": "1f80d7eb2686d59c0e52608a0d41d67cecdd7d67a01f0517bcd7abb8723f716f"
+      "sha256": "32c2ff24bc92c342250a367b60d15aa4aee1e7e2eee58b708f9e2196c01a8d41"
     },
     {
       "path": "orchestrator/transport/process.mjs",
@@ -306,7 +306,7 @@
     },
     {
       "path": "schemas/agent/request.schema.json",
-      "sha256": "9b28757ad8590f48150d343df30c0813e0a1e925ca063584a4f6d5df8e78e3c4"
+      "sha256": "b330f1e5a10b44814c32d3428ccf24f42c2c7336a07cb24ad95cf3d055f31e09"
     },
     {
       "path": "schemas/agent/result.schema.json",
@@ -353,6 +353,10 @@
       "sha256": "471482f9f49a3737ac89f6cd33b2a27ee2dba0e8a531a801542abcbdd857f29c"
     },
     {
+      "path": "tests/integration/context-restoration.test.mjs",
+      "sha256": "0776f456497bd07bbfa0876afb548793dacf70b36e6019b67b9fc33bf2be1421"
+    },
+    {
       "path": "tests/integration/history-persistence.test.mjs",
       "sha256": "fcc57c33e0b520fd6c5a4cc519487a5760504da7c4e81565e436dab518a8c9cd"
     },
@@ -390,7 +394,7 @@
     },
     {
       "path": "tests/unit/sessions.test.mjs",
-      "sha256": "41e2281dca909552b6ce825a7e077349f4b10f1282c9d4fe95019ab058b96f5e"
+      "sha256": "49494bb3813663b1ece6a586769a7b1d640089756bdc4e19a4bd00bedce26fb6"
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
