@@ -213,6 +213,30 @@
       "sha256": "291f16e267ddc15497d1c1b2513473e607c2796132c47c1cde371bcdfdd3d4fe"
     },
     {
+      "path": "docs/adr/0006-short-read-and-write-loops-in-secure-fs.md",
+      "sha256": "5527abafb031c5a1fb4f4f5148d2733f246f0d4186028122aeb908e59d6568f4"
+    },
+    {
+      "path": "docs/adr/0007-orchestrator-workspace-file-boundary.md",
+      "sha256": "94227a7547800b586e53b0611e43a3d4182643bbf681c1d55232d75ba300833c"
+    },
+    {
+      "path": "docs/adr/0008-directory-flock-mechanism-and-run-turn-lock.md",
+      "sha256": "eeb0d3755d265b369582d03c79376cb818a983b6be1384a7f60f4121e6058dce"
+    },
+    {
+      "path": "docs/adr/0009-dialogue-history-never-truncated.md",
+      "sha256": "298e2b6cdeb2d285179fd4421202d5e68dbe0f5811bf25ca8c66206f96a2024c"
+    },
+    {
+      "path": "docs/adr/0010-restore-session-through-workspace-files.md",
+      "sha256": "98c5b8a21966fb060a6077b0c4f5b806733cd1e819456defd9a47fd4b8d69b46"
+    },
+    {
+      "path": "docs/adr/0011-qwen-code-verified-filesystem-sandbox.md",
+      "sha256": "c9b8af3196d8ee1c4b041c42e378caa3300595e5eda3641612f32634085e1cbe"
+    },
+    {
       "path": "install.mjs",
       "sha256": "4823c333238c7aef45bc67cd10da81f8da9368489bda7bec18d4b82e967eba5a"
     },
