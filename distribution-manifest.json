@@ -106,7 +106,7 @@
     },
     {
       "path": "core/storage/secure-fs.mjs",
-      "sha256": "4234f6ae829969f7e955acee8b0f3a20921e0a27bd6dfdd03cd46a6e07dc788b"
+      "sha256": "000c8cebd37d45d4608065fa1b9cf54c58b5a22563de65c8e92f0fc925d444be"
     },
     {
       "path": "core/storage/status-store.mjs",
@@ -410,7 +410,7 @@
     },
     {
       "path": "tests/unit/secure-fs.test.mjs",
-      "sha256": "58b149c9e26e6d4c184d6249b9da3b67018ce40b70e8460a0eb13cf793b8b685"
+      "sha256": "824b46190a7292c90ca9691232279a2da0ca85dffb33894d71d1806926eeac22"
     },
     {
       "path": "tests/unit/sessions.test.mjs",

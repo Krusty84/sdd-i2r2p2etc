@@ -206,11 +206,13 @@ export async function secureReadFile(root, relative) {
       const buffer = Buffer.allocUnsafe(size);
       let total = 0;
       while (total < size) {
-        const { bytesRead } = await read(fd, buffer, total, size - total, total);
+        const result = await read(fd, buffer, total, size - total, total);
+        // Bun reports the count as a number; Node wraps it in an object.
+        const bytesRead = typeof result === "number" ? result : result.bytesRead;
         if (bytesRead === 0) break;
         total += bytesRead;
       }
-      return buffer.toString("utf8");
+      return buffer.subarray(0, total).toString("utf8");
     } finally {
       await close(fd);
     }
@@ -259,11 +261,17 @@ export async function secureWriteFile(root, relative, content) {
       // must not produce a file this module cannot re-read on the next turn.
       await fchmod(fd, 0o600);
       await assertRegularFile(fd, temporary);
+      // With a string the third argument is the file position, so a short
+      // write would repeat the whole content from that position.
+      const contentBytes = Buffer.from(content, "utf8");
       let written = 0;
-      const contentBytes = Buffer.byteLength(content, "utf8");
-      while (written < contentBytes) {
-        const result = await write(fd, content, written, "utf8");
-        written += typeof result === "number" ? result : result.bytesWritten;
+      while (written < contentBytes.length) {
+        const result = await write(fd, contentBytes, written, contentBytes.length - written, written);
+        const bytesWritten = typeof result === "number" ? result : result.bytesWritten;
+        if (bytesWritten === 0) {
+          throw violation(`Cannot write the temporary file inside the working directory: ${name}`);
+        }
+        written += bytesWritten;
       }
       await fsync(fd);
     } finally {

@@ -12,7 +12,7 @@
 // process would.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -234,4 +234,109 @@ test("substitution of a parent directory during writes cannot reach outside", as
 
   assert.equal(await readFile(path.join(outside, "IDEA.md"), "utf8").catch(() => null), null,
     "no write followed a substituted parent directory outside the boundary");
+});
+
+// The low-level API may move fewer bytes than requested. These tests throttle
+// it in a child process, the way transaction.test.mjs isolates its hooks.
+// Never add fault injection switches to the runtime.
+
+// Runs `body` in a child where one read or write moves at most `chunk` bytes,
+// a read reports end of file at `stopAt`, and a write reports zero bytes at
+// `stopAt`. Returns what `body` returned, plus the call counters.
+function throttled(root, { chunk = Infinity, stopAt = Infinity }, body) {
+  const moduleUrl = new URL("../../core/storage/secure-fs.mjs", import.meta.url).href;
+  const script = `
+    import { mock } from "bun:test";
+    import * as fs from "node:fs/promises";
+    const root = ${JSON.stringify(root)}, chunk = ${chunk}, stopAt = ${stopAt};
+    const original = { ...fs }, calls = { read: 0, write: 0 };
+    // Bun reports the count as a number: keep that contract in the child.
+    const count = (result, field) => typeof result === "number" ? result : result[field];
+    // A short operation moves a prefix of the offered bytes.
+    const accepted = (offered, position) => Math.min(offered, chunk, stopAt - position);
+    mock.module("node:fs/promises", () => ({
+      ...original,
+      async read(fd, buffer, offset, length, position) {
+        calls.read += 1;
+        const size = accepted(length, position);
+        return size <= 0 ? 0 : count(await original.read(fd, buffer, offset, size, position), "bytesRead");
+      },
+      // (fd, buffer, offset, length, position) and (fd, string, position, encoding)
+      async write(fd, data, third, fourth, position) {
+        calls.write += 1;
+        const [bytes, at] = Buffer.isBuffer(data)
+          ? [data.subarray(third, third + fourth), position]
+          : [Buffer.from(data, fourth), third ?? null];
+        const size = accepted(bytes.length, at);
+        if (size <= 0) return 0;
+        return count(await original.write(fd, bytes, 0, size, at), "bytesWritten");
+      }
+    }));
+    const { secureReadFile, secureWriteFile } = await import(${JSON.stringify(moduleUrl)});
+    const observed = await (${body})(secureReadFile, secureWriteFile);
+    process.stdout.write(JSON.stringify({ ...observed, calls }));
+  `;
+  const result = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 10_000 });
+  assert.equal(result.signal, null, `the child was killed by ${result.signal}: a loop did not terminate`);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test("a read continues over short reads and decodes only the bytes it got", async () => {
+  const root = await workspace();
+  await writeFile(path.join(root, "draft.md"), "abcdefghij");
+  const { content, calls } = await throttled(root, { chunk: 3 }, async read => ({ content: await read(root, "draft.md") }));
+  assert.equal(content, "abcdefghij");
+  assert.equal(calls.read, 4);
+});
+
+test("a write continues over short writes without repeating content", async () => {
+  const root = await workspace();
+  const { calls } = await throttled(root, { chunk: 3 }, async (read, write) => write(root, "draft.md", "abcdefghij"));
+  assert.equal(calls.write, 4);
+  assert.equal(await readFile(path.join(root, "draft.md"), "utf8"), "abcdefghij");
+});
+
+test("a read that meets the end of file early returns only what it read", async () => {
+  const root = await workspace();
+  await writeFile(path.join(root, "draft.md"), "abcdefghij");
+  const { content, calls } = await throttled(root, { stopAt: 4 }, async read => ({ content: await read(root, "draft.md") }));
+  assert.equal(content, "abcd");
+  assert.equal(calls.read, 2);
+});
+
+test("a write that reports zero bytes fails and publishes nothing", async () => {
+  const root = await workspace();
+  await secureWriteFile(root, "draft.md", "the previous version");
+  const { error, calls } = await throttled(root, { stopAt: 0 }, async (read, write) =>
+    write(root, "draft.md", "the new version").then(() => ({}), error => ({ error: { code: error.code, name: error.name } })));
+  assert.deepEqual(error, { code: "IDEA2GO-SECURITY-002", name: "Idea2GoError" });
+  assert.equal(calls.write, 1);
+  assert.equal(await readFile(path.join(root, "draft.md"), "utf8"), "the previous version");
+});
+
+test("empty files read and write as empty content", async () => {
+  const root = await workspace();
+  await writeFile(path.join(root, "empty.md"), "");
+  const { content, calls } = await throttled(root, { chunk: 3 }, async (read, write) => {
+    await write(root, "new.md", "");
+    return { content: [await read(root, "empty.md"), await read(root, "new.md")] };
+  });
+  assert.deepEqual(content, ["", ""]);
+  assert.deepEqual(calls, { read: 0, write: 0 });
+  assert.equal((await lstat(path.join(root, "new.md"))).size, 0);
+});
+
+test("short reads and writes keep multi-byte characters intact", async () => {
+  const root = await workspace();
+  const content = "Идея: café ✓\n";
+  // A chunk of 5 bytes cuts the two-byte "е" in "Идея".
+  const { content: stored, calls } = await throttled(root, { chunk: 5 }, async (read, write) => {
+    await write(root, "draft.md", content);
+    return { content: await read(root, "draft.md") };
+  });
+  assert.equal((await lstat(path.join(root, "draft.md"))).size, 20);
+  assert.equal(await readFile(path.join(root, "draft.md"), "utf8"), content);
+  assert.equal(stored, content);
+  assert.deepEqual(calls, { read: 4, write: 4 });
 });
