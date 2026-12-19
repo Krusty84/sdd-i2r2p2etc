@@ -50,7 +50,6 @@ export default class MyAdapter extends AgentAdapter {
   async cancel(session)           // boolean: whether a turn was active
   async closeSession(session)    // idempotent
   async getModelOptions()         // optional: the model list for the installer
-  async getContextWindow(model)   // optional: context window in tokens; null = unknown
 }
 ```
 
@@ -116,9 +115,12 @@ documentation and the installed version:
 }
 ```
 
-With `sessionResume: false`, the orchestrator restores the context itself: it
-sends the instructions, the approved documents, the ID registry, and the prior
-dialogue in every message. With `sessionResume: true` but an unavailable
+With `sessionResume: false`, the orchestrator opens a new session for every
+turn and restores the context itself: the message carries the instructions,
+the approved documents list, the ID registry, and a brief instruction that
+points at the workspace files — including the complete prior dialogue in
+`prior-dialogue.md`. The request never embeds the history; the agent manages
+its own context window. With `sessionResume: true` but an unavailable
 saved session (an `AgentError` from `resumeSession`), the orchestrator does
 the same once and clears the saved id.
 
@@ -142,7 +144,6 @@ Standard keys:
 | `model` | string | Model; the adapter validates the format |
 | `reasoningEffort` | string | Effort level; the adapter validates allowed values |
 | `timeoutMs` | integer | A positive per-turn timeout in milliseconds |
-| `contextWindowTokens` | integer | Context window override; sizes the restored dialogue (see `getContextWindow`) |
 
 ## 6. Transport
 

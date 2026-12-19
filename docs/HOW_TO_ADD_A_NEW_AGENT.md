@@ -166,8 +166,10 @@ Use the matrix from section 4 of
 [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md). Examples of the
 consequences:
 
-- `sessionResume: false` → the orchestrator sends the full context and the
-  prior dialogue in every message; `resumeSession` may simply throw.
+- `sessionResume: false` → the orchestrator restores the context itself in
+  every message: a brief instruction that points at the workspace files,
+  including the complete prior dialogue in `prior-dialogue.md`;
+  `resumeSession` may simply throw.
 - `modelSelection: false` → the installer asks no model for this agent
   (return `null` from `getModelOptions()`).
 - `toolRestrictions: true` → the adapter must apply least privilege (for

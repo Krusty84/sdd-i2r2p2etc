@@ -95,19 +95,6 @@ test("getModelOptions is null or a structured non-empty list", async () => {
   }
 });
 
-test("getContextWindow is a positive integer or null for every adapter", async () => {
-  const loaded = await registry();
-  for (const { id, adapter } of loaded.entries()) {
-    const known = await adapter.getContextWindow("some-model");
-    assert.ok(known === null || (Number.isSafeInteger(known) && known > 0),
-      `${id} getContextWindow must be a positive integer or null`);
-    assert.equal(await adapter.getContextWindow(null), null, `${id} without a model`);
-  }
-  // The reference adapter documents the known capability of a test model.
-  assert.equal(await loaded.get("mock").getContextWindow("mock-narrow"), 8000);
-  assert.equal(await loaded.get("mock").getContextWindow("unknown-model"), null);
-});
-
 // The mock adapter runs a complete scripted turn against its bundled emulator.
 test("mock adapter completes a scripted turn and returns a contract-valid result", async () => {
   const loaded = await registry();

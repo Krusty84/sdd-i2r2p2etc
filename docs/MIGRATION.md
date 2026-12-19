@@ -22,7 +22,9 @@ Existing projects keep working without data migration:
 - `.agents/STATUS.json`, `.agents/TRACE.json`, `TRANSACTION.json`, the ID
   registries, approval digests, revisions — the format is unchanged;
 - `.agents/config.json` — the former required keys `locale` and `webSearch`
-  stay; the new `activeAgent` and `agents` are optional;
+  stay; the new `activeAgent` and `agents` are optional; the obsolete
+  `agents.<id>.contextWindowTokens` key is removed when the configuration is
+  read, so an older file keeps working unchanged;
 - `Idea2Go-Validator` — works as before.
 
 A new installation creates no `.codex/` and no `.agents/skills/`; in an

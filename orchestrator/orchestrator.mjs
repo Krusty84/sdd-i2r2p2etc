@@ -18,12 +18,11 @@ import {
   assertProjectValid, inspectProject, projectContext
 } from "../core/validation/validator.mjs";
 import {
-  DEFAULT_CONTEXT_WINDOW_TOKENS, RESERVED_OUTPUT_TOKEN_RATIO,
-  effectiveUserMessage, estimateTokens, prepareWorkspace, readWorkspaceDraft, renderAgentMessage,
+  DIALOGUE_ARCHIVE, effectiveUserMessage, prepareWorkspace, readWorkspaceDraft, renderAgentMessage,
   upstreamStages, writeDialogueArchive
 } from "./context.mjs";
 import {
-  dialogueWindow, getOrCreateRun, readSessions, recordTurn, saveSessions, switchAgent
+  getOrCreateRun, readSessions, recordTurn, saveSessions, switchAgent
 } from "./sessions.mjs";
 
 export const DEFAULT_TURN_TIMEOUT_MS = 600000;
@@ -97,36 +96,19 @@ export class Orchestrator {
     };
   }
 
-  // The context window of the selected model: an explicit configuration
-  // override wins, then the adapter's knowledge of the model, then the
-  // conservative fallback.
-  async #resolveContextWindow(adapter, agentId) {
-    const section = this.#config.agents?.[agentId];
-    if (Number.isSafeInteger(section?.contextWindowTokens) && section.contextWindowTokens > 0) {
-      return section.contextWindowTokens;
-    }
-    return (await adapter.getContextWindow(section?.model ?? null)) ?? DEFAULT_CONTEXT_WINDOW_TOKENS;
+  // The workspace files a restored session is pointed at: the instructions,
+  // the approved upstream documents, the current draft when one exists in the
+  // workspace, and the dialogue archive when the stage holds prior dialogue.
+  #restoreFiles(stage, request, run, workspaceDraft) {
+    return [
+      "AGENTS.md",
+      ...request.context.upstream.map(item => item.artifact),
+      ...(workspaceDraft !== null ? [stage.artifact] : []),
+      ...(run.transcript.length > 0 ? [DIALOGUE_ARCHIVE] : [])
+    ];
   }
 
-  // The tokens left for the restored dialogue after the message itself
-  // (header, stage instructions, current input), the current artifact in the
-  // workspace and the reserved reply capacity. Measured on the message before
-  // any dialogue is attached: those parts must always fit.
-  #dialogueBudget(request, workspaceDraft, contextWindowTokens) {
-    const reservedOutputTokens = Math.floor(contextWindowTokens * RESERVED_OUTPUT_TOKEN_RATIO);
-    const messageTokens = estimateTokens(renderAgentMessage(request));
-    const artifactTokens = estimateTokens(workspaceDraft ?? "");
-    return {
-      contextWindowTokens,
-      reservedOutputTokens,
-      messageTokens,
-      artifactTokens,
-      inputTokens: estimateTokens(effectiveUserMessage(request.userMessage)),
-      dialogueTokens: contextWindowTokens - reservedOutputTokens - messageTokens - artifactTokens
-    };
-  }
-
-  #buildRequest({ stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft }) {
+  #buildRequest({ stage, status, instructions, run, restore, userMessage, workspaceDraft }) {
     const request = {
       stage: stage.id,
       locale: this.#config.locale,
@@ -149,15 +131,8 @@ export class Orchestrator {
       },
       userMessage
     };
-    const budget = this.#dialogueBudget(request, workspaceDraft, contextWindowTokens);
-    const window = includeDialogue || restore
-      ? dialogueWindow(run, {
-          currentMessage: effectiveUserMessage(userMessage), budgetTokens: budget.dialogueTokens
-        })
-      : { dialogue: [], omitted: 0 };
-    if (window.dialogue.length) request.context.priorDialogue = window.dialogue;
-    if (window.omitted) request.context.priorDialogueOmitted = window.omitted;
-    return { request, budget };
+    if (restore) request.context.restoreFiles = this.#restoreFiles(stage, request, run, workspaceDraft);
+    return request;
   }
 
   /**
@@ -199,12 +174,8 @@ export class Orchestrator {
       projectRoot: this.#projectRoot, pluginRoot: this.#pluginRoot,
       workflow: this.#workflow, status, currentStageId: stage.id, run
     });
-    const contextWindowTokens = await this.#resolveContextWindow(adapter, agentId);
 
-    const includeDialogue = capabilities.sessionResume === false;
-    let { request, budget } = this.#buildRequest({
-      stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft: seededDraft
-    });
+    let request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, workspaceDraft: seededDraft });
 
     let session = null;
     let resumed = false;
@@ -219,22 +190,20 @@ export class Orchestrator {
       }
     }
     if (!session) {
-      // Every fresh native session over prior dialogue is a restoration: the
-      // history must be replayed whether the old session was lost, invalid,
-      // absent after a restart, or the adapter cannot resume at all.
+      // Every fresh native session over prior dialogue is a restoration —
+      // whether the old session was lost, invalid, absent after a restart,
+      // or the adapter cannot resume at all. For an adapter without native
+      // sessions this is every turn.
       if (run.transcript.length > 0) restore = true;
       if (restore) {
-        ({ request, budget } = this.#buildRequest({
-          stage, status, instructions, run, restore, userMessage, includeDialogue, contextWindowTokens, workspaceDraft: seededDraft
-        }));
+        request = this.#buildRequest({ stage, status, instructions, run, restore, userMessage, workspaceDraft: seededDraft });
+        // The complete stored dialogue is delivered as a workspace file; the
+        // current user message travels separately in the agent message.
+        if (run.transcript.length > 0) {
+          await writeDialogueArchive(run.workspace, run.transcript);
+        }
       }
       session = await adapter.startSession(request);
-    }
-
-    // Omitted dialogue never disappears: the complete stored transcript is
-    // in the workspace archive the message points to.
-    if (request.context.priorDialogueOmitted > 0) {
-      await writeDialogueArchive(run.workspace, run.transcript);
     }
 
     const options = {
@@ -248,16 +217,6 @@ export class Orchestrator {
     // The input is durable before the agent runs: a termination during the
     // agent request never loses it.
     await saveSessions(this.#projectRoot, sessions);
-    if (budget.dialogueTokens < 0) {
-      // The message itself (instructions, artifact or input) cannot fit the
-      // model's window; the input stays stored and the turn is refused.
-      throw new AgentError("IDEA2GO-AGENT-007",
-        `This turn does not fit the model context window of ${budget.contextWindowTokens} tokens ` +
-        `(reply reserve ${budget.reservedOutputTokens}; stage message ~${budget.messageTokens} tokens, ` +
-        `of which the user input is ~${budget.inputTokens}; current artifact ~${budget.artifactTokens} tokens). ` +
-        "Shorten the user message or the current artifact, or use a model with a larger context window " +
-        "(agents.<id>.contextWindowTokens overrides the estimate). The message is kept in the stored history.");
-    }
     this.#active = { adapter, session };
     let result;
     try {

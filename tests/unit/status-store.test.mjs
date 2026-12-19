@@ -10,7 +10,7 @@ import { onTestFinished, test } from "bun:test";
 
 import { executeControlCommand } from "../../core/workflow/controller.mjs";
 import {
-  readStatus
+  readProjectConfig, readStatus
 } from "../../core/storage/status-store.mjs";
 import { createInstalledProject, removeProject } from "../helpers.mjs";
 
@@ -130,4 +130,24 @@ test("unknown actions are rejected before artifact validation", async () => {
     }),
     error => error.code === "IDEA2GO-STATE-001" && error.message.includes("Unknown action")
   );
+});
+
+test("an obsolete contextWindowTokens is removed from the configuration on read", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const configFile = path.join(project.root, ".agents", "config.json");
+  const config = JSON.parse(await readFile(configFile, "utf8"));
+  config.agents = {
+    codex: { model: "gpt-5.5", timeoutMs: 600000, contextWindowTokens: 8000 },
+    mock: { contextWindowTokens: 131072 }
+  };
+  await writeFile(configFile, JSON.stringify(config, null, 2) + "\n", "utf8");
+
+  const loaded = await readProjectConfig(project.root);
+  assert.equal("contextWindowTokens" in loaded.agents.codex, false,
+    "the obsolete key is removed during the configuration migration");
+  assert.equal("contextWindowTokens" in loaded.agents.mock, false);
+  assert.deepEqual(loaded.agents.codex, { model: "gpt-5.5", timeoutMs: 600000 },
+    "the other keys of the section survive");
+  assert.equal(loaded.locale, config.locale, "the rest of the configuration is untouched");
 });

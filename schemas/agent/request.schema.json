@@ -74,19 +74,10 @@
             }
           }
         },
-        "priorDialogue": {
+        "restoreFiles": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["role", "text"],
-            "properties": {
-              "role": { "enum": ["user", "agent"] },
-              "text": { "type": "string" }
-            }
-          }
-        },
-        "priorDialogueOmitted": { "type": "integer", "minimum": 0 }
+          "items": { "type": "string" }
+        }
       }
     },
     "userMessage": {

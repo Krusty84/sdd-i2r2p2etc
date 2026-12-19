@@ -67,8 +67,7 @@ export default class DeepSeekHarnessAdapter extends AgentAdapter {
   async validateConfig() {
     validateConfigSection(this.config, {
       executable: "string",
-      timeoutMs: "integer",
-      contextWindowTokens: "integer"
+      timeoutMs: "integer"
     }, "deepseek-harness");
   }
 

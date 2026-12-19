@@ -171,6 +171,13 @@ export async function readProjectConfig(projectRoot) {
           typeof section !== "object" || section === null || Array.isArray(section))) {
       throw new Idea2GoError("IDEA2GO-INTERNAL-003", "Invalid agents section in .agents/config.json.");
     }
+    // Migration: contextWindowTokens sized the restored dialogue before the
+    // agent took over its own context window. The key is obsolete; strip it
+    // so an older configuration keeps validating (adapters reject unknown
+    // keys) and stays valid until the next config write persists the change.
+    for (const section of Object.values(config.agents)) {
+      delete section.contextWindowTokens;
+    }
   }
   return config;
 }

@@ -92,8 +92,9 @@ for details.
 
 Switching the agent (`idea2go agents use <id>`) touches no data: the next
 turn opens a new native session and restores the context from the
-instructions, the approved documents, the ID registry, and the prior dialogue
-(`.agents/sessions.json`).
+instructions, the approved documents, the ID registry, and the complete
+prior dialogue (`prior-dialogue.md` in the agent workspace) — the stored
+history in `.agents/sessions.json` is never embedded in a request.
 
 ## Data and state
 

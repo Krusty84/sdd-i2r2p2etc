@@ -79,9 +79,11 @@ in [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 
 ## Behavior when a capability is missing
 
-- No `sessionResume` → the orchestrator sends the instructions, the approved
-  documents, the ID registry, and the prior dialogue in every message, and
-  opens a new session for each turn.
+- No `sessionResume` → the orchestrator restores the context itself: the
+  message carries the instructions, the approved documents, the ID registry,
+  and a brief instruction that points at the workspace files (including the
+  complete prior dialogue in `prior-dialogue.md`); it opens a new session
+  for each turn.
 - No `modelSelection` / `reasoningEffort` → the installer does not ask for
   these parameters; their absence is stated here and in the
   `idea2go agents detect` output.

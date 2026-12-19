@@ -68,8 +68,7 @@ export default class OpenCodeAdapter extends AgentAdapter {
     validateConfigSection(this.config, {
       model: "string",
       executable: "string",
-      timeoutMs: "integer",
-      contextWindowTokens: "integer"
+      timeoutMs: "integer"
     }, "opencode");
     if (this.config.model !== undefined && (!/^\S+\/\S+$/u.test(this.config.model))) {
       throw new AgentError("IDEA2GO-AGENT-004",

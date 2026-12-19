@@ -9,7 +9,6 @@ import path from "node:path";
 
 import { Idea2GoError } from "../core/errors.mjs";
 import { digest, resolveProjectPath } from "../core/storage/project-root.mjs";
-import { estimateTokens } from "./context.mjs";
 
 // Orchestrator state. Independent of decision data: STATUS, TRACE and the
 // transaction journal are never derived from or written through this file.
@@ -127,30 +126,4 @@ export function recordTurn(run, role, text) {
 
 export function draftDigest(content) {
   return digest(content ?? "");
-}
-
-/**
- * The dialogue window replayed into a restored session, filled newest first
- * until `budgetTokens` is exhausted. The stored transcript is never shortened;
- * `omitted` counts every entry left outside the window, including a single
- * entry too large for the whole budget. `currentMessage` (the text sent as
- * this turn's user message) is excluded from the window when it is already
- * the newest unanswered entry: a retry must not duplicate the input.
- */
-export function dialogueWindow(run, { currentMessage, budgetTokens = Number.POSITIVE_INFINITY } = {}) {
-  let end = run.transcript.length;
-  const last = run.transcript[end - 1];
-  if (currentMessage !== undefined && last?.role === "user" && last.text === currentMessage) {
-    end -= 1;
-  }
-  const dialogue = [];
-  let remaining = budgetTokens;
-  for (let index = end - 1; index >= 0; index -= 1) {
-    const entry = run.transcript[index];
-    const cost = estimateTokens(`${entry.role}: ${entry.text}\n`);
-    if (cost > remaining) continue;
-    dialogue.unshift(entry);
-    remaining -= cost;
-  }
-  return { dialogue, omitted: end - dialogue.length };
 }

@@ -106,21 +106,10 @@ export function effectiveUserMessage(userMessage) {
   return userMessage === "" ? "(Continue the stage work.)" : userMessage;
 }
 
-// The conservative fallback context window (tokens) when neither the
-// configuration nor the adapter knows the selected model's limit.
-export const DEFAULT_CONTEXT_WINDOW_TOKENS = 32768;
-// The share of the window kept free for the agent's reply and its work.
-export const RESERVED_OUTPUT_TOKEN_RATIO = 0.25;
-// The workspace file that always holds the complete stored dialogue; the
-// agent message points here whenever dialogue is omitted.
+// The workspace file that holds the complete stored dialogue of the stage.
+// It is the only delivery channel for the history: the agent message carries
+// a reference to it, never the dialogue itself.
 export const DIALOGUE_ARCHIVE = "prior-dialogue.md";
-
-// Deterministic token estimate, no model call: about three characters per
-// token. Overestimating tokens is safe (the restored window shrinks); the
-// stored history is never shortened.
-export function estimateTokens(text) {
-  return Math.ceil((text ?? "").length / 3);
-}
 
 export async function writeDialogueArchive(workspace, transcript) {
   const body = transcript
@@ -128,8 +117,8 @@ export async function writeDialogueArchive(workspace, transcript) {
     .join("\n\n");
   await writeWorkspaceFile(workspace, DIALOGUE_ARCHIVE,
     "# Complete Idea2Go dialogue\n\n" +
-    "The full interview history stored by Idea2Go for this stage. The most recent " +
-    "part is delivered in the agent message; consult this file for the earlier dialogue.\n\n" +
+    "The full interview history stored by Idea2Go for this stage. " +
+    "The current user message is delivered in the agent message; read this file for the earlier dialogue.\n\n" +
     body + "\n");
 }
 
@@ -153,20 +142,20 @@ export function renderAgentMessage(request) {
       : [])
   ];
   if (context.restore) {
-    header.push("This turn starts a new session. The full context and prior dialogue were restored from Idea2Go data.");
+    header.push("This turn starts a new session. The stage context was restored from Idea2Go data.");
   }
   header.push(
     "Write only the artifact named above. The deterministic Idea2Go runtime controls workflow state; you never approve or reject stages."
   );
 
   const sections = [header.join("\n"), "", "[Idea2Go stage instructions]", "", instructions];
-  if (context.priorDialogue?.length || context.priorDialogueOmitted > 0) {
-    sections.push("", "[Prior dialogue restored from Idea2Go data]");
-    if (context.priorDialogueOmitted > 0) {
-      sections.push(`(${context.priorDialogueOmitted} earlier messages are stored in the Idea2Go history and are omitted here. ` +
-        `The complete dialogue is in ${DIALOGUE_ARCHIVE} in this workspace; read it when you need the earlier interview.)`);
-    }
-    sections.push(...(context.priorDialogue ?? []).map(entry => `${entry.role}: ${entry.text}`));
+  if (context.restore) {
+    // The restored dialogue is never embedded: the agent reads it from the
+    // workspace files below and manages the context window itself.
+    sections.push("", "Restore the stage context using the available workspace files:", "",
+      ...context.restoreFiles.map(file => `- ${file}`), "",
+      "Read the relevant files before continuing.",
+      "Manage the context window using your native mechanisms.");
   }
   sections.push("", "[User message]", effectiveUserMessage(userMessage));
   return sections.join("\n");
