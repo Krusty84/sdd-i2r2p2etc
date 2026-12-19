@@ -39,8 +39,8 @@ Orchestrator --> Files : saves the validated draft
 
 | Component | Location | Responsibility |
 |---|---|---|
-| Core | [core/](../core/) | State machine, decision controller, validator, traceability, ID registries, transactions. Independent of agents. |
-| Orchestrator | [orchestrator/](../orchestrator/) | Agent session lifecycle, stage context, isolated workspaces, the Bun.spawn transport, draft saving. |
+| Core | [core/](../core/) | State machine, decision controller, validator, traceability, ID registries, transactions, directory locks, the secure workspace file mechanism. Independent of agents. |
+| Orchestrator | [orchestrator/](../orchestrator/) | Agent session lifecycle, stage context, isolated workspaces, the Bun.spawn transport, draft saving, per-run turn locks. |
 | Adapter contract and registry | [adapters/contract.mjs](../adapters/contract.mjs), [adapters/registry.mjs](../adapters/registry.mjs) | The agent program contract and loading of trusted adapters. |
 | Adapters | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/qwen-code/](../adapters/qwen-code/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | All CLI-specific facts of each agent: arguments, output parsing, sessions, permissions. |
 | CLI | [cli/args.mjs](../cli/args.mjs), [cli/idea2go.mjs](../cli/idea2go.mjs) | The init/start/status/validate/approve/reject/agents/doctor commands and the interactive mode. |
@@ -66,24 +66,32 @@ for details.
 ## Work flow
 
 1. User: `idea2go start` (interactive, or `--message`).
-2. Under the project lock, the orchestrator reads STATUS (`inspectProject`),
-   builds the stage context, and prepares the isolated workspace
-   `.agents/runs/<runId>/workspace`: instructions (`AGENTS.md`), the
-   template, the approved upstream documents, and the current draft.
+2. The orchestrator reads STATUS under a shared project lock
+   (`inspectProject`), reserves the stage run in `sessions.json` through a
+   locked read-modify-write, and takes the run turn lock
+   (`.agents/runs/<runId>`) for the whole turn. It then prepares the
+   isolated workspace `.agents/runs/<runId>/workspace`: instructions
+   (`AGENTS.md`), the template, the approved upstream documents, and the
+   current draft — every workspace read and write goes through the boundary
+   mechanism of [core/storage/secure-fs.mjs](../core/storage/secure-fs.mjs).
 3. The orchestrator takes the adapter from the registry (`detect()` →
    `getCapabilities()` → `resumeSession()` or `startSession()`), renders one
    message ([orchestrator/context.mjs](../orchestrator/context.mjs)), and
-   calls `sendMessage()` with a timeout.
+   calls `sendMessage()` with a timeout. While the agent runs, no global
+   lock is held; only the run turn lock stays taken.
 4. The adapter starts the agent CLI through `Bun.spawn`
    ([orchestrator/transport/process.mjs](../orchestrator/transport/process.mjs)),
    parses the output, and returns a normalized result
    (`question | message | draft | progress | error`) checked against the
-   schema.
+   schema. The user input is made durable in the session state before the
+   request; the reply right after it arrives — each through one locked
+   read-modify-write, so a concurrent process can never lose a committed
+   entry.
 5. The orchestrator compares the workspace draft bytes with the project; on a
    difference it validates the draft against the real project state
    (`inspectProject` with overrides) and saves it through the single write
    path (`#saveDraft`: digest comparison, a 0600 temporary file, fsync,
-   rename, parent-directory fsync).
+   rename, parent-directory fsync) under the exclusive project lock.
 6. The user decides: `idea2go approve` / `idea2go reject` /
    `idea2go reject <stage>` — the same deterministic controller
    ([core/workflow/controller.mjs](../core/workflow/controller.mjs)) commits
@@ -110,13 +118,36 @@ history in `.agents/sessions.json` is never embedded in a request.
   `activeAgent` and `agents`. No secrets.
 - `.agents/sessions.json` — orchestrator state (the stage's agent, the native
   session, the project digest, the dialogue). Takes no part in workflow
-  decisions.
+  decisions. Concurrent processes change it only through the locked
+  read-modify-write of [orchestrator/sessions.mjs](../orchestrator/sessions.mjs)
+  (see [Locks and concurrency](#locks-and-concurrency)).
 - `.agents/runs/<runId>/workspace` — isolated agent workspaces.
 
 The decision transaction is unchanged: the checksummed journal is published
 first, the changed documents next, STATUS last; recovery is idempotent and
 does not run a new command. Readers outside Bun use a shared lock and a
 second byte comparison (`readProject`).
+
+## Locks and concurrency
+
+One mechanism, a non-blocking `flock` on a directory descriptor
+([core/storage/transaction.mjs](../core/storage/transaction.mjs)), serves
+every lock. The kernel releases it when the owning process exits or dies,
+so a crash never blocks later work.
+
+| Lock | Scope | Held for |
+|---|---|---|
+| Project lock on `.agents` | STATUS/TRACE reads, each `sessions.json` read-modify-write, a decision commit, a draft save | One short state operation |
+| Run turn lock on `.agents/runs/<runId>` | One turn of one stage | The whole turn, including the agent request |
+
+Session state (`sessions.json`) changes only through
+`updateSessions`: read, modify, and write inside one exclusive project
+lock. A mutator always sees the state the last writer committed, so
+concurrent processes cannot erase committed history, and a stale snapshot
+cannot be written back. A second turn of the same stage stops with
+`IDEA2GO-STATE-005` and names the busy workspace; brief project-lock
+contention is retried for a bounded time and then reports
+`IDEA2GO-STATE-004`.
 
 ## Installed kit
 
@@ -141,26 +172,35 @@ the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
 
 ## External dependencies
 
-- Bun 1.4+ (FS, the `flock` FFI binding on macOS/Linux).
+- Bun 1.4+ (FS, the `flock` and `openat`/`mkdirat`/`renameat`/`unlinkat`
+  FFI bindings on macOS/Linux).
 - Agent CLIs are external products; Idea2Go does not change their global
   settings and stores none of their secrets.
 
 ## Tests
 
-- `bun run test:unit` — core, installer, CLI arguments, messages, instructions.
+- `bun run test:unit` — core, installer, CLI arguments, messages,
+  instructions, the secure workspace file mechanism, locked session
+  updates.
 - `bun run test:contract` — the adapter contract (registry, capabilities,
   configuration, scripted turns), and each adapter against its fake CLI.
 - `bun run test:integration` — the full cycle through the mock agent, agent
-  switching, CLI crashes, timeouts, corrupted sessions, write races; the
-  installed kit with the Qwen Code adapter and its fake CLI.
+  switching, CLI crashes, timeouts, corrupted sessions, write races,
+  workspace boundary violations (symbolic links, hard links, special
+  files, substitution races), concurrent session writes from independent
+  processes, and the death of a lock-owning process; the installed kit with
+  the Qwen Code adapter and its fake CLI.
 - Tests contact no paid API.
 
 ## Known constraints
 
 - Installation is create-only; path conflicts need manual resolution.
-- Filesystem isolation depends on each agent's own mechanisms; Idea2Go
-  guarantees state integrity with a second line (transactions, digests), not
-  with a perimeter — see [SECURITY_MODEL.md](SECURITY_MODEL.md).
+- Filesystem isolation of the agent process depends on each agent's own
+  mechanisms. The orchestrator enforces the boundary for its own workspace
+  reads and writes (`openat(O_NOFOLLOW)` walks, hard-link and special-file
+  refusal, atomic rename), and guarantees state integrity with a second
+  line (transactions, digests) — see
+  [SECURITY_MODEL.md](SECURITY_MODEL.md).
 - ZCode headless has no stable output schema or session resume: its adapter
   runs with `structuredOutput: false`, `sessionResume: false`.
 - Qwen Code runs only inside a filesystem sandbox: the built-in Seatbelt

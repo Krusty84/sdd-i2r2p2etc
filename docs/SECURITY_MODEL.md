@@ -34,8 +34,9 @@ Each stage has its own working directory:
 
 **Honesty about the boundary.** A separate working directory is not by itself
 filesystem isolation: the agent process can technically reach paths outside
-it. Idea2Go does not claim guaranteed write control. The actual restriction
-comes from each agent's own mechanisms — and it differs:
+it. Idea2Go does not claim confinement of the agent process. The actual
+restriction of the agent process comes from each agent's own mechanisms —
+and it differs:
 
 | Agent | Restriction mechanism | What is confirmed |
 |---|---|---|
@@ -64,6 +65,30 @@ integrity — the orchestrator itself: STATUS/TRACE change only through the
 transactional controller under a `flock` lock, `#saveDraft` compares the
 project digest before writing and rejects external changes, and `approve`
 always re-verifies approved artifacts by SHA-256.
+
+### The orchestrator applies the same boundary to itself
+
+The workspace is an untrusted surface: the agent process runs in it
+concurrently and can plant substitutes at any moment. Every file the
+orchestrator reads from or writes into a workspace goes through one
+mechanism, [core/storage/secure-fs.mjs](../core/storage/secure-fs.mjs).
+The mechanism does this:
+
+1. It verifies that the target path stays inside the working directory.
+2. It opens each parent directory itself with `openat(O_NOFOLLOW)` and
+   keeps the descriptor. A path substitution that happens after the check
+   cannot redirect the access: the descriptor pins the verified location.
+3. It reads only regular files that have no hard links. It writes only a
+   fresh temporary file that it renames into place. A rename never writes
+   through a symbolic link or into another inode.
+4. It refuses special files (a FIFO, a device), so they cannot block or
+   redirect orchestrator input and output.
+
+A symbolic link in the target path or in a parent directory, a hard link,
+or a special file aborts the turn with `IDEA2GO-SECURITY-002`. Nothing
+outside the working directory changes when that happens. Normal workspace
+files — the instructions, the template, the draft the agent writes — keep
+working without changes.
 
 ## 3. Forbidden modes
 
@@ -98,21 +123,58 @@ mode: `executeControlCommand` refuses when
   sessions, and installs no missing agent without consent.
 - State files are written transactionally: a `wx` temporary file (0600),
   fsync, rename, directory fsync; STATUS is published last.
+- `sessions.json` is updated only through one path: a locked
+  read-modify-write under the same `flock` on `.agents`
+  ([orchestrator/sessions.mjs](../orchestrator/sessions.mjs)). A process
+  that holds an old snapshot of the state cannot write it back, so
+  concurrent Idea2Go processes cannot erase committed history entries.
 
-## 5. Filesystem checks
+## 5. Concurrency and locks
+
+All interprocess locks are one mechanism: a non-blocking `flock` on a
+directory descriptor
+([core/storage/transaction.mjs](../core/storage/transaction.mjs)). The
+kernel releases the lock when the descriptor closes, when the process
+exits, and when the process dies without cleanup. A crashed lock owner
+never blocks the next operation.
+
+- **The project lock** (`.agents`) is held only for short state
+  operations: reading STATUS, one session read-modify-write, one decision
+  commit, one draft save. It is never held for the duration of an agent
+  request.
+- **The run turn lock** (`.agents/runs/<runId>`) is held for the whole
+  turn of one stage, including the agent request. It guarantees that one
+  stage workspace is used by one turn at a time. A second turn of the same
+  stage stops with `IDEA2GO-STATE-005` and names the busy workspace.
+
+Session-state changes that race serialize: each one re-reads the committed
+state inside the lock and applies its own change to it. Brief contention
+is retried for a short bounded time; a persistent conflict returns the
+`IDEA2GO-STATE-004` diagnostic to the user.
+
+## 6. Filesystem checks
 
 Path checks that resist symbolic links
 ([core/storage/project-root.mjs](../core/storage/project-root.mjs)):
-symlinks are forbidden in `.agents` and artifact paths, escaping the project
-root is forbidden, and invalid UTF-8 is rejected. The transaction journal is
-verified by checksum and an allowed-file list; unknown bytes of any
-participant stop recovery and demand that the journal be kept for manual
-analysis.
+symlinks are forbidden in `.agents` and artifact paths, escaping the
+project root is forbidden, and invalid UTF-8 is rejected. The transaction
+journal is verified by checksum and an allowed-file list; unknown bytes of
+any participant stop recovery and demand that the journal be kept for
+manual analysis.
 
-## 6. What we do not promise
+The workspace checks work against a directory the agent can change at any
+moment ([core/storage/secure-fs.mjs](../core/storage/secure-fs.mjs)):
+every directory component is opened with `openat(O_NOFOLLOW)` and verified
+while the descriptor pins it, the target must be a regular file with a
+single link, and a write replaces the entry only through a rename of a
+fresh temporary file. A substitution of a path component during the
+operation cannot move the access outside the working directory.
 
-- Filesystem isolation for agents without their own sandbox.
-- Deterministic write control from Idea2Go as a process.
+## 7. What we do not promise
+
+- Filesystem isolation for agents without their own sandbox: the boundary
+  mechanism constrains what the orchestrator itself reads and writes, not
+  what a running agent process can do.
 - Read confinement. Qwen Code and its sandboxes permit reads of any file of
   the OS user. The macOS Seatbelt sandbox also permits writes to the
   temporary and cache directories, `~/.qwen`, `~/.npm`, and `~/.gitconfig`.
@@ -120,7 +182,7 @@ analysis.
   editing STATUS.json — the next validation detects it, but nothing blocks
   it).
 
-## 7. Violations and diagnostics
+## 8. Violations and diagnostics
 
 - `idea2go doctor` — project integrity, agent availability, and the validity
   of their configuration.
@@ -130,3 +192,11 @@ analysis.
 - Any agent-turn error (crash, timeout, malformed output) leaves the project
   unchanged; the next control command first finishes the interrupted
   transaction.
+- `IDEA2GO-SECURITY-002` — the orchestrator refused a path that breaks the
+  workspace boundary: an escape, a symbolic link, a hard link, a special
+  file, or a substitution during the operation. The turn aborts; nothing
+  outside the working directory changes.
+- `IDEA2GO-STATE-005` — another agent turn already uses this stage
+  workspace. The message names the busy workspace.
+- `IDEA2GO-STATE-004` — a concurrent operation holds the project lock for
+  longer than the bounded retry. Stop the other operation, or try again.

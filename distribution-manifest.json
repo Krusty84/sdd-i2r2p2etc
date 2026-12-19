@@ -105,6 +105,10 @@
       "sha256": "340e86461d942bda181635be2c7026c3e41ccd30481a9fb5c9eee418da493308"
     },
     {
+      "path": "core/storage/secure-fs.mjs",
+      "sha256": "4234f6ae829969f7e955acee8b0f3a20921e0a27bd6dfdd03cd46a6e07dc788b"
+    },
+    {
       "path": "core/storage/status-store.mjs",
       "sha256": "d838f2adc90859b61884277cfd71fdbfde7234c4aa7b3ab8f789f95c978ca386"
     },
@@ -114,7 +118,7 @@
     },
     {
       "path": "core/storage/transaction.mjs",
-      "sha256": "9f30f0cb377cf1db677fa5da42fd4e04832add788163a6241ba65e0f77bd2341"
+      "sha256": "7767c208578c866bc47bec590f3c8715b1de89a063bb7b6d896b54fb1d9d2f17"
     },
     {
       "path": "core/traceability/identity-registry.mjs",
@@ -166,7 +170,7 @@
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "sha256": "bc5ba904b3219c976284cd8af9a133edddd0bb18d0b93e2721dbef19867057c5"
+      "sha256": "7416d80a5dd81f4d61e9062f8c47b63df44703f1f9bc905bec5ecd1ec44c2552"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_AGENT.md",
@@ -186,7 +190,7 @@
     },
     {
       "path": "docs/SECURITY_MODEL.md",
-      "sha256": "9a47e4b6058145909335f1b1aa684fb188688544d29877acf8bf0d7c9a786f9f"
+      "sha256": "2065b7de38705f40f56046fbb27e1a10fc4746760612ba2cf5434aecc0c2a64e"
     },
     {
       "path": "docs/adr/0001-external-orchestrator-adapter-contract.md",
@@ -278,15 +282,15 @@
     },
     {
       "path": "orchestrator/context.mjs",
-      "sha256": "540f6850cc0f6bebbdb2555d6af31f754066cf97b8a4c1a8734893aac229f73b"
+      "sha256": "fc952ba8b9ac92132c00847569203348a408712731b2666c4b0850b5e36e1662"
     },
     {
       "path": "orchestrator/orchestrator.mjs",
-      "sha256": "21062657a9f455bea8343fb82c7b9496a0b274fc77e040057599831cb5847d5c"
+      "sha256": "e5894a9ac14408b34642b328c4e0ae156b7108109124b15422692c2581979e1e"
     },
     {
       "path": "orchestrator/sessions.mjs",
-      "sha256": "1f80d7eb2686d59c0e52608a0d41d67cecdd7d67a01f0517bcd7abb8723f716f"
+      "sha256": "b3848d3670a36f4852b603942422cdcd73532994139fb6432b89956d423db8dc"
     },
     {
       "path": "orchestrator/transport/process.mjs",
@@ -349,8 +353,16 @@
       "sha256": "914b78b49e61ecb481c462c1aab0ab626a7dde173a5fa31a138727e92085277b"
     },
     {
+      "path": "tests/fixtures/sessions-worker.mjs",
+      "sha256": "09083d501112a0514fa468c529fdb1eb22df6ea739d8f637c1ab4beaba51daec"
+    },
+    {
       "path": "tests/helpers.mjs",
       "sha256": "471482f9f49a3737ac89f6cd33b2a27ee2dba0e8a531a801542abcbdd857f29c"
+    },
+    {
+      "path": "tests/integration/concurrent-sessions.test.mjs",
+      "sha256": "67a2106b18022d72d58c62eabf9cdbbb59df9626b18a98b63edf77d9cc3538e3"
     },
     {
       "path": "tests/integration/context-restoration.test.mjs",
@@ -367,6 +379,10 @@
     {
       "path": "tests/integration/qwen-code-agent.test.mjs",
       "sha256": "a873f7d69a879d585ddca75f2bedf0609e108cf8952815f3db2c08c1ab0af50a"
+    },
+    {
+      "path": "tests/integration/workspace-isolation.test.mjs",
+      "sha256": "62391bdeb5db59f63b8d0a674a2aab2fc36abb97160bd9019933c6b4b8050094"
     },
     {
       "path": "tests/unit/artifact-fill.test.mjs",
@@ -393,8 +409,12 @@
       "sha256": "50ba9b72603edadef4c70dda2ae59a9bd1d3ec3e8ff93b69cc93a21261aa38b7"
     },
     {
+      "path": "tests/unit/secure-fs.test.mjs",
+      "sha256": "58b149c9e26e6d4c184d6249b9da3b67018ce40b70e8460a0eb13cf793b8b685"
+    },
+    {
       "path": "tests/unit/sessions.test.mjs",
-      "sha256": "41e2281dca909552b6ce825a7e077349f4b10f1282c9d4fe95019ab058b96f5e"
+      "sha256": "2c3728706d2e1bbb4bacc6fc9b82245d37e2b466e3a70db84df6dd8db15c9510"
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",

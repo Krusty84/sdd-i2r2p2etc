@@ -4,22 +4,31 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { open, rename, unlink } from "node:fs/promises";
+import { mkdir, open, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { Idea2GoError } from "../core/errors.mjs";
 import { digest, resolveProjectPath } from "../core/storage/project-root.mjs";
+import { LockConflictError, withDirectoryLock, withProjectLock } from "../core/storage/transaction.mjs";
 
 // Orchestrator state. Independent of decision data: STATUS, TRACE and the
 // transaction journal are never derived from or written through this file.
 export const SESSIONS_FILE = ".agents/sessions.json";
 export const RUNS_DIRECTORY = ".agents/runs";
 
-function assertRun(run, stageId) {
+// A run id names the run directory inside .agents/runs, so it must be a
+// single safe path component; anything else could steer the workspace
+// path out of the project.
+const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/iu;
+
+// Validates the stored shape of a run. Exported for the orchestrator's
+// locked mutators, which re-read and re-check the run before changing it.
+export function assertRun(run, stageId) {
   if (!run || typeof run !== "object" || !Array.isArray(run.transcript) ||
       !Number.isSafeInteger(run.transcript.length) || typeof run.agentId !== "string" ||
+      typeof run.runId !== "string" || !RUN_ID_PATTERN.test(run.runId) ||
       !(run.nativeSessionId === null || typeof run.nativeSessionId === "string") ||
-      typeof run.workspace !== "string" || typeof run.runId !== "string") {
+      typeof run.workspace !== "string") {
     throw new Idea2GoError("IDEA2GO-AGENT-004", `Invalid saved session for stage ${stageId}.`);
   }
   return run;
@@ -55,6 +64,55 @@ export async function readSessions(projectRoot) {
     assertRun(run, stageId);
   }
   return sessions;
+}
+
+/**
+ * The only production write path for the session state. The read, the
+ * modification, and the atomic write happen inside one exclusive project
+ * lock, so concurrent processes serialize instead of overwriting each
+ * other: a mutator always sees the state the last writer committed, and a
+ * stale snapshot can never be written back. Brief contention with another
+ * process is retried for a short bounded time; a persistent conflict
+ * still reaches the caller as the IDEA2GO-STATE-004 diagnostic.
+ *
+ * Must not be called while this process already holds the project lock:
+ * flock is per descriptor, so the nested call would always conflict.
+ */
+export async function updateSessions(projectRoot, mutate) {
+  let conflict = null;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    try {
+      return await withProjectLock(projectRoot, async () => {
+        const sessions = await readSessions(projectRoot);
+        const result = await mutate(sessions);
+        await saveSessions(projectRoot, sessions);
+        return result;
+      });
+    } catch (error) {
+      if (!(error instanceof LockConflictError)) throw error;
+      conflict = error;
+      await new Promise(resolve => setTimeout(resolve, 10 + Math.floor(Math.random() * 15)));
+    }
+  }
+  throw conflict;
+}
+
+/**
+ * One turn at a time may use a stage workspace. Concurrent turns of the
+ * same stage contend on this lock instead of interleaving workspace
+ * writes and history updates of the same run. The lock is held for the
+ * whole turn including the agent request (the global project lock never
+ * is), and the kernel releases it when the owning process exits or dies,
+ * so a crash never blocks the next turn.
+ */
+export async function withRunTurnLock(projectRoot, runId, operation) {
+  const directory = await resolveProjectPath(projectRoot, path.join(RUNS_DIRECTORY, runId));
+  await mkdir(directory, { recursive: true });
+  return await withDirectoryLock(directory, operation, {
+    code: "IDEA2GO-STATE-005",
+    conflictMessage: `Another agent turn is already using the workspace ${path.join(directory, "workspace")}. ` +
+      "Wait for that turn to finish, or stop the other Idea2Go process."
+  });
 }
 
 export async function saveSessions(projectRoot, sessions) {

@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Idea2GoError } from "../core/errors.mjs";
 import { digest, readProjectText, resolveProjectPath } from "../core/storage/project-root.mjs";
+import { secureReadFile, secureWriteFile } from "../core/storage/secure-fs.mjs";
 
 /**
  * Builds the agent-independent stage context: the isolated workspace content
@@ -34,10 +35,11 @@ export function upstreamStages(workflow, currentStageId) {
   return workflow.stages.slice(0, workflow.stages.findIndex(stage => stage.id === currentStageId));
 }
 
-async function writeWorkspaceFile(workspace, relative, content) {
-  const target = path.join(workspace, relative);
-  await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, content, "utf8");
+// Every orchestrator write inside the isolated workspace goes through the
+// boundary-enforcing mechanism: no symlink, hard link, or special file is
+// ever written through, and no path can leave the workspace.
+function writeWorkspaceFile(workspace, relative, content) {
+  return secureWriteFile(workspace, relative, content);
 }
 
 /**
@@ -49,11 +51,12 @@ async function writeWorkspaceFile(workspace, relative, content) {
  *   changed since the last seed or save; otherwise the agent's workspace copy
  *   (which may hold newer, not yet saved work) is kept.
  *
- * Returns the workspace draft content (or null).
+ * Returns the workspace draft content (or null) and the project draft digest
+ * as of this seed. The caller persists the digest through the session update
+ * mechanism; this function never writes session state.
  */
-export async function prepareWorkspace({ projectRoot, pluginRoot, workflow, status, currentStageId, run }) {
+export async function prepareWorkspace({ projectRoot, pluginRoot, workflow, status, currentStageId, workspace, projectDraftDigest }) {
   const stage = workflow.stages.find(item => item.id === currentStageId);
-  const workspace = run.workspace;
   const templateName = path.basename(stage.template);
 
   const instructions = await stageInstructions(pluginRoot, stage.id);
@@ -68,35 +71,28 @@ export async function prepareWorkspace({ projectRoot, pluginRoot, workflow, stat
   }
 
   const projectDraft = await readProjectText(projectRoot, stage.artifact, true);
-  const projectDigest = projectDraft === null ? null : digest(projectDraft);
-  let workspaceDraft = null;
-  try {
-    workspaceDraft = await readFile(path.join(workspace, stage.artifact), "utf8");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
+  const newProjectDigest = projectDraft === null ? null : digest(projectDraft);
+  let workspaceDraft = await readWorkspaceDraft(workspace, stage.artifact);
 
-  if (workspaceDraft === null || run.projectDraftDigest !== projectDigest) {
+  if (workspaceDraft === null || projectDraftDigest !== newProjectDigest) {
     if (projectDraft !== null) {
       await writeWorkspaceFile(workspace, stage.artifact, projectDraft);
       workspaceDraft = projectDraft;
-    } else if (workspaceDraft !== null && run.projectDraftDigest === null) {
+    } else if (workspaceDraft !== null && projectDraftDigest === null) {
       // A fresh run without a project draft keeps nothing from an older run.
       workspaceDraft = null;
     }
-    run.projectDraftDigest = projectDigest;
+    projectDraftDigest = newProjectDigest;
   }
 
-  return { workspaceDraft, instructions };
+  return { workspaceDraft, instructions, projectDraftDigest };
 }
 
-export async function readWorkspaceDraft(workspace, artifact) {
-  try {
-    return await readFile(path.join(workspace, artifact), "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
+// Reads the agent's draft through the boundary mechanism: a symlink, a
+// hard link, or a special file planted in place of the draft is refused
+// instead of being read.
+export function readWorkspaceDraft(workspace, artifact) {
+  return secureReadFile(workspace, artifact);
 }
 
 // The text recorded in the transcript and rendered for an empty user input.

@@ -21,14 +21,34 @@ const LOCK_SH = 1, LOCK_EX = 2, LOCK_NB = 4;
 
 // Lock the stable directory inode. Closing the descriptor or exiting releases the lock.
 export async function withProjectLock(root, operation, shared = false) {
-  const directory = await open(await resolveProjectPath(root, ".agents"), "r");
+  const directory = await resolveProjectPath(root, ".agents");
+  return withDirectoryLock(directory, operation, {
+    shared, code: "IDEA2GO-STATE-004",
+    conflictMessage: "Cannot lock .agents. Another operation may be in progress."
+  });
+}
+
+// The lock-conflict diagnostic thrown when the directory is busy: a
+// distinct class so callers can tell lock contention from other
+// IDEA2GO-STATE-004 failures (a changed draft, a changed file).
+export class LockConflictError extends Idea2GoError {}
+
+/**
+ * The flock-based interprocess lock over a directory. Non-blocking: a busy
+ * directory throws instead of waiting. Closing the descriptor, process
+ * exit, or unexpected process death releases the lock, so a crashed owner
+ * never blocks the next operation.
+ */
+export async function withDirectoryLock(directory, operation, { shared = false, code = "IDEA2GO-STATE-004", conflictMessage } = {}) {
+  const handle = await open(directory, "r");
   try {
-    if (libc.symbols.flock(directory.fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) !== 0) {
-      throw new Idea2GoError("IDEA2GO-STATE-004", "Cannot lock .agents. Another operation may be in progress.");
+    if (libc.symbols.flock(handle.fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) !== 0) {
+      throw new LockConflictError(code,
+        conflictMessage ?? `Cannot lock ${directory}. Another operation may be in progress.`);
     }
     return await operation();
   } finally {
-    await directory.close();
+    await handle.close();
   }
 }
 
