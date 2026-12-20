@@ -8,6 +8,7 @@
   "workflowComplete": "Все этапы Idea2Go согласованы. Работа над спецификацией завершена.",
   "bypassPermissionsDenied": "Команды Idea2Go, изменяющие состояние, отключены в режиме обхода разрешений.",
   "transitionDenied": "Переход состояния запрещён.",
+  "stageNotDraft": "Этап '{stage}' в состоянии {state}. Диалог возможен только для этапа в состоянии draft. Текущий этап — '{current}'.",
   "statusInvalid": "Файл состояния Idea2Go некорректен.",
   "validationFailed": "Артефакт не прошёл проверку.",
   "traceabilityFailed": "Трассируемость не прошла проверку.",

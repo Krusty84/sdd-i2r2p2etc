@@ -20,7 +20,7 @@ import { withProjectLock } from "../core/storage/transaction.mjs";
 import { executeControlCommand } from "../core/workflow/controller.mjs";
 import { validateExistingArtifacts } from "../core/validation/standalone-validator.mjs";
 import { projectContext } from "../core/validation/validator.mjs";
-import { Orchestrator } from "../orchestrator/orchestrator.mjs";
+import { assertDialogueStage, Orchestrator } from "../orchestrator/orchestrator.mjs";
 
 // The kit root that contains this CLI: <project>/.agents/idea2go when
 // installed, or the repository root when run from the source tree.
@@ -86,15 +86,13 @@ async function commandValidate() {
   ].join("\n"));
 }
 
-async function commandApprove() {
-  const result = await executeControlCommand({ cwd: process.cwd(), command: { action: "approve" } });
+async function commandApprove(stageId) {
+  const result = await executeControlCommand({ cwd: process.cwd(), command: { action: "approve", stageId } });
   process.stdout.write(result.message + "\n");
 }
 
 async function commandReject(arguments_) {
-  const command = arguments_.action === "reopen"
-    ? { action: "reopen", stageId: arguments_.stageId }
-    : { action: "reject" };
+  const command = { action: arguments_.action, stageId: arguments_.stageId };
   const result = await executeControlCommand({ cwd: process.cwd(), command });
   process.stdout.write(result.message + "\n");
 }
@@ -279,7 +277,7 @@ async function commandStart(arguments_) {
   const timeoutMs = arguments_.timeoutMs;
 
   async function runTurn(userMessage) {
-    return orchestrator.turn({ agentId, userMessage, timeoutMs });
+    return orchestrator.turn({ agentId, userMessage, timeoutMs, stageId: arguments_.stageId });
   }
 
   async function turnWithValidationRetry(userMessage) {
@@ -306,6 +304,7 @@ async function commandStart(arguments_) {
 
   const status = await withProjectLock(projectRoot, async () =>
     readStatus(path.join(projectRoot, STATUS), { pluginRoot, workflow }), true);
+  if (arguments_.stageId !== undefined) assertDialogueStage(status, arguments_.stageId, messages);
   const stage = workflow.stages.find(item => item.id === status.currentStage);
   process.stdout.write([
     text(locale, `Stage: ${stage.id} (${status.stages[stage.id].state})`, `Этап: ${stage.id} (${status.stages[stage.id].state})`),
@@ -410,14 +409,18 @@ async function commandDoctor(arguments_) {
   if (failed.length) process.exitCode = 1;
 }
 
-const USAGE = `idea2go <command> [options]
+const USAGE = `idea2go [<stage>] <command> [options]
+
+<stage> is idea, requirements or tasks. It binds start, approve and reject to
+that stage. Without it, the command applies to the current stage.
 
 Commands:
   init [--locale en|ru] [--agent <id>] [--web-search true|false] [--model <m>] [--reasoning-effort <e>] [--timeout <s>]
-  start [--agent <id>] [--message <text>] [--timeout <s>]
+  [<stage>] start [--agent <id>] [--message <text>] [--timeout <s>]
   status
   validate
-  approve
+  [<stage>] approve
+  [<stage>] reject        rejects a draft stage; reopens an approved stage
   reject [idea|requirements|tasks]
   agents list|detect [--json]
   agents use <agent-id>
@@ -453,7 +456,7 @@ export async function main(argv = process.argv.slice(2)) {
       case "validate":
         return await commandValidate();
       case "approve":
-        return await commandApprove();
+        return await commandApprove(parsed.stageId);
       case "reject":
         return await commandReject(parsed);
       case "agents":

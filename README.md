@@ -24,6 +24,9 @@ terminal, explicitly.
   boundaries, and observable success criteria.
 - Keeps stage transitions under human control with exact `idea2go approve`
   and `idea2go reject` commands. Agent text is never a command.
+- Names the stage of a command: `idea2go requirements approve`. The command
+  operates only on that stage. It does nothing when the stage is not in the
+  necessary state.
 - Reopens an approved stage with `idea2go reject idea|requirements|tasks`,
   preserving author text and ID history while requiring approval of every
   later stage again.
@@ -125,6 +128,7 @@ Other commands:
 ./idea2go init [--locale en|ru] [--agent <id>]   create project state only
 ./idea2go status                                   stage, revision, active agent
 ./idea2go validate                                 deterministic checks
+./idea2go <stage> start|approve|reject             bind the command to one stage
 ./idea2go reject idea|requirements|tasks           reopen an approved stage
 ./idea2go agents list|detect                       installed agents
 ./idea2go agents use <agent-id>                    switch agent anytime
@@ -136,6 +140,22 @@ and per-stage registries live in `.agents/STATUS.json`. Conversational
 phrases never approve anything — only an explicit `idea2go approve` does.
 The agent never approves or rejects anything either: it does not even see
 the workflow state.
+
+### Naming the stage
+
+Put the stage id before the command: `./idea2go idea start`,
+`./idea2go requirements start --message "..."`, `./idea2go tasks reject`.
+The command operates only on that stage.
+
+| Stage state | `start` | `approve` | `reject` |
+|---|---|---|---|
+| `locked` | Error | Error | Error |
+| `draft` | Dialogue with the agent | Approval | Stage stays in draft |
+| `approved` | Error | Error | Stage is reopened |
+
+A command without a stage id operates on the current stage.
+`./idea2go tasks reject` and `./idea2go reject tasks` are the same command
+for an approved stage.
 
 ### Switching agents
 
@@ -155,7 +175,8 @@ check. Keep `.agents/TRANSACTION.json` if recovery reports damage.
 ### Revising an approved specification
 
 `./idea2go reject requirements` (the stage must be `approved`) reopens it:
-the stage becomes `draft`, later stages become `locked`, generated blocks
+`./idea2go requirements reject` is the same command. The stage becomes
+`draft`, later stages become `locked`, generated blocks
 are cleared, author text and ID history are preserved, revision increments
 once. Reopening validates all still-approved artifacts first; external
 changes to approved documents block the command.

@@ -612,3 +612,78 @@ test("reopening gives Russian guidance and names all subsequent approvals", asyn
   assert.match(result.message, /Авторский текст сохранён/);
   assert.match(result.message, /idea2go start/u);
 });
+
+// `idea2go <stage> approve|reject`: the named stage binds the decision.
+for (const stageId of ["requirements", "tasks"]) {
+  for (const action of ["approve", "reject"]) {
+    test(`a named ${action} of the locked ${stageId} changes nothing`, async () => {
+      const project = await approvedProject(0);
+      await assertCommandUnchanged(project, action, stageId, "IDEA2GO-STATE-001");
+    });
+  }
+}
+
+test("a named approve decides only on the named stage and keeps every check", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  await writeArtifact(project.root, "IDEA.md", VALID_IDEA_EN);
+  await command(project, "approve");
+  const statusPath = path.join(project.root, ".agents", "STATUS.json");
+
+  // requirements is the draft stage. Its missing artifact still fails the validation.
+  const files = [".agents/STATUS.json", ".agents/TRACE.json", "docs/IDEA.md"];
+  const snapshot = () => Promise.all(files.map(file => readFile(path.join(project.root, file))));
+  for (const [stageId, code] of [
+    ["requirements", "IDEA2GO-VALIDATION-001"], ["idea", "IDEA2GO-STATE-001"], ["tasks", "IDEA2GO-STATE-001"]
+  ]) {
+    const before = await snapshot();
+    await assert.rejects(command(project, "approve", stageId), error => error.code === code);
+    assert.deepEqual(await snapshot(), before);
+  }
+  await assert.rejects(executeControlCommand({
+    cwd: project.root, pluginRoot: project.pluginRoot, permissionMode: "bypassPermissions",
+    command: { action: "approve", stageId: "requirements" }
+  }), { code: "IDEA2GO-SECURITY-001" });
+
+  await writeArtifact(project.root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN);
+  const result = await command(project, "approve", "requirements");
+  assert.match(result.message, /Stage 'requirements' approved/u);
+  const status = await readStatus(statusPath, { pluginRoot: project.pluginRoot });
+  assert.equal(status.revision, 2);
+  assert.equal(status.currentStage, "tasks");
+});
+
+test("a named reject keeps a draft stage in draft", async () => {
+  const project = await createInstalledProject();
+  onTestFinished(() => removeProject(project.root));
+  const result = await command(project, "reject", "idea");
+  assert.match(result.message, /Stage 'idea' remains in draft/u);
+  const status = await readStatus(path.join(project.root, ".agents", "STATUS.json"), { pluginRoot: project.pluginRoot });
+  assert.equal(status.revision, 1);
+  assert.equal(status.stages.idea.state, "draft");
+  assert.equal(status.currentStage, "idea");
+});
+
+for (const count of [1, 2, 3]) {
+  for (const target of stages.slice(0, count)) {
+    test(`a named reject reopens the approved ${target.id} like \`reject ${target.id}\``, async () => {
+      const named = await approvedProject(count);
+      const legacy = await approvedProject(count);
+      const byName = await command(named, "reject", target.id);
+      const byArgument = await command(legacy, "reopen", target.id);
+      assert.match(byName.message, new RegExp(`Stage '${target.id}' reopened`));
+      assert.equal(byName.message, byArgument.message);
+      assert.deepEqual(await snapshot(named), await snapshot(legacy));
+    });
+  }
+}
+
+test("after the last approval a plain reject is still refused and a named one reopens", async () => {
+  const project = await approvedProject();
+  await assertCommandUnchanged(project, "reject", undefined, "IDEA2GO-STATE-001");
+  const result = await command(project, "reject", "tasks");
+  assert.match(result.message, /Stage 'tasks' reopened/u);
+  const status = await readStatus(path.join(project.root, ".agents", "STATUS.json"), { pluginRoot: project.pluginRoot });
+  assert.equal(status.currentStage, "tasks");
+  assert.equal(status.stages.tasks.state, "draft");
+});

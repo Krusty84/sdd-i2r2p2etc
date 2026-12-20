@@ -28,6 +28,20 @@ import {
 export const DEFAULT_TURN_TIMEOUT_MS = 600000;
 
 /**
+ * A dialogue runs only in a draft stage. `status` must be read under the
+ * project lock, so a decision that landed after the command was parsed is
+ * seen here and no agent is called for the stage.
+ */
+export function assertDialogueStage(status, stageId, messages) {
+  const state = status.stages[stageId]?.state ?? "unknown";
+  if (state !== "draft") {
+    throw new Idea2GoError("IDEA2GO-STATE-001", formatMessage(messages, "stageNotDraft", {
+      stage: stageId, state, current: status.currentStage
+    }));
+  }
+}
+
+/**
  * The external orchestrator. It owns the agent lifecycle, the isolated agent
  * workspace, the multi-step dialogue with the user, and the only path through
  * which an agent draft can enter the project:
@@ -136,7 +150,8 @@ export class Orchestrator {
   }
 
   /**
-   * Runs one agent turn for the current stage. Returns the outcome; never
+   * Runs one agent turn for the current stage, or for the draft stage that
+   * `stageId` names (`idea2go <stage> start`). Returns the outcome; never
    * throws for agent failures that were normalized into a result with
    * type "error".
    *
@@ -146,7 +161,7 @@ export class Orchestrator {
    * read-modify-write. The global project lock is held only for those
    * short state operations, never for the agent request itself.
    */
-  async turn({ agentId, userMessage = "", timeoutMs, onProgress }) {
+  async turn({ agentId, userMessage = "", timeoutMs, onProgress, stageId }) {
     const context = this.#context();
 
     const status = await withProjectLock(this.#projectRoot, async () => {
@@ -157,7 +172,8 @@ export class Orchestrator {
       return project.status;
     }, true);
 
-    const stage = this.#workflow.stages.find(item => item.id === status.currentStage);
+    if (stageId !== undefined) assertDialogueStage(status, stageId, this.#messages);
+    const stage = this.#workflow.stages.find(item => item.id === (stageId ?? status.currentStage));
     if (status.stages[stage.id].state === "approved") {
       return { workflowComplete: true, message: formatMessage(this.#messages, "workflowComplete") };
     }

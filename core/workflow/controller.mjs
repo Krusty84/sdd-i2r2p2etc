@@ -67,8 +67,13 @@ export async function executeControlCommand({ cwd, command, permissionMode = "de
 
       const project = await inspectProject(context);
       const { status, documents, proposed, problems, models } = project;
-      const { action } = command;
-      const stageId = action === "reopen" ? command.stageId : status.currentStage;
+      // A named stage binds the decision to that stage, whatever the current
+      // stage is when the lock is granted. Reject of an approved stage reopens it.
+      const { action: requested, stageId: named } = command;
+      const stageId = named ?? status.currentStage;
+      const action = requested === "reject" && named !== undefined && status.stages[named]?.state === "approved"
+        ? "reopen"
+        : requested;
       const next = transition({ status, workflow, stageId, action });
       assertProjectValid(project, action === "approve" ? stageId : undefined);
       const changes = new Map();

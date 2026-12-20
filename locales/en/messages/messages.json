@@ -8,6 +8,7 @@
   "workflowComplete": "All Idea2Go stages are approved. The specification workflow is complete.",
   "bypassPermissionsDenied": "Idea2Go state-changing commands are disabled in bypass-permissions mode.",
   "transitionDenied": "Transition is not allowed.",
+  "stageNotDraft": "Stage '{stage}' is {state}. A dialogue runs only in a draft stage. The current stage is '{current}'.",
   "statusInvalid": "The Idea2Go status file is invalid.",
   "validationFailed": "Artifact validation failed.",
   "traceabilityFailed": "Traceability validation failed.",

@@ -7,7 +7,8 @@
 // only way a workflow transition can start; the old `$idea2go-*` chat text
 // commands no longer exist.
 
-export const REOPEN_STAGES = Object.freeze(["idea", "requirements", "tasks"]);
+export const STAGE_IDS = Object.freeze(["idea", "requirements", "tasks"]);
+const STAGE_COMMANDS = Object.freeze(["start", "approve", "reject"]);
 const AGENT_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
 
 export class UsageError extends Error {
@@ -54,10 +55,24 @@ function parseFlags(args, allowed) {
 
 export function parseArguments(argv) {
   if (argv.length === 0) {
-    throw new UsageError("Usage: idea2go <command> [options]. Commands: init, start, status, validate, approve, reject, agents, doctor.");
+    throw new UsageError("Usage: idea2go [<stage>] <command> [options]. Commands: init, start, status, validate, approve, reject, agents, doctor.");
   }
   const [command, ...rest] = argv;
 
+  // `idea2go <stage> <command>` binds the command to the named stage. The
+  // stage is already named, so approve and reject take no second one.
+  if (STAGE_IDS.includes(command)) {
+    const [name, ...options] = rest;
+    if (!STAGE_COMMANDS.includes(name) || (name !== "start" && options.length)) {
+      throw new UsageError(`Usage: idea2go ${command} start|approve|reject`);
+    }
+    return { ...parseCommand(name, options), stageId: command };
+  }
+
+  return parseCommand(command, rest);
+}
+
+function parseCommand(command, rest) {
   switch (command) {
     case "help":
     case "--help":
@@ -100,8 +115,8 @@ export function parseArguments(argv) {
     case "reject": {
       if (rest.length === 0) return { command, action: "reject" };
       if (rest.length === 1 && !rest[0].startsWith("--")) {
-        if (!REOPEN_STAGES.includes(rest[0])) {
-          throw new UsageError(`Unknown stage: ${rest[0]}. Reopen one of: ${REOPEN_STAGES.join(", ")}.`);
+        if (!STAGE_IDS.includes(rest[0])) {
+          throw new UsageError(`Unknown stage: ${rest[0]}. Reopen one of: ${STAGE_IDS.join(", ")}.`);
         }
         return { command, action: "reopen", stageId: rest[0] };
       }

@@ -130,7 +130,9 @@ test("validator and all decisions detect corruption even when draft validation i
     assert.equal(check.code, 1);
     assert.match(check.stderr, pattern);
     for (const action of ["approve", "reject", "reopen"]) {
-      await assert.rejects(executeControlCommand({ cwd: root, command: { action, stageId: "idea" } }), pattern);
+      // Only reopen names a stage: approve and reject decide on the current one.
+      const command = action === "reopen" ? { action, stageId: "idea" } : { action };
+      await assert.rejects(executeControlCommand({ cwd: root, command }), pattern);
     }
     assert.deepEqual(await snapshot(), before);
   }

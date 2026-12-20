@@ -74,11 +74,11 @@
     },
     {
       "path": "cli/args.mjs",
-      "sha256": "6948ed8946ecf587b626f83b000674d278d14241487b743bc51785227e210e72"
+      "sha256": "6e1c1245b89224b5ca5f361b2bee4077f5130fb9d5eaa60043e24b7c885a950c"
     },
     {
       "path": "cli/idea2go.mjs",
-      "sha256": "46f33a0467141fb623e269a6a1547bbc29dc9de330479833a90e88c483afc099"
+      "sha256": "2e0eb5c000403cfb48c160409f443d5779cc9cd4d65e23cfc3cc1ab9d73b16f3"
     },
     {
       "path": "common/config/STATUS.json",
@@ -146,7 +146,7 @@
     },
     {
       "path": "core/workflow/controller.mjs",
-      "sha256": "c02291b5055340d7be47c0f9d26399720cd3a09c2543d6e72be78294250988df"
+      "sha256": "f30165cb94e320c652c35b377fefa2a5edf777ea57d3ce58f033aa0ea477afc5"
     },
     {
       "path": "core/workflow/state-machine.mjs",
@@ -178,7 +178,7 @@
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_STAGE.md",
-      "sha256": "718baaf4c3270717b84bd4063f0480f2e370a92c4a236043eb087b443d518ec5"
+      "sha256": "32c502e9a40469023261e627eef51fce2cb119975e0403fa1699a2fc400b8eff"
     },
     {
       "path": "docs/IDEA.md",
@@ -262,7 +262,7 @@
     },
     {
       "path": "locales/en/messages/messages.json",
-      "sha256": "7ab468e400cdf9f781d9f798cd461d9857008cdc56a42cfe5e1d0757295f4898"
+      "sha256": "eb8aeba010bd50d17f280eacad626b490ad398ea121f12d2cf0901821516b65d"
     },
     {
       "path": "locales/en/templates/idea.md",
@@ -290,7 +290,7 @@
     },
     {
       "path": "locales/ru/messages/messages.json",
-      "sha256": "012b081a2c6f82ad3d998f283d0bb47ae32a5cd5cc1991a0379f72cd36be528f"
+      "sha256": "914a0ae9ff3c5956ff3b6de2a09e033e03db2e3eaff3e6fbebd1838858289e0a"
     },
     {
       "path": "locales/ru/templates/idea.md",
@@ -310,7 +310,7 @@
     },
     {
       "path": "orchestrator/orchestrator.mjs",
-      "sha256": "e5894a9ac14408b34642b328c4e0ae156b7108109124b15422692c2581979e1e"
+      "sha256": "48d7315bf67d681be72c5b6829f95005ee2444f27129ab82b1f06426175ca2fa"
     },
     {
       "path": "orchestrator/sessions.mjs",
@@ -393,6 +393,10 @@
       "sha256": "fb2a0ccad5c786ca818d9abfdadf79d42fcd7a04cfe582031c635a96a603b130"
     },
     {
+      "path": "tests/integration/explicit-stage.test.mjs",
+      "sha256": "739787e6b044809b5da57bd30683c743da9d9163df36c0b6cbfcabe5ef592fa1"
+    },
+    {
       "path": "tests/integration/history-persistence.test.mjs",
       "sha256": "fcc57c33e0b520fd6c5a4cc519487a5760504da7c4e81565e436dab518a8c9cd"
     },
@@ -413,8 +417,12 @@
       "sha256": "2204c19ead9313d70709dba53d12296db4f2ff4ae8fe3d319b845ecbfd22f4f8"
     },
     {
+      "path": "tests/unit/cli.test.mjs",
+      "sha256": "a3235e6d29ae61afeaa17ed2bc2cd23a986ed968af81b3969850c06883ef7579"
+    },
+    {
       "path": "tests/unit/controller.test.mjs",
-      "sha256": "e2546030e3317df0b3a10204a7b5f8ff89699bf1b349b989bf37e6d0409595b4"
+      "sha256": "59cdce68fb7e6b0a93e75d5e7e1282eeb82c75353a8b108ecbb6008da75b937a"
     },
     {
       "path": "tests/unit/identity-registry.test.mjs",
@@ -442,7 +450,7 @@
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
-      "sha256": "d42bdd0720efd9dc83e3240cb32811f9288d253fe5d4e057cce0845dadece52d"
+      "sha256": "b415a9cea40540a85ac99fdea851356a76162e29df78f158ded8859c365b423a"
     },
     {
       "path": "tests/unit/state-machine.test.mjs",

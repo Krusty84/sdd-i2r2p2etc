@@ -478,7 +478,7 @@ The `idea` stage instructions need no change unless their text lists all later s
 
 ### 12.1. Command parsing
 
-`idea2go approve` and `idea2go reject` without an argument use `STATUS.json.currentStage`. The `idea2go reject <stage>` argument reopens the named approved stage, so add `architecture` to `REOPEN_STAGES` in [`cli/args.mjs`](../cli/args.mjs) and to the usage messages. Approve still takes no arguments. Controller tests must confirm the sequential approval of all four stages and the reopening of `architecture`: later stages lock, ID history stays, approval digests are cleared, and their links are removed from TRACE.
+`idea2go approve` and `idea2go reject` without a stage use `STATUS.json.currentStage`. `idea2go <stage> start|approve|reject` binds the command to the named stage. The `idea2go reject <stage>` argument reopens the named approved stage, so add `architecture` to `STAGE_IDS` in [`cli/args.mjs`](../cli/args.mjs) and to the usage messages. Controller tests must confirm the sequential approval of all four stages and the reopening of `architecture`: later stages lock, ID history stays, approval digests are cleared, and their links are removed from TRACE.
 
 ### 12.2. Installer, distribution manifest, and help
 
