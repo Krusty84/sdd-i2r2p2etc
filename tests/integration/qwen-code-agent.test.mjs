@@ -251,7 +251,6 @@ test("QWEN-REQ-010: the CLI commands operate without agent-specific logic", asyn
     await removeProject(project.root);
     await rm(fake.root, { recursive: true, force: true });
   });
-  // The argument parser of the CLI takes a value for --json.
   const cli = args => spawnSync(process.execPath, [path.join(project.resourceRoot, "cli", "idea2go.mjs"), ...args], {
     cwd: project.root, encoding: "utf8",
     env: { ...process.env, PATH: `${fake.bin}${path.delimiter}${process.env.PATH}` }

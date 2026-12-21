@@ -10,6 +10,7 @@
 export const STAGE_IDS = Object.freeze(["idea", "requirements", "tasks"]);
 const STAGE_COMMANDS = Object.freeze(["start", "approve", "reject"]);
 const AGENT_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
+const JSON_FLAGS = { "--json": { key: "json", parse: boolean, optionalBoolean: true } };
 
 export class UsageError extends Error {
   constructor(message) {
@@ -44,6 +45,10 @@ function parseFlags(args, allowed) {
       throw new UsageError(`Unexpected or repeated option: ${flag}`);
     }
     const value = args[index + 1];
+    if (spec.optionalBoolean && (value === undefined || value.startsWith("--"))) {
+      options[spec.key] = true;
+      continue;
+    }
     if (value === undefined) {
       throw new UsageError(`Missing value for ${flag}`);
     }
@@ -126,7 +131,7 @@ function parseCommand(command, rest) {
     case "agents": {
       const [subcommand, ...subrest] = rest;
       if (subcommand === "list" || subcommand === "detect") {
-        const options = parseFlags(subrest, { "--json": { key: "json", parse: () => true } });
+        const options = parseFlags(subrest, JSON_FLAGS);
         if (options.json && Object.keys(options).some(key => key !== "json")) {
           throw new UsageError(`agents ${subcommand} --json takes no other options.`);
         }
@@ -145,7 +150,7 @@ function parseCommand(command, rest) {
     case "doctor":
       return {
         command: "doctor",
-        ...parseFlags(rest, { "--json": { key: "json", parse: () => true } })
+        ...parseFlags(rest, JSON_FLAGS)
       };
 
     default:

@@ -61,8 +61,23 @@ test("the commands without a stage keep their arguments", () => {
   assert.deepEqual(parseArguments(["init", "--locale", "ru", "--agent", "mock", "--web-search", "false"]),
     { command: "init", locale: "ru", agent: "mock", webSearch: false });
   assert.deepEqual(parseArguments(["agents", "use", "mock"]), { command: "agents", subcommand: "use", agentId: "mock" });
-  assert.deepEqual(parseArguments(["doctor", "--json", "true"]), { command: "doctor", json: true });
+  assert.throws(() => parseArguments(["init", "--web-search"]), usage);
 });
+
+for (const argv of [["doctor"], ["agents", "list"], ["agents", "detect"]]) {
+  test(`${argv.join(" ")} accepts an optional boolean for --json`, () => {
+    const [command, subcommand] = argv;
+    const expected = subcommand ? { command, subcommand } : { command };
+    assert.deepEqual(parseArguments(argv), expected);
+    assert.deepEqual(parseArguments([...argv, "--json"]), { ...expected, json: true });
+    for (const json of [true, false]) {
+      assert.deepEqual(parseArguments([...argv, "--json", String(json)]), { ...expected, json });
+    }
+    for (const args of [["--json", "garbage"], ["--json", "--json"], ["--json", "--unknown"], ["extra"]]) {
+      assert.throws(() => parseArguments([...argv, ...args]), usage);
+    }
+  });
+}
 
 for (const command of ["approve", "status", "validate"]) {
   test(`${command} rejects extra arguments`, () => {

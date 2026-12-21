@@ -25,6 +25,7 @@ import { assertDialogueStage, Orchestrator } from "../orchestrator/orchestrator.
 // The kit root that contains this CLI: <project>/.agents/idea2go when
 // installed, or the repository root when run from the source tree.
 export const KIT_ROOT = path.resolve(import.meta.dir, "..");
+const ADAPTERS_ROOT = path.join(KIT_ROOT, "adapters");
 
 function text(locale, en, ru) {
   return locale === "ru" ? ru : en;
@@ -50,7 +51,7 @@ async function createKitRegistry(projectRoot) {
       if (!(error instanceof Idea2GoError)) throw error;
     }
   }
-  return createRegistry({ adaptersRoot: path.join(KIT_ROOT, "adapters"), config });
+  return createRegistry({ adaptersRoot: ADAPTERS_ROOT, config });
 }
 
 async function attachedProject() {
@@ -346,19 +347,20 @@ async function commandStart(arguments_) {
 async function commandDoctor(arguments_) {
   requireBun();
   const findings = [];
-  let projectRoot = null;
+  let config;
   try {
-    projectRoot = await attachedProject();
-    const { pluginRoot } = await (await import("../core/validation/validator.mjs"))
-      .projectContext(projectRoot);
-    await readProjectConfig(projectRoot);
+    const projectRoot = await attachedProject();
+    await projectContext(projectRoot);
+    config = await readProjectConfig(projectRoot);
     await readSessions(projectRoot);
     findings.push({ check: "project", ok: true, detail: projectRoot });
   } catch (error) {
     findings.push({ check: "project", ok: false, detail: error.message });
   }
 
-  const registry = await createKitRegistry(projectRoot);
+  const activeAgent = config?.activeAgent;
+  const registry = await createRegistry({ adaptersRoot: ADAPTERS_ROOT, config });
+  let activeFinding;
   for (const detection of await registry.detectAll()) {
     const finding = {
       check: `agent:${detection.id}`,
@@ -374,27 +376,27 @@ async function commandDoctor(arguments_) {
       finding.ok = false;
       finding.detail = error.message;
     }
+    if (detection.id === activeAgent) {
+      const state = !detection.available ? "not available" : finding.ok ? "available" : "invalid configuration";
+      activeFinding = { check: "activeAgent", ok: finding.ok, detail: `${activeAgent}: ${state}` };
+    } else if (!finding.ok) {
+      finding.warning = true;
+    }
     findings.push(finding);
   }
 
-  if (projectRoot) {
-    try {
-      const config = await readProjectConfig(projectRoot);
-      if (config.activeAgent) {
-        const adapter = registry.get(config.activeAgent);
-        const detection = await adapter.detect();
-        findings.push({
-          check: "activeAgent",
-          ok: detection.available,
-          detail: `${config.activeAgent}: ${detection.available ? "available" : "not available"}`
-        });
-      }
-    } catch (error) {
-      findings.push({ check: "activeAgent", ok: false, detail: error.message });
-    }
+  if (activeFinding) {
+    findings.push(activeFinding);
+  } else if (activeAgent) {
+    findings.push({
+      check: "activeAgent", ok: false,
+      detail: `Unknown agent: ${activeAgent}. Installed adapters: ${registry.ids().join(", ") || "none"}.`
+    });
+  } else if (config) {
+    findings.push({ check: "activeAgent", ok: false, warning: true, detail: "not selected" });
   }
 
-  const failed = findings.filter(finding => !finding.ok);
+  const failed = findings.filter(finding => !finding.ok && !finding.warning);
   if (arguments_.json) {
     process.stdout.write(JSON.stringify({
       bun: process.versions.bun,
@@ -403,7 +405,8 @@ async function commandDoctor(arguments_) {
     }, null, 2) + "\n");
   } else {
     for (const finding of findings) {
-      process.stdout.write(`${finding.ok ? "ok" : "FAIL"}  ${finding.check}: ${finding.detail}\n`);
+      const label = finding.ok ? "ok" : finding.warning ? "WARN" : "FAIL";
+      process.stdout.write(`${label.padEnd(6)}${finding.check}: ${finding.detail}\n`);
     }
   }
   if (failed.length) process.exitCode = 1;
