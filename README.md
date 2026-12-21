@@ -254,7 +254,24 @@ locations or parents it has. Unknown or malformed task IDs are errors. Report
 missing automated tests explicitly. Never add a fictitious marker. Markers
 declare links only. Review the code and run the project's tests separately.
 
-The validator only reads files. It checks SHA-256 over the original bytes of
+Each valid invocation writes `traceability.html` beside `validate.mjs`, including
+when validation fails. The package directory must be writable. The original
+seven files remain unchanged; the derived report is not in `MANIFEST.json`.
+Invalid arguments leave an existing report unchanged. A write failure exits
+with code 1 and warns that any previous report is stale. After a successful
+write, the final console line is `Report: <path>`.
+
+Open the report directly in a browser, without a server or network. It includes
+overview, table, matrix, graph and diagnostics views, with local CSV and SVG
+downloads. Each run uses current documents and markers. A specification-only
+run removes previous implementation results. Markers do not prove completion
+or passing tests; the validator does not execute project code or tests.
+To share a result, run the required validation command, check its exit status
+and timestamp, then send `traceability.html`. Send the seven-file package as
+well if the recipient needs to validate again. The report contains document
+text and relative source locations, but no source or test contents.
+
+The validator reads source files and updates only the derived report. It checks SHA-256 over the original bytes of
 each file except the manifest. A Markdown checksum mismatch remains a warning
 even in strict mode. The actual documents must still pass schema, reference,
 coverage, generated table and graph checks. A changed graph or validator is

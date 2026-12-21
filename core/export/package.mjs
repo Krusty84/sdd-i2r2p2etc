@@ -37,17 +37,21 @@ function parseManifest(bytes, locale) {
   return manifest;
 }
 
-export async function validatePackage(directory, { stages, messages, traceSchema }, warn) {
+export async function validatePackage(directory, { stages, messages, traceSchema }, warn = () => {}, observe = () => {}) {
   let name = "MANIFEST.json";
+  const contents = new Map();
+  for (const file of [name, ...REQUIRED]) observe({ file, status: "NOT_CHECKED" });
   try {
     const manifest = parseManifest(await readBytes(directory, name), messages.locale);
-    const contents = new Map();
+    observe({ file: name, status: "OK", revision: manifest.revision });
     for (name of REQUIRED) {
       const bytes = await readBytes(directory, name);
-      if (digest(bytes) !== manifest.files[name]) {
+      const mismatch = digest(bytes) !== manifest.files[name];
+      if (mismatch) {
         if (!name.endsWith(".md")) throw new Error("checksum mismatch");
         warn(`${name}  checksum mismatch`);
       }
+      observe({ file: name, status: mismatch ? "WARN" : "OK" });
       if (name !== "validate.mjs") {
         const text = bytes.toString("utf8");
         if (!Buffer.from(text).equals(bytes)) throw new Error("invalid UTF-8");
@@ -67,6 +71,12 @@ export async function validatePackage(directory, { stages, messages, traceSchema
     assertStoredTraceMatches(trace, buildTraceabilityLinks(models));
     return models;
   } catch (error) {
-    throw new Error(`${name}  ${error.message}`);
+    observe({ file: name, status: "ERROR" });
+    const message = error.syscall ? `${error.code}: ${error.syscall} failed` : error.message;
+    const id = message.match(/\b(?:EXP|REQ|TASK)-[0-9]+\b/u)?.[0];
+    const line = id ? contents.get(name)?.split(/\r?\n/u).findIndex(text => text.startsWith(`### ${id} `)) : -1;
+    throw Object.assign(new Error(`${name}  ${message}`), {
+      code: error.code, file: name, id, line: line >= 0 ? line + 1 : undefined
+    });
   }
 }

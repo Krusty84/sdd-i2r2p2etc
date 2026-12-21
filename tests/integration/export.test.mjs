@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
@@ -21,6 +21,11 @@ const EN = { IDEA: VALID_IDEA_EN, REQUIREMENTS: VALID_REQUIREMENTS_EN, TASKS: VA
 const RU = { IDEA: VALID_IDEA_RU, REQUIREMENTS: VALID_REQUIREMENTS_RU, TASKS: VALID_TASKS_RU };
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const node = Bun.which("node");
+
+async function reportData(spec) {
+  const html = await readFile(path.join(spec, "traceability.html"), "utf8");
+  return JSON.parse(html.match(/<script id="report-data" type="application\/json">(.*?)<\/script>/su)[1]);
+}
 
 function run(cwd, executable, args, expected) {
   const { status, stdout, stderr, error } = spawnSync(executable, args, {
@@ -91,7 +96,17 @@ for (const [locale, documents] of [["en", EN], ["ru", RU]]) {
       }
     }
     assert.deepEqual(manifest, { revision, locale, algorithm: "sha256", files });
+    const snapshot = await Promise.all([...names, "MANIFEST.json"].map(name => readFile(path.join(spec, name))));
     assert.match(validate(0), /OK/u);
+    assert.deepEqual((await readdir(spec)).sort(), [...names, "MANIFEST.json", "traceability.html"].sort());
+    assert.deepEqual(await Promise.all([...names, "MANIFEST.json"].map(name => readFile(path.join(spec, name)))), snapshot);
+    const report = await reportData(spec);
+    assert.equal(report.locale, locale);
+    assert.equal(report.revision, revision);
+    assert.equal(report.implementation.state, "not-checked");
+    assert.equal(report.implementation.counts, null);
+    assert.equal(report.files.length, 7);
+    assert.ok(report.checkedAt.endsWith("Z"));
   });
 }
 
@@ -268,6 +283,14 @@ test("all parent chains and sorted sites count each task once, even with shared 
   ]);
   assert.match(report, /src\/a.ts:1[\s\S]*src\/a.ts:2[\s\S]*src\/b.py:1/u);
   assert.match(report, /Tasks 2 \| Code 2\/2 \| Tests 2\/2 \| Both 2\/2/u);
+  const data = await reportData(spec);
+  assert.deepEqual(data.implementation.counts, { total: 2, code: 2, tests: 2, both: 2, gaps: 0 });
+  assert.equal(data.graph.flatMap(e => e.requirements.flatMap(r => r.tasks)).length, 5);
+  assert.equal(data.implementation.sites["TASK-001"]["@implements"].length, 3);
+  await writeFile(path.join(dir, "b.py"), "# @implements TASK-001\n");
+  const gaps = validate(0, "--implementation", ".");
+  assert.equal(gaps.match(/TASK-001  missing @verifies/gu).length, 1);
+  assert.equal((await reportData(spec)).diagnostics.filter(d => d.id === "TASK-001" && d.marker === "@verifies").length, 1);
 
   const file = path.join(spec, "REQUIREMENTS.md");
   const original = await readFile(file, "utf8");
@@ -284,4 +307,148 @@ test("all parent chains and sorted sites count each task once, even with shared 
   const tasks = path.join(spec, "TASKS.md");
   await writeFile(tasks, (await readFile(tasks, "utf8")).replace("- REQ-001\n", ""));
   assert.match(validate(1), /without an implementing task/u);
+});
+
+test("reports replace current results across modes, marker edits, scan failures and working directories", async () => {
+  const { spec, cwd, validate } = await transfer();
+  const source = path.join(cwd, "source.js");
+  await writeFile(source, "// @implements TASK-001\n// @verifies TASK-001\nthrow Error('DO NOT RUN');");
+  validate(0, "--implementation", ".", "--strict");
+  let data = await reportData(spec);
+  assert.equal(data.status, "OK");
+  assert.equal(data.implementation.counts.both, 1);
+  assert.deepEqual(data.implementation.sites["TASK-001"]["@verifies"], [{ path: "source.js", line: 2 }]);
+  validate(0);
+  data = await reportData(spec);
+  assert.equal(data.implementation.state, "not-checked");
+  assert.equal(data.implementation.counts, null);
+  assert.deepEqual(data.implementation.sites, {});
+  assert.deepEqual(data.diagnostics, []);
+  for (const [marker, absent] of [["implements", "verifies"], ["verifies", "implements"]]) {
+    await writeFile(source, `\n// @${marker} TASK-001\n`);
+    for (const strict of [false, true]) {
+      validate(strict ? 1 : 0, "--implementation", ".", ...(strict ? ["--strict"] : []));
+      data = await reportData(spec);
+      assert.equal(data.status, strict ? "ERROR" : "WARN");
+      assert.equal(data.implementation.counts.gaps, 1);
+      assert.equal(data.diagnostics.length, 1);
+      assert.equal(data.diagnostics[0].marker, `@${absent}`);
+      assert.equal(data.implementation.sites["TASK-001"][`@${marker}`][0].line, 2);
+    }
+  }
+  await writeFile(source, "// @implements TASK-001\n// @verifies TASK-001\n// @verifies TASK-999\n");
+  validate(1, "--implementation", ".");
+  assert.deepEqual((await reportData(spec)).diagnostics[0], {
+    level: "ERROR", code: "MARKER_ID", file: "source.js", line: 3, id: "TASK-999",
+    message: "source.js:3  @verifies  unknown task ID TASK-999"
+  });
+  validate(1, "--implementation", "missing");
+  data = await reportData(spec);
+  assert.equal(data.implementation.state, "incomplete");
+  assert.equal(data.implementation.counts, null);
+  assert.equal(data.graph.length, 1);
+  assert.ok(!JSON.stringify(data).includes(cwd));
+  assert.equal(data.diagnostics.some(d => d.code === "MISSING_LINK"), false);
+  const output = run(os.tmpdir(), node, [path.join(spec, "validate.mjs")], 0);
+  assert.equal(output.trim().split("\n").at(-1), `Report: ${path.join(spec, "traceability.html")}`);
+  const before = await readFile(path.join(spec, "traceability.html"));
+  for (const args of [["--strict"], ["--html"], ["--implementation"]]) {
+    validate(2, ...args);
+    assert.deepEqual(await readFile(path.join(spec, "traceability.html")), before);
+  }
+  await unlink(path.join(spec, "traceability.html"));
+  validate(2, "--unknown");
+  assert.equal((await readdir(spec)).includes("traceability.html"), false);
+});
+
+test("broken packages replace a successful report with diagnostics and retain earlier warnings", async () => {
+  const { spec, cwd, validate } = await transfer();
+  await writeFile(path.join(cwd, "source.js"), "// @implements TASK-001\n// @verifies TASK-001\n");
+  for (const name of ["TRACE.json", "REQUIREMENTS.md", "MANIFEST.json"]) {
+    validate(0, "--implementation", ".", "--strict");
+    const file = path.join(spec, name), original = await readFile(file);
+    await writeFile(file, "{");
+    validate(1, "--implementation", ".");
+    const data = await reportData(spec);
+    assert.equal(data.status, "ERROR");
+    assert.equal(data.models, null);
+    assert.deepEqual(data.graph, []);
+    assert.deepEqual(data.links, []);
+    assert.equal(data.implementation.counts, null);
+    assert.equal(data.diagnostics.at(-1).file, name);
+    assert.equal(data.files.length, 7);
+    if (name === "MANIFEST.json") assert.equal(data.files.filter(file => file.status === "NOT_CHECKED").length, 6);
+    if (name.endsWith(".md")) assert.equal(data.diagnostics[0].level, "WARN");
+    await writeFile(file, original);
+  }
+  await appendFile(path.join(spec, "IDEA.md"), "\n");
+  validate(0, "--implementation", ".", "--strict");
+  const data = await reportData(spec);
+  assert.equal(data.status, "WARN");
+  assert.equal(data.implementation.counts.both, 1);
+});
+
+test("report publication rejects links and directories, preserves old data on write errors and cleans temporary files", async () => {
+  const { spec, cwd, validate } = await transfer();
+  const target = path.join(spec, "traceability.html");
+  const external = path.join(cwd, "external.html");
+  await writeFile(external, "keep");
+  for (const destination of [external, path.join(cwd, "absent.html")]) {
+    await symlink(destination, target);
+    const output = validate(1);
+    assert.match(output, /Previous report.*stale/u);
+    assert.doesNotMatch(output, /Report:/u);
+    assert.ok((await lstat(target)).isSymbolicLink());
+    assert.equal(await readFile(external, "utf8"), "keep");
+    await unlink(target);
+  }
+  await mkdir(target);
+  assert.doesNotMatch(validate(1), /Report:/u);
+  await rmdir(target);
+  validate(0);
+  const before = await readFile(target);
+  await chmod(spec, 0o500);
+  try {
+    const output = validate(1);
+    assert.match(output, /Previous report.*stale/u);
+    assert.doesNotMatch(output, /Report:/u);
+    assert.deepEqual(await readFile(target), before);
+  } finally { await chmod(spec, 0o700); }
+  assert.equal((await readdir(spec)).some(name => name.startsWith(".traceability-")), false);
+});
+
+test("report treats document text, marker IDs and filenames as inert data", async () => {
+  const { spec, cwd, validate } = await transfer();
+  const payload = '</script><img src=x onerror="globalThis.injected=1"> & "quoted"';
+  const file = path.join(spec, "REQUIREMENTS.md");
+  await writeFile(file, (await readFile(file, "utf8")).replace("The system", payload));
+  await writeFile(path.join(cwd, '=formula & "quote".js'), "// @implements TASK-001\n// @verifies TASK-001\n");
+  validate(0, "--implementation", ".", "--strict");
+  const html = await readFile(path.join(spec, "traceability.html"), "utf8");
+  const data = await reportData(spec);
+  assert.ok(data.models.requirements.requirements[0].statement.includes(payload));
+  assert.ok(!html.includes(payload));
+  assert.ok(html.includes("\\u003c/script\\u003e"));
+  assert.equal((html.match(/<script/gu) ?? []).length, 2);
+  assert.doesNotMatch(html, /innerHTML|eval\(|fetch\(/u);
+  assert.ok(!html.includes(cwd));
+});
+
+test("an interrupted scan retains earlier diagnostics without reporting false gaps", async () => {
+  const { spec, cwd, validate } = await transfer();
+  await appendFile(path.join(spec, "IDEA.md"), "\n");
+  await writeFile(path.join(cwd, "a.js"), "// @implements TASK-999\n");
+  const unreadable = path.join(cwd, "z.js");
+  await writeFile(unreadable, "// @verifies TASK-001\n");
+  await chmod(unreadable, 0);
+  try {
+    validate(1, "--implementation", ".");
+    const data = await reportData(spec);
+    assert.equal(data.implementation.state, "incomplete");
+    assert.equal(data.implementation.counts, null);
+    assert.equal(data.graph.length, 1);
+    assert.deepEqual(data.diagnostics.map(d => d.code), ["CHECKSUM", "MARKER_ID", "EACCES"]);
+    assert.equal(data.diagnostics.at(-1).file, "z.js");
+    assert.deepEqual(data.implementation.sites, {});
+  } finally { await chmod(unreadable, 0o600); }
 });

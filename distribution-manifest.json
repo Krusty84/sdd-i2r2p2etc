@@ -102,7 +102,7 @@
     },
     {
       "path": "core/export/implementation.mjs",
-      "sha256": "bf3cbf3232181dab44af9bd41655b9de95a85fdfd29d455228f83d27c4c78829"
+      "sha256": "785c3552d76a03241ce418d099c0394687a9332cacc3e1be556320c14b629869"
     },
     {
       "path": "core/export/markers.mjs",
@@ -110,11 +110,23 @@
     },
     {
       "path": "core/export/package.mjs",
-      "sha256": "d3094f6f2b726b8cf91266dc5bd7e5d2944abbd4a46616c6cb18326cad05d149"
+      "sha256": "6651b8ccc2f7132422f793e7f37be63e21b04b5c28b446c45e2700372f70f01a"
+    },
+    {
+      "path": "core/export/report-client.mjs",
+      "sha256": "7bd3dcca33628c04d3e591d35c3a936462134a0112603cb0cab7598f2b20ca7c"
+    },
+    {
+      "path": "core/export/report-styles.mjs",
+      "sha256": "c9609082f1eefec9d9cc19993d9f76ed6b4b4edd65031989c347cd1751b80ebf"
+    },
+    {
+      "path": "core/export/report.mjs",
+      "sha256": "b5548293f0ddb37e2d0bc474b1f00b7dfb465dcb06ef9bfb4dd956c9620752cf"
     },
     {
       "path": "core/export/validate.mjs",
-      "sha256": "79f1cd56310734b8feb2b62e21752e58e0f9be10d3a1383ce654d8a8fb2ea433"
+      "sha256": "caec0a62bdf77fc8e279965fa5d8416e35c78549ee3de564b04995d58ad47f94"
     },
     {
       "path": "core/storage/project-init.mjs",
@@ -290,7 +302,7 @@
     },
     {
       "path": "locales/en/templates/AGENTS.md",
-      "sha256": "ceb966251c8b8a6aa80c3d723fb6d7960dfc2c85736b09d5067730fcbdf11690"
+      "sha256": "961f291aefa68bcc25287a0edfb3049ecd3afcc22b51785803f4b28fa20ee1f8"
     },
     {
       "path": "locales/en/templates/idea.md",
@@ -322,7 +334,7 @@
     },
     {
       "path": "locales/ru/templates/AGENTS.md",
-      "sha256": "ebc7b2660c36e6aae281e2061d5f97706eb78e22077a751bbc11300123039fcc"
+      "sha256": "e1f35f4e4f08e6609e74c2de3af52d0929eb2d201bb2738dd0d7808bf3f579ae"
     },
     {
       "path": "locales/ru/templates/idea.md",
@@ -434,7 +446,7 @@
     },
     {
       "path": "tests/integration/export.test.mjs",
-      "sha256": "2347c4117b2a5503bbc813521c877f21a7645300587e96cec09a6b569b196f95"
+      "sha256": "104f042d073478914f5f9028955de53dc45cc648d3289bf4a0d3a397838bfa35"
     },
     {
       "path": "tests/integration/history-persistence.test.mjs",
