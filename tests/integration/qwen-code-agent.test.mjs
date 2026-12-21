@@ -226,7 +226,7 @@ test("QWEN-TST-015: the installer detects and selects the adapter", async () => 
     await assert.rejects(access(path.join(other, ".agents")), { code: "ENOENT" });
   });
 
-  // An interactive installation lists the adapter and asks no model for it.
+  // An interactive installation offers agent settings and manual entry.
   const run = (args, input, cwd) => spawnSync(process.execPath, [path.join(SOURCE_ROOT, "install.mjs"), ...args], {
     cwd, env: { ...process.env, PATH: `${fake.bin}${path.delimiter}${process.env.PATH}` }, input, encoding: "utf8"
   });
@@ -234,8 +234,10 @@ test("QWEN-TST-015: the installer detects and selects the adapter", async () => 
   assert.match(usage.stderr, /--agent <codex\|opencode\|deepseek-harness\|qwen-code\|zcode\|\.\.\.>/u);
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-qwen-install-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const installed = run(["--locale", "ru"], "5\nn\n", root);
+  const installed = run(["--locale", "ru"], "5\n1\nn\n", root);
   assert.equal(installed.status, 0, installed.stderr);
+  assert.match(installed.stdout, /1\. Использовать настройки агента/u);
+  assert.match(installed.stdout, /2\. Ввести идентификатор вручную/u);
   assert.match(installed.stdout, /- Агент: qwen-code/u);
   assert.match(installed.stdout, /- Модель: \(по умолчанию агента\)/u);
   assert.deepEqual((await readJson(path.join(root, ".agents", "config.json"))).agents, { "qwen-code": {} });

@@ -25,7 +25,7 @@ import {
   parseInstallerArguments,
   parseLocaleArgument
 } from "../../install.mjs";
-import { copyDistribution, SOURCE_ROOT } from "../helpers.mjs";
+import { copyDistribution, fakeCodexCatalog, SOURCE_ROOT } from "../helpers.mjs";
 
 const INSTALL_SCRIPT = path.join(SOURCE_ROOT, "install.sh");
 const BUN_INSTALLER = path.join(SOURCE_ROOT, "install.mjs");
@@ -82,12 +82,7 @@ async function environment() {
   await mkdir(bin);
   onTestFinished(() => rm(root, { recursive: true, force: true }));
 
-  // A fake Codex CLI lets the installer report the agent as available; the
-  // installer only ever queries versions, never runs an agent session.
-  await executable(
-    path.join(bin, "codex"),
-    "#!/bin/sh\nprintf '%s\\n' 'codex-cli test'\n"
-  );
+  await fakeCodexCatalog(bin);
 
   return { root, bin };
 }
@@ -322,19 +317,22 @@ test("asks for the agent, model, reasoning effort, and Internet-search permissio
     cwd: root,
     env: { PATH: `${bin}:/usr/bin:/bin` },
     args: ["--locale", "ru"],
-    input: "1\n1\n3\nn\n"
+    input: "1\n1\n2\nn\n"
   });
 
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /Выберите AI-агента/u);
   assert.match(result.stdout, /Выберите модель/u);
-  assert.match(result.stdout, /Выберите уровень усилий/u);
+  assert.match(result.stdout, /1\. Orbit \(test-orbit\) — По умолчанию/u);
+  assert.match(result.stdout, /Выберите уровень рассуждения/u);
+  assert.match(result.stdout, /0\. По умолчанию \(swift\)/u);
+  assert.doesNotMatch(result.stdout, /secret|ocean/u);
   assert.match(result.stdout, /Разрешить интернет-поиск.+\[Y\/n\]/u);
   assert.doesNotMatch(result.stdout, /\[д\/н\]/u);
   assert.match(result.stdout, /Параметры установки:/u);
   assert.match(result.stdout, /- Агент: codex/u);
-  assert.match(result.stdout, /- Модель: gpt-6-astra/u);
-  assert.match(result.stdout, /- Уровень усилий: high/u);
+  assert.match(result.stdout, /- Модель: test-orbit/u);
+  assert.match(result.stdout, /- Уровень усилий: deep/u);
   assert.match(result.stdout, /- Интернет-поиск: отключён/u);
   assert.deepEqual(
     JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8")),
@@ -342,7 +340,7 @@ test("asks for the agent, model, reasoning effort, and Internet-search permissio
       locale: "ru",
       webSearch: { idea: false, requirements: false, tasks: false },
       activeAgent: "codex",
-      agents: { codex: { model: "gpt-6-astra", reasoningEffort: "high" } }
+      agents: { codex: { model: "test-orbit", reasoningEffort: "deep" } }
     }
   );
   await assert.rejects(access(path.join(root, ".codex")), { code: "ENOENT" });
@@ -422,16 +420,26 @@ test("the shell installer forwards command-line selections and installs into --t
 
 for (const [locale, languageChoice] of [["en", 1], ["ru", 2]]) {
   for (const mode of ["non-interactive", "interactive", "model argument", "effort argument"]) {
-    test(`installs gpt-6-astra for codex in ${mode} mode (${locale})`, async () => {
+    test(`installs Codex in ${mode} mode (${locale})`, async () => {
       const { root, bin } = await environment();
       const selections = {
         "non-interactive": {
-          args: ["--locale", locale, "--agent", "codex", "--model", "gpt-6-astra", "--reasoning-effort", "high", "--web-search", "false"],
-          input: ""
+          args: ["--locale", locale, "--agent", "codex", "--model", "custom", "--reasoning-effort", "instant", "--web-search", "false"],
+          input: "",
+          expected: { model: "custom", reasoningEffort: "instant" }
         },
-        interactive: { args: [], input: `y\n${languageChoice}\n1\n1\n3\nn\n` },
-        "model argument": { args: ["--agent", "codex", "--model", "gpt-6-astra"], input: `${languageChoice}\n3\nn\n` },
-        "effort argument": { args: ["--agent", "codex", "--reasoning-effort", "ultra"], input: `${languageChoice}\n1\nn\n` }
+        interactive: {
+          args: [], input: `y\n${languageChoice}\n1\n2\n1\nn\n`,
+          expected: { model: "test-wave", reasoningEffort: "ocean" }
+        },
+        "model argument": {
+          args: ["--agent", "codex", "--model", "custom"], input: `${languageChoice}\nn\n`,
+          expected: { model: "custom" }
+        },
+        "effort argument": {
+          args: ["--agent", "codex", "--reasoning-effort", "instant"], input: `${languageChoice}\nn\n`,
+          expected: { reasoningEffort: "instant" }
+        }
       };
       const result = await runInstaller({
         cwd: root,
@@ -443,12 +451,74 @@ for (const [locale, languageChoice] of [["en", 1], ["ru", 2]]) {
       const settings = JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"));
       assert.equal(settings.locale, locale);
       assert.equal(settings.activeAgent, "codex");
-      assert.equal(settings.agents.codex.model, "gpt-6-astra");
-      assert.equal(settings.agents.codex.reasoningEffort, mode === "effort argument" ? "ultra" : "high");
+      assert.deepEqual(settings.agents.codex, selections[mode].expected);
+      if (mode !== "interactive") {
+        await assert.rejects(access(path.join(bin, "codex.pid")), { code: "ENOENT" });
+      }
       assert.deepEqual(settings.webSearch, { idea: false, requirements: false, tasks: false });
     });
   }
 }
+
+for (const [name, input, expected] of [
+  ["agent settings", "0\n", {}],
+  ["default effort", "1\n0\n", { model: "test-orbit" }],
+  ["no efforts", "3\n", { model: "test-plain" }],
+  ["manual ID", "4\nmanual-model\n", { model: "manual-model" }]
+]) {
+  test(`Codex menu supports ${name}`, async () => {
+    const { root, bin } = await environment();
+    const result = await runBunInstaller({
+      cwd: root, env: { PATH: bin },
+      args: ["--locale", "en", "--agent", "codex"], input: input + "n\n"
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout.includes("Select reasoning effort"), name === "default effort");
+    const settings = JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"));
+    assert.deepEqual(settings.agents.codex, expected);
+  });
+}
+
+for (const [name, command, input, expected] of [
+  ["missing", null, "1\n", {}],
+  ["empty", "exit 0", "2\ncustom\n", { model: "custom" }],
+  ["malformed", "echo invalid", "1\n", {}],
+  ["RPC error", `echo '{"id":1,"error":{"message":"failed"}}'`, "2\ncustom\n", { model: "custom" }]
+]) {
+  test(`installer continues when the Codex catalog is unavailable (${name})`, async () => {
+    const { root, bin } = await environment();
+    const cli = path.join(bin, "codex");
+    if (command) await executable(cli, `#!/bin/sh\n${command}\n`);
+    else await rm(cli);
+    const result = await runBunInstaller({
+      cwd: root, env: { PATH: bin },
+      args: ["--locale", "en", "--agent", "codex"], input: input + "n\n"
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /Could not retrieve the model list/u);
+    assert.doesNotMatch(result.stdout, /Select reasoning effort/u);
+    const settings = JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"));
+    assert.deepEqual(settings.agents.codex, expected);
+  });
+}
+
+test("OpenCode runs models in --target and skips reasoning effort", async () => {
+  const { root, bin } = await environment();
+  const target = path.join(root, "other project");
+  await mkdir(target);
+  await executable(path.join(bin, "opencode"), `#!/bin/sh
+[ "$1" = models ] && [ "$PWD" = "$TARGET" ] || exit 1
+echo vendor/A#test
+`);
+  const result = await runBunInstaller({
+    cwd: root, env: { PATH: bin, TARGET: target },
+    args: ["--locale", "en", "--agent", "opencode", "--target", "other project"], input: "1\nn\n"
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /Select reasoning effort/u);
+  const settings = JSON.parse(await readFile(path.join(target, ".agents", "config.json"), "utf8"));
+  assert.deepEqual(settings.agents.opencode, { model: "vendor/A#test" });
+});
 
 test("the full shell installer applies every interactive selection", async () => {
   const { root, bin } = await environment();

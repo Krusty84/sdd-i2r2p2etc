@@ -112,8 +112,8 @@ results are not in the response.
 
 `agents.qwen-code` in `.agents/config.json`: `executable` (absolute path),
 `model`, `timeoutMs`. All other keys give `IDEA2GO-AGENT-004`. The adapter
-stores no credentials. Set `model` in the configuration file; the installer
-does not ask for it. An unknown model id makes the CLI exit with an
+stores no credentials. The installer offers manual model entry or the agent's
+settings. An unknown model id makes the CLI exit with an
 authentication message.
 
 ## Limits

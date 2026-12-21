@@ -49,13 +49,36 @@ export default class MyAdapter extends AgentAdapter {
   async resumeSession(sessionId, context)        // { sessionId, nativeSessionId }
   async cancel(session)           // boolean: whether a turn was active
   async closeSession(session)    // idempotent
-  async getModelOptions()         // optional: the model list for the installer
+  async getModelOptions(cwd)      // Promise<ModelOption[] | null>
 }
 ```
 
 The registry checks the contract structurally (the presence of all methods),
 not with `instanceof`: the registry and the adapter may be loaded from two
 copies of the kit (the sources and the installed copy).
+
+### Installer model catalog
+
+`getModelOptions(cwd)` accepts the optional target project directory.
+Return `null` if no programmatic catalog is available. The installer also
+offers manual entry and agent settings on an empty list or a failed lookup.
+
+```ts
+interface ModelOption {
+  id: string
+  displayName?: string
+  isDefault?: boolean
+  reasoningEfforts?: string[]
+  defaultReasoningEffort?: string
+}
+```
+
+Use the agent's CLI identifier as `id`. Display names and defaults are
+menu hints. Only an explicit selection overrides the agent. Offer levels
+only when the adapter supports reasoning effort and the selected model
+lists them. Limit the entire lookup to 10 seconds and stop its processes.
+Use only the agent interface, without provider API calls, credential file
+access, test prompts or persistent catalogs.
 
 ### Errors
 
@@ -142,7 +165,7 @@ Standard keys:
 |---|---|---|
 | `executable` | string | Absolute path to the executable (overrides PATH) |
 | `model` | string | Model; the adapter validates the format |
-| `reasoningEffort` | string | Effort level; the adapter validates allowed values |
+| `reasoningEffort` | string | Non-empty effort level string. The agent determines availability |
 | `timeoutMs` | integer | A positive per-turn timeout in milliseconds |
 
 ## 6. Transport

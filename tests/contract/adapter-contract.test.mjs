@@ -9,13 +9,14 @@
 // scripted-CLI smoke path guarded by an installed fake executable.
 
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
 
 import { AgentAdapter, AgentError, assertAgentResult } from "../../adapters/contract.mjs";
 import { createRegistry } from "../../adapters/registry.mjs";
+import { fakeCodexCatalog } from "../helpers.mjs";
 
 const ADAPTERS_ROOT = path.resolve(import.meta.dir, "../../adapters");
 
@@ -55,16 +56,17 @@ test("adapters reject forbidden full-access configuration", async () => {
   await assert.rejects(loaded.get("zcode").validateConfig(), AgentError);
 });
 
-test("adapters report unavailable detection without throwing", async () => {
+test("missing executables disable detection and model catalogs", async () => {
   const loaded = await registry();
-  for (const { id, adapter } of loaded.entries()) {
-    if (id === "mock") continue;
-    // Detection with the real environment: must resolve, never throw, and
-    // report availability as a boolean with the manifest executable name.
-    const detection = await adapter.detect();
-    assert.equal(typeof detection.available, "boolean", `${id} detect()`);
-    assert.ok(detection.executable === null || path.isAbsolute(detection.executable), `${id} executable`);
-    assert.ok(detection.version === null || typeof detection.version === "string", `${id} version`);
+  const saved = process.env.PATH;
+  process.env.PATH = "";
+  try {
+    for (const { id, adapter } of loaded.entries()) {
+      if (id !== "mock") assert.equal((await adapter.detect()).available, false, id);
+      assert.equal(await adapter.getModelOptions(), null, id);
+    }
+  } finally {
+    process.env.PATH = saved;
   }
 });
 
@@ -85,14 +87,71 @@ test("unknown config keys are rejected by every adapter", async () => {
   }
 });
 
-test("getModelOptions is null or a structured non-empty list", async () => {
-  const loaded = await registry();
-  for (const { id, adapter } of loaded.entries()) {
-    const options = await adapter.getModelOptions();
-    assert.ok(options === null || (Array.isArray(options) && options.length > 0 &&
-      options.every(option => typeof option.id === "string" &&
-        Array.isArray(option.reasoningEfforts) && option.reasoningEfforts.length > 0)), `${id} getModelOptions`);
+async function catalogDirectory() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-catalog-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("Codex reads every page, skips hidden models and keeps per-model efforts", async () => {
+  const root = await catalogDirectory();
+  const executable = await fakeCodexCatalog(root);
+  const loaded = await registry({ agents: { codex: { executable } } });
+  assert.deepEqual(await loaded.get("codex").getModelOptions(), [
+    { id: "test-orbit", displayName: "Orbit", isDefault: true,
+      reasoningEfforts: ["swift", "deep"], defaultReasoningEffort: "swift" },
+    { id: "test-wave", reasoningEfforts: ["ocean"] },
+    { id: "test-plain" }
+  ]);
+  const pid = Number(await readFile(executable + ".pid", "utf8"));
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
+test("OpenCode lists distinct provider/model IDs verbatim in the target directory", async () => {
+  const root = await catalogDirectory();
+  const executable = path.join(root, "opencode");
+  await writeFile(executable, `#!/bin/sh
+[ "$1" = models ] && [ "$PWD" = "$(dirname "$0")" ] || exit 1
+printf '%s\\n' '' 'vendor/Model-A#test' 'invalid' 'vendor/Model-A#test' 'other/x/y'
+`, { mode: 0o755 });
+  const loaded = await registry({ agents: { opencode: { executable } } });
+  const adapter = loaded.get("opencode");
+  assert.deepEqual(await adapter.getModelOptions(root), [{ id: "vendor/Model-A#test" }, { id: "other/x/y" }]);
+  await writeFile(executable, "#!/bin/sh\necho provider/new\n");
+  assert.deepEqual(await adapter.getModelOptions(root), [{ id: "provider/new" }]);
+});
+
+test("a hung catalog process is killed after ten seconds", async () => {
+  const root = await catalogDirectory();
+  const executable = path.join(root, "codex");
+  await writeFile(executable, '#!/bin/sh\necho $$ > "$0.pid"\nexec sleep 60\n', { mode: 0o755 });
+  const loaded = await registry({ agents: { codex: { executable } } });
+  const start = Date.now();
+  assert.equal(await loaded.get("codex").getModelOptions(), null);
+  const elapsed = Date.now() - start;
+  assert.ok(elapsed >= 9500 && elapsed < 12000, String(elapsed));
+  const pid = Number(await readFile(executable + ".pid", "utf8"));
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+}, 15000);
+
+test("interrupting a catalog lookup stops its detached CLI", async () => {
+  const root = await catalogDirectory();
+  const executable = path.join(root, "opencode");
+  await writeFile(executable, '#!/bin/sh\necho $$ > "$0.pid"\nexec sleep 30\n', { mode: 0o755 });
+  const lookup = Bun.spawn([process.execPath, "-e", `
+    import OpenCode from "./opencode/adapter.mjs";
+    const adapter = new OpenCode({ manifest: { executable: ${JSON.stringify(executable)} } });
+    await adapter.getModelOptions();
+  `], { cwd: ADAPTERS_ROOT });
+  let pid;
+  for (let i = 0; i < 100 && !pid; i++) {
+    await Bun.sleep(20);
+    pid = Number(await readFile(executable + ".pid", "utf8").catch(() => ""));
   }
+  lookup.kill("SIGINT");
+  await lookup.exited;
+  assert.ok(pid > 1);
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
 // The mock adapter runs a complete scripted turn against its bundled emulator.
@@ -141,6 +200,7 @@ test("codex adapter turns a scripted CLI stream into a normalized result", async
   const fakeCodex = path.join(bin, "codex");
   await writeFile(fakeCodex, [
     "#!/bin/sh",
+    'case "$*" in *" -m "*|*model_reasoning_effort*) exit 2;; esac',
     "printf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"0199-fixture\"}'",
     "printf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"agent_message\",\"text\":\"Fixture reply?\"}}'",
     "printf '%s\\n' '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}'",

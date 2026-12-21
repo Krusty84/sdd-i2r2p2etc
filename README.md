@@ -78,9 +78,24 @@ Non-interactive:
 
 `--agent` accepts any shipped adapter id: `codex`, `opencode`,
 `deepseek-harness`, `qwen-code`, `zcode`, `mock` (test-only). The installer
-asks only for the parameters the selected agent supports (for example, model
-and reasoning effort for Codex), checks the configuration, and installs
-transactionally.
+checks the configuration and installs transactionally.
+
+During interactive setup, Codex supplies its visible models and the reasoning
+levels for each model. OpenCode lists `provider/model` IDs in the target
+project. Choose a model, enter an ID manually, or use the agent settings.
+If the list is unavailable, empty, or takes longer than 10 seconds, setup
+still offers manual entry and agent settings. Qwen Code uses these two
+choices. DeepSeek Harness, ZCode and Mock skip the model prompt.
+
+Choosing agent settings omits both overrides from `.agents/config.json`
+and the CLI. Choosing the default effort saves only the model. Supplying
+`--model` or `--reasoning-effort` skips both prompts and saves only the
+values supplied. With `--locale`, `--agent` and `--web-search` set, setup
+runs without prompts or a catalog query.
+
+Each interactive model menu requests a fresh list. New models and levels
+appear on the next installer run without updating Idea2Go. `idea2go start`
+uses the saved configuration without looking up models.
 
 If the complete Idea2Go distribution was copied into the target project, its
 local `./install.sh` also removes only unchanged distribution files listed in

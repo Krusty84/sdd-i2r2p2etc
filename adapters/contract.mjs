@@ -84,6 +84,15 @@ export async function resolveExecutable(name, override) {
 }
 
 /**
+ * @typedef {Object} ModelOption
+ * @property {string} id
+ * @property {string} [displayName]
+ * @property {boolean} [isDefault]
+ * @property {string[]} [reasoningEfforts]
+ * @property {string} [defaultReasoningEffort]
+ */
+
+/**
  * The program contract (apiVersion 1). Every adapter extends this class and
  * implements each method; agent-specific logic must stay inside the adapter
  * module. Optional extension points may return null.
@@ -159,8 +168,11 @@ export class AgentAdapter {
     throw new AgentError("IDEA2GO-AGENT-001", `${this.constructor.name} must implement closeSession().`);
   }
 
-  /** Optional: installer parameter choices, e.g. model and reasoning effort. */
-  async getModelOptions() {
+  /**
+   * @param {string} [cwd] Target project directory.
+   * @returns {Promise<ModelOption[] | null>} Live catalog, or null if unavailable.
+   */
+  async getModelOptions(cwd) {
     return null;
   }
 }

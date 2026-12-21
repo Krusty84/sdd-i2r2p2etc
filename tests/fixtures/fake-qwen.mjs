@@ -75,7 +75,9 @@ if (args[0] === "--version") {
 const scenario = JSON.parse(await read("scenario.json", "{}"));
 
 if (args[0] === "sandbox") {
-  const report = scenario.sandbox ?? {};
+  const report = scenario.sandbox ?? {
+    stdout: "Boundary: tools; backend: auto → landlock (partial, ABI 10)\nFilesystem: workspace-write; workspace: /ws\n"
+  };
   process.stdout.write(report.stdout ?? "Tool execution sandbox: none\nConfigure tools.executionSandbox in User or System settings.\n");
   // The confinement check runs only on request.
   if (args.includes("--verify")) process.stdout.write(report.verify ?? "PASS host-writable outside file denied\n");

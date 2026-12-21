@@ -9,10 +9,12 @@ import path from "node:path";
 import process from "node:process";
 
 import {
-  assertRunOk, classifyReply, parseJsonl, validateConfigSection
+  assertRunOk, classifyReply, parseJsonl, readModelCatalog, validateConfigSection
 } from "../cli-shared.mjs";
 import { AgentAdapter, AgentError, resolveExecutable } from "../contract.mjs";
 import { spawnProcess } from "../../orchestrator/transport/process.mjs";
+
+const MODEL_ID = /^\S+\/\S+$/u;
 
 /**
  * OpenCode adapter. Every turn is `opencode run --format json` reading the
@@ -70,10 +72,23 @@ export default class OpenCodeAdapter extends AgentAdapter {
       executable: "string",
       timeoutMs: "integer"
     }, "opencode");
-    if (this.config.model !== undefined && (!/^\S+\/\S+$/u.test(this.config.model))) {
+    if (this.config.model !== undefined && !MODEL_ID.test(this.config.model)) {
       throw new AgentError("IDEA2GO-AGENT-004",
         'opencode: model must use the format provider/model (or provider/model#variant).');
     }
+  }
+
+  async getModelOptions(cwd) {
+    return readModelCatalog(await this.#locate(), ["models"], cwd, async (lines, stdin, closed) => {
+      stdin.end();
+      const ids = new Set();
+      for await (const line of lines) {
+        const id = line.trim();
+        if (MODEL_ID.test(id)) ids.add(id);
+      }
+      if (await closed !== 0) return null;
+      return Array.from(ids, id => ({ id }));
+    });
   }
 
   async startSession(request) {

@@ -6,27 +6,10 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  assertNoFullAccess, assertRunOk, classifyReply, parseJsonl, validateConfigSection
+  assertNoFullAccess, assertRunOk, classifyReply, parseJsonl, readModelCatalog, validateConfigSection
 } from "../cli-shared.mjs";
 import { AgentAdapter, AgentError, resolveExecutable } from "../contract.mjs";
 import { spawnProcess } from "../../orchestrator/transport/process.mjs";
-
-// Documented reasoning-effort values of `model_reasoning_effort`
-// (https://learn.chatgpt.com/docs/config-file/config-reference).
-const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"];
-
-// Known ChatGPT-account models at the time of writing; used by the installer
-// prompt only. Any non-empty model string is accepted and validated by Codex.
-const MODEL_OPTIONS = [
-  { id: "gpt-6-astra", reasoningEfforts: REASONING_EFFORTS },
-  { id: "gpt-5.6-sol", reasoningEfforts: REASONING_EFFORTS },
-  { id: "gpt-5.6-terra", reasoningEfforts: REASONING_EFFORTS },
-  { id: "gpt-5.6-luna", reasoningEfforts: ["low", "medium", "high", "xhigh", "max"] },
-  { id: "gpt-5.5", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
-  { id: "gpt-5.4", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
-  { id: "gpt-5.4-mini", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
-  { id: "gpt-5.3-codex-spark", reasoningEfforts: ["low", "medium", "high", "xhigh"] }
-];
 
 /**
  * Codex CLI adapter. Every turn is `codex exec --json` with the
@@ -83,11 +66,6 @@ export default class CodexAdapter extends AgentAdapter {
       executable: "string",
       timeoutMs: "integer"
     }, "codex");
-    if (this.config.reasoningEffort !== undefined &&
-        !REASONING_EFFORTS.includes(this.config.reasoningEffort)) {
-      throw new AgentError("IDEA2GO-AGENT-004",
-        `codex: unsupported reasoning effort "${this.config.reasoningEffort}". Use one of: ${REASONING_EFFORTS.join(", ")}.`);
-    }
     if (this.config.sandbox !== undefined) {
       assertNoFullAccess(this.config.sandbox, "codex");
       throw new AgentError("IDEA2GO-AGENT-004",
@@ -95,8 +73,52 @@ export default class CodexAdapter extends AgentAdapter {
     }
   }
 
-  async getModelOptions() {
-    return MODEL_OPTIONS;
+  async getModelOptions(cwd) {
+    return readModelCatalog(await this.#locate(), ["app-server"], cwd, async (lines, stdin) => {
+      const replies = lines[Symbol.asyncIterator]();
+      const send = message => stdin.write(JSON.stringify(message) + "\n");
+      let id = 0;
+      async function request(method, params) {
+        send({ id: ++id, method, params });
+        while (true) {
+          const { value, done } = await replies.next();
+          if (done) throw new Error("Codex closed the catalog stream.");
+          const reply = JSON.parse(value);
+          if (reply.id !== id) continue; // Ignore notifications.
+          if (reply.error || !reply.result) throw new Error("Codex catalog request failed.");
+          return reply.result;
+        }
+      }
+
+      await request("initialize", { clientInfo: { name: "idea2go", version: "1" } });
+      send({ method: "initialized" });
+      const models = [];
+      const cursors = new Set();
+      let cursor = null;
+      do {
+        const page = await request("model/list", { cursor });
+        if (!Array.isArray(page.data)) return null;
+        for (const item of page.data) {
+          if (item.hidden || typeof item.model !== "string" || !item.model.trim()) continue;
+          const option = { id: item.model };
+          if (typeof item.displayName === "string") option.displayName = item.displayName;
+          if (typeof item.isDefault === "boolean") option.isDefault = item.isDefault;
+          if (Array.isArray(item.supportedReasoningEfforts)) {
+            option.reasoningEfforts = item.supportedReasoningEfforts
+              .map(entry => entry?.reasoningEffort)
+              .filter(effort => typeof effort === "string" && effort.trim());
+          }
+          if (typeof item.defaultReasoningEffort === "string") {
+            option.defaultReasoningEffort = item.defaultReasoningEffort;
+          }
+          models.push(option);
+        }
+        cursor = page.nextCursor;
+        if (cursor != null && (typeof cursor !== "string" || cursors.has(cursor))) return null;
+        cursors.add(cursor);
+      } while (cursor);
+      return models;
+    });
   }
 
   async startSession(request) {
@@ -132,7 +154,7 @@ export default class CodexAdapter extends AgentAdapter {
     const overrides = [`-c`, `approval_policy="never"`];
     if (this.config.model) overrides.push("-m", this.config.model);
     if (this.config.reasoningEffort) {
-      overrides.push("-c", `model_reasoning_effort="${this.config.reasoningEffort}"`);
+      overrides.push("-c", `model_reasoning_effort=${JSON.stringify(this.config.reasoningEffort)}`);
     }
 
     const args = session.nativeSessionId

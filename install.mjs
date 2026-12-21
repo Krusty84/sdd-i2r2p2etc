@@ -91,18 +91,47 @@ export function parseLocaleArgument(args) {
   return parseInstallerArguments(args).locale;
 }
 
-async function askChoice(ask, title, choices, invalidMessage) {
+async function askChoice(ask, title, choices, invalidMessage, first = 1) {
   while (true) {
     const list = choices
-      .map((choice, index) => `${index + 1}. ${choice}`)
+      .map((choice, index) => `${index + first}. ${choice}`)
       .join("\n");
     const answer = await ask(`${title}\n\n${list}\n\n> `);
-    const index = Number(answer.trim()) - 1;
-    if (Number.isInteger(index) && choices[index] !== undefined) {
-      return choices[index];
+    const number = Number(answer.trim());
+    if (answer.trim() && Number.isInteger(number) && choices[number - first] !== undefined) {
+      return number;
     }
     process.stdout.write(`${invalidMessage}\n`);
   }
+}
+
+async function askModel(ask, ui, adapter, capabilities, cwd) {
+  const models = await adapter.getModelOptions(cwd).catch(() => null) ?? [];
+  const labels = models.map(({ id, displayName, isDefault }) => {
+    const name = displayName && displayName !== id ? `${displayName} (${id})` : id;
+    return isDefault ? `${name} — ${ui.default}` : name;
+  });
+  const first = models.length ? 0 : 1;
+  const choice = await askChoice(ask, models.length ? ui.model : ui.unavailableModels,
+    [ui.settings, ...labels, ui.manual], ui.invalid, first);
+  if (choice === first) return null;
+  const option = models[choice - first - 1];
+  if (!option) {
+    let model;
+    do {
+      model = (await ask(ui.id)).trim();
+    } while (!model);
+    return { model };
+  }
+
+  const config = { model: option.id };
+  if (capabilities.reasoningEffort && option.reasoningEfforts?.length) {
+    const { reasoningEfforts, defaultReasoningEffort } = option;
+    const label = defaultReasoningEffort ? `${ui.default} (${defaultReasoningEffort})` : ui.default;
+    const effort = await askChoice(ask, ui.effort, [label, ...reasoningEfforts], ui.invalid, 0);
+    if (effort !== 0) config.reasoningEffort = reasoningEfforts[effort - 1];
+  }
+  return config;
 }
 
 async function askWebSearchPermission(ask, locale) {
@@ -179,20 +208,30 @@ async function completeInstallerSelections(selections) {
         "Select language / Выберите язык",
         ["English", "Русский"],
         "Enter 1 for English or 2 for Русский.",
-      ).then((choice) => (choice === "English" ? "en" : "ru")));
+      ).then((choice) => (choice === 1 ? "en" : "ru")));
     const ui = {
       en: {
         agent: "Select the AI agent",
         unavailable: "not detected — install it later and run `./idea2go doctor`",
         model: "Select model",
         effort: "Select reasoning effort",
+        unavailableModels: "Could not retrieve the model list.",
+        settings: "Use agent settings",
+        manual: "Enter a model ID manually",
+        id: "Model ID: ",
+        default: "Default",
         invalid: "Enter one of the listed numbers.",
       },
       ru: {
         agent: "Выберите AI-агента",
         unavailable: "не обнаружен — установите его позже и выполните `./idea2go doctor`",
         model: "Выберите модель",
-        effort: "Выберите уровень усилий",
+        effort: "Выберите уровень рассуждения",
+        unavailableModels: "Не удалось получить перечень моделей.",
+        settings: "Использовать настройки агента",
+        manual: "Ввести идентификатор вручную",
+        id: "Идентификатор модели: ",
+        default: "По умолчанию",
         invalid: "Введите один из указанных номеров.",
       },
     }[locale];
@@ -201,7 +240,7 @@ async function completeInstallerSelections(selections) {
       : " (installed agents are marked available)";
 
     const registry = await createRegistry({ adaptersRoot: path.join(import.meta.dir, "adapters") });
-    const detections = await registry.detectAll();
+    const detections = selections.agent === null ? await registry.detectAll() : [];
     const agentId =
       selections.agent ??
       (await askChoice(
@@ -210,25 +249,18 @@ async function completeInstallerSelections(selections) {
         detections.map(detection =>
           `${detection.id}${detection.available ? "" : ` — ${ui.unavailable}`}`),
         ui.invalid
-      ).then((choice) => choice.split(" — ")[0]));
+      ).then((choice) => detections[choice - 1].id));
 
-    // Ask only for the parameters the selected agent actually supports
-    // (getModelOptions); missing selections are prompted one by one.
-    let model = selections.model;
-    let reasoningEffort = selections.reasoningEffort;
-    const options = await registry.get(agentId).getModelOptions();
-    if (options?.length) {
-      if (model === null) {
-        model = await askChoice(ask, ui.model, options.map((option) => option.id), ui.invalid);
-      }
-      const option = options.find((item) => item.id === model) ?? options[0];
-      if (reasoningEffort === null) {
-        reasoningEffort = await askChoice(ask, ui.effort, option.reasoningEfforts, ui.invalid);
+    let agentConfig = installation.agentConfig;
+    if (!agentConfig) {
+      const adapter = registry.get(agentId);
+      const capabilities = await adapter.getCapabilities();
+      if (capabilities.modelSelection) {
+        agentConfig = await askModel(ask, ui, adapter, capabilities, path.resolve(selections.target ?? "."));
       }
     }
-    const agentConfig = model !== null || reasoningEffort !== null
-      ? { ...(model !== null ? { model } : {}), ...(reasoningEffort !== null ? { reasoningEffort } : {}) }
-      : null;
+    const model = agentConfig?.model ?? null;
+    const reasoningEffort = agentConfig?.reasoningEffort ?? null;
 
     const webSearch = selections.webSearch ?? (await askWebSearchPermission(ask, locale));
     const completed = {

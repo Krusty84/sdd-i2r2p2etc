@@ -49,6 +49,52 @@ export async function readJson(filePath) {
   return JSON.parse(await readFile(filePath, "utf8"));
 }
 
+// A two-page stdio server. Reject out-of-order requests and unexpected cursors.
+export async function fakeCodexCatalog(bin) {
+  const executable = path.join(bin, "codex");
+  await writeFile(executable, `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+if (process.argv[2] === "--version") {
+  console.log("codex-cli test");
+  process.exit(0);
+}
+if (process.argv[2] !== "app-server") process.exit(1);
+writeFileSync(import.meta.path + ".pid", String(process.pid));
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+async function receive(method) {
+  const rpc = JSON.parse((await lines.next()).value);
+  if (rpc.method !== method) process.exit(1);
+  return rpc;
+}
+const init = await receive("initialize");
+if (!init.params.clientInfo.name) process.exit(1);
+console.log(JSON.stringify({ id: init.id, result: {} }));
+if ((await receive("initialized")).id !== undefined) process.exit(1);
+const first = await receive("model/list");
+if (first.params.cursor != null) process.exit(1);
+console.log(JSON.stringify({ method: "notice" }));
+console.log(JSON.stringify({ id: first.id, result: {
+  data: [
+    { model: "secret", hidden: true },
+    { id: "internal", model: "test-orbit", displayName: "Orbit", isDefault: true,
+      supportedReasoningEfforts: [{ reasoningEffort: "swift" }, { reasoningEffort: "deep" }],
+      defaultReasoningEffort: "swift" }
+  ], nextCursor: "page-two"
+} }));
+const second = await receive("model/list");
+if (second.params.cursor !== "page-two") process.exit(1);
+console.log(JSON.stringify({ id: second.id, result: {
+  data: [
+    { model: "test-wave", supportedReasoningEfforts: [{ reasoningEffort: "ocean" }] },
+    { model: "test-plain" }
+  ], nextCursor: null
+} }));
+await lines.next();
+`, { mode: 0o755 });
+  return executable;
+}
+
 // A fake Qwen Code CLI (fixtures/fake-qwen.mjs) with its own state directory.
 // The caller removes `root` when the test ends.
 export async function createFakeQwen() {

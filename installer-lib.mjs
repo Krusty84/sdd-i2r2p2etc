@@ -138,7 +138,7 @@ export async function preflightInstallation(
 
 /**
  * Validates selections for the installer and `idea2go init`. Agent parameters
- * are validated by the agent's own adapter (getModelOptions, validateConfig),
+ * are validated by the agent's own adapter (validateConfig),
  * never by generic installer code.
  */
 export async function validateInstallationSelections({

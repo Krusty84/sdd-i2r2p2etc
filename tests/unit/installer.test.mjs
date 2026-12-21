@@ -192,7 +192,7 @@ test("rejects unsupported agent selections before writing", async () => {
       targetRoot: root,
       locale: "en",
       agentId: "codex",
-      agentConfig: { reasoningEffort: "instant" },
+      agentConfig: { reasoningEffort: 1 },
       webSearch: true
     }),
     error => error.code === "IDEA2GO-AGENT-004"

@@ -26,6 +26,7 @@ in [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 
 ### Codex CLI (verified on 0.172.0; openai/codex sources, developers.openai.com/codex docs)
 
+- The installer starts `codex app-server` over stdio, sends `initialize` and `initialized`, then follows `model/list` pages via `nextCursor`. It skips hidden entries and uses `model` for the CLI. Each entry supplies its own optional reasoning levels and defaults.
 - Turn: `codex exec --json --skip-git-repo-check -C <workspace> -s workspace-write -c approval_policy="never" [-m M] [-c model_reasoning_effort="E"] -` (message on stdin).
 - JSONL events: `thread.started` (`thread_id`), `turn.started`, `item.started|updated|completed` (`item.type`: `agent_message` holds the final text, `command_execution`, `reasoning`, `file_change`, …), `turn.completed` (`usage`), `turn.failed` (`error`), `error` (`message`).
 - Resume: `codex exec resume <thread-id> -`; the id is the `thread_id` from `thread.started`.
@@ -35,6 +36,7 @@ in [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 
 ### OpenCode (verified on v2.0.32; sst/opencode sources)
 
+- The installer runs `opencode models` in the target project and keeps unique `provider/model` IDs in output order. OpenCode has no reasoning effort prompt.
 - Turn: `opencode run --format json [--session <id>] [--model provider/model]`; the message goes through stdin (`run` reads non-TTY stdin and merges it with arguments).
 - JSONL: every line carries `sessionID`; types are `step_start`, `text` (`part.text`), `tool_use`, `step_finish`, `error`. There is no final summary object.
 - `--session <id>` continues a session; an unknown id silently creates a new session with that id — therefore the adapter's `resumeSession` first verifies the id through `opencode session list --format json`.
@@ -74,7 +76,7 @@ in [HOW_TO_ADD_A_NEW_AGENT.md](HOW_TO_ADD_A_NEW_AGENT.md).
 - The CLI starts again inside the sandbox. A signal to the first process leaves the sandboxed agent alive (measured: 66 s after a cancel). `launcher.mjs` starts the CLI in its own process group and signals the group.
 - Verified with the adapter and the CLI on macOS: detection, a turn, native resume, a question, an edit inside the workspace, a refused write outside the workspace, `web_fetch` with the policy on, a refused `web_fetch` call with the policy off (also on a resumed session, where the model can still try the tool), and a timeout that stops the sandboxed agent (8.2 s).
 - Verified on Linux (Debian 12 arm64, a container, no credentials): detection, all adapter flags in `--help`, the `qwen sandbox --verify` report, the refusal without a sandbox, the sandbox gate with Landlock, the authentication failure (`No auth type is selected` → `IDEA2GO-AGENT-003`), and the process-group stop of `launcher.mjs`. No model turn ran on Linux.
-- `getModelOptions()` returns `null`: the model catalog depends on the provider account of the user. Set `model` in `.agents/config.json`.
+- `getModelOptions()` returns `null`. The installer offers manual model entry or agent settings. It never parses the interactive `/model` menu.
 - Not verified at runtime: a model turn on Linux, and versions other than 0.30.3. The adapter verifies the effective posture of each turn and stops the turn when it differs.
 
 ## Behavior when a capability is missing

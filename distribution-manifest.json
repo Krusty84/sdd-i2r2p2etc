@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "adapters/cli-shared.mjs",
-      "sha256": "76ff7012895bc2626002fcb06388af9e0086362412bc521265a8661f76a2de94"
+      "sha256": "24feba9ba3818c7deec56bdb452ca044e2ee0c64014a68b5755b8777d053e5e3"
     },
     {
       "path": "adapters/codex/adapter.mjs",
-      "sha256": "ccc3192212626a9e5a010048c1ce398eed94f0eba91731b21e64878ece2aa4d6"
+      "sha256": "00ceb2aaacebc141917c672cd9480589066d9e6c5cb17df6c67eebf711297acf"
     },
     {
       "path": "adapters/codex/manifest.json",
@@ -14,7 +14,7 @@
     },
     {
       "path": "adapters/contract.mjs",
-      "sha256": "54e188f88a5a10cbfecd4a2a95f09fdc92e10a93ddcad963aa37553811ef10fe"
+      "sha256": "a7befc8d6f21dd9864ee10180b988b671ca1b87155c105ea324f166f908a8ba3"
     },
     {
       "path": "adapters/deepseek-harness/adapter.mjs",
@@ -38,7 +38,7 @@
     },
     {
       "path": "adapters/opencode/adapter.mjs",
-      "sha256": "cbd8c6e4f667d132f84d780bbdd6e048ed8d1b7a8a0139860523520d4d8d7104"
+      "sha256": "acae5d674cf35d57592f9ba2eda56af1c578550163a160a4080390b7faf219de"
     },
     {
       "path": "adapters/opencode/manifest.json",
@@ -46,7 +46,7 @@
     },
     {
       "path": "adapters/qwen-code/README.md",
-      "sha256": "8d455eb46dec339c9593a7fc4774ed4b86c21a4231545d336790657461c41937"
+      "sha256": "93017773a635c875f0acdd15c0f90370846577544d18d902a2a90479d8d8972e"
     },
     {
       "path": "adapters/qwen-code/adapter.mjs",
@@ -162,11 +162,11 @@
     },
     {
       "path": "docs/AGENT_ADAPTER_CONTRACT.md",
-      "sha256": "df6bad5b732da0fdf05e4f8cfb7f513f72183812373fbcc30e386e248561af51"
+      "sha256": "68e0195f7fa179486f7227a1f5763e5ed16aea9486cbcee2bf13a836ddfaa2c6"
     },
     {
       "path": "docs/AGENT_COMPATIBILITY.md",
-      "sha256": "20c6cf8f52594897da279758e055786ebc950d9cc71bb81c941e3d9e1ab10cc4"
+      "sha256": "40e5a57fbe58f3e0a2f29782d80269e70edefe340c30f769d87d2b48520735d4"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -174,7 +174,7 @@
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_AGENT.md",
-      "sha256": "957232c8745915bfbf0bd6ecfd9dfca17f5efe68b931b13d945cb880a58ef1a7"
+      "sha256": "ec77d67a9e17528c92ccf54e9acc28ab0b8e9f4c60bd68bd988f4f05f4f32d38"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_STAGE.md",
@@ -238,7 +238,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "4823c333238c7aef45bc67cd10da81f8da9368489bda7bec18d4b82e967eba5a"
+      "sha256": "dcd1d318c94143cf05ded7465bd8f8de83d9624cbaa2e01d1a4a27ce2fade09e"
     },
     {
       "path": "install.sh",
@@ -246,7 +246,7 @@
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "b63a60b1c33b9f304b1f3c5bff43b5ed5a46b3b547a8adb072453de10d3c32cb"
+      "sha256": "6ea76022a918464b82b8ac92048bc435ec54280b77aa3f2af0918050c918f7bd"
     },
     {
       "path": "locales/en/instructions/idea.md",
@@ -366,15 +366,15 @@
     },
     {
       "path": "tests/contract/adapter-contract.test.mjs",
-      "sha256": "998d8be0e369fbf7afe77e3b3dfdc8cf1b3434fd09bdf2014a54d9552645531e"
+      "sha256": "4c7ab694b6d12f892c61ccd2e3962bc90e68e47e7e11dce4c762d6e0c6b9d9a9"
     },
     {
       "path": "tests/contract/qwen-code-adapter.test.mjs",
-      "sha256": "0bc19a12aac869e471759715d41b8a1725438f6330a6c3dacdd8f570c85f8fac"
+      "sha256": "fbf9234448f37af4cb0792bbc7b1eb26fd67879525a99a082c28ef6326c0e1b5"
     },
     {
       "path": "tests/fixtures/fake-qwen.mjs",
-      "sha256": "914b78b49e61ecb481c462c1aab0ab626a7dde173a5fa31a138727e92085277b"
+      "sha256": "ce33f9620b4a761cdc68a771610d1927c8dff4be0cec19ab862b7fa156427cae"
     },
     {
       "path": "tests/fixtures/sessions-worker.mjs",
@@ -382,7 +382,7 @@
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "471482f9f49a3737ac89f6cd33b2a27ee2dba0e8a531a801542abcbdd857f29c"
+      "sha256": "6fe86748fe343ccdb6218543dd9e77a05ce9a2d513937ce548fbe2fb0f378bc1"
     },
     {
       "path": "tests/integration/concurrent-sessions.test.mjs",
@@ -406,7 +406,7 @@
     },
     {
       "path": "tests/integration/qwen-code-agent.test.mjs",
-      "sha256": "a873f7d69a879d585ddca75f2bedf0609e108cf8952815f3db2c08c1ab0af50a"
+      "sha256": "8b9ce3daa782de822d5202a6631ca7a5fd2c5f7ed4dd546c7b1b36597e486007"
     },
     {
       "path": "tests/integration/workspace-isolation.test.mjs",
@@ -430,15 +430,15 @@
     },
     {
       "path": "tests/unit/install-script.test.mjs",
-      "sha256": "9ada2b820da509596e5b79d39e1a05cde06d18fec540f20e5356b8f00206d95f"
+      "sha256": "e74404517b683b0848dda7ace3f6e1485b9eab6fe9fe0511966e6b6e71143363"
     },
     {
       "path": "tests/unit/installation-transaction.test.mjs",
-      "sha256": "a96c9a512734a254d32e7dc345e9044d0ce92b44535b9ffbff70d743370cbfa0"
+      "sha256": "89667970eea708cb559fadc7fc195aba3a6c77469df8be901c0c39468dbd40ad"
     },
     {
       "path": "tests/unit/installer.test.mjs",
-      "sha256": "50ba9b72603edadef4c70dda2ae59a9bd1d3ec3e8ff93b69cc93a21261aa38b7"
+      "sha256": "fab5f8325333f616b2fe63b5302c7a7b9cebaa235fb14f25d72801ed37ee518c"
     },
     {
       "path": "tests/unit/secure-fs.test.mjs",

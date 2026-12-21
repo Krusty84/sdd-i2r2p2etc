@@ -147,10 +147,9 @@ test("the installed launcher quotes absolute paths and approves without PATH fro
   await fs.mkdir(home);
   execFileSync(bun, [path.join(SOURCE_ROOT, "install.mjs"), "--target", alias,
     "--locale", "en", "--agent", "mock", "--web-search", "false"],
-  { cwd: base, env: { ...process.env, PATH: "/nonexistent", HOME: home } });
-  // Idea2Go never writes into HOME. Bun itself keeps its transpiler cache in
-  // ~/Library/Caches/bun; that runtime cache is the only permitted content.
-  assert.deepEqual((await fs.readdir(home)).filter(name => name !== "Library"), []);
+  { cwd: base, env: { ...process.env, PATH: "/nonexistent", HOME: home, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } });
+  // Disable Bun's own cache so any write to HOME comes from the installer.
+  assert.deepEqual(await fs.readdir(home), []);
   await writeArtifact(root, "IDEA.md", VALID_IDEA_EN);
 
   const launcherScript = await fs.readFile(path.join(root, "idea2go"), "utf8");

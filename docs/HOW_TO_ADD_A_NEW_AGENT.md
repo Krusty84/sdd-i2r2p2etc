@@ -172,6 +172,9 @@ consequences:
   `resumeSession` may simply throw.
 - `modelSelection: false` → the installer asks no model for this agent
   (return `null` from `getModelOptions()`).
+- With `modelSelection: true`, implement `getModelOptions(cwd)` using the
+  agent's non-interactive interface. Return the [live model catalog](AGENT_ADAPTER_CONTRACT.md#installer-model-catalog)
+  or inherit the default `null` for manual entry and agent settings.
 - `toolRestrictions: true` → the adapter must apply least privilege (for
   example, deny shell) when the CLI allows it.
 

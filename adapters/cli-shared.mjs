@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { spawn } from "node:child_process";
+import process from "node:process";
+import { createInterface } from "node:readline";
+
 import { AgentError } from "./contract.mjs";
 
 /**
@@ -10,6 +14,48 @@ import { AgentError } from "./contract.mjs";
  * specific agent: adapters remain the only place that turns these generic
  * primitives into concrete command lines.
  */
+
+// Catalog commands may be interactive over stdio (unlike a single turn).
+// Bound the entire exchange and stop CLI wrappers and their children together.
+export async function readModelCatalog(executable, args, cwd, read) {
+  if (!executable) return null;
+  const child = spawn(executable, args, { cwd, detached: true, stdio: ["pipe", "pipe", "ignore"] });
+  const closed = new Promise(resolve => {
+    child.once("error", () => resolve(null));
+    child.once("close", resolve);
+  });
+  const stop = () => {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The process group may already have exited.
+    }
+  };
+  if (!child.pid) return null;
+  // A detached group does not receive the installer's terminal signals.
+  let interrupted;
+  const interrupt = signal => {
+    interrupted = signal;
+    stop();
+  };
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"].filter(signal => !process.listenerCount(signal));
+  for (const signal of signals) process.on(signal, interrupt);
+  const timer = setTimeout(stop, 10000);
+  child.stdin.on("error", stop);
+  const lines = createInterface({ input: child.stdout });
+  try {
+    return await read(lines, child.stdin, closed);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    lines.close();
+    stop();
+    await closed;
+    for (const signal of signals) process.off(signal, interrupt);
+    if (interrupted) process.kill(process.pid, interrupted);
+  }
+}
 
 // Maps a finished transport run to an exception for the common failure modes.
 export function assertRunOk(run, { agent, allowExit }) {

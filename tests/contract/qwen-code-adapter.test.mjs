@@ -379,6 +379,7 @@ test("QWEN-TST-010: a turn runs only inside the filesystem sandbox", async () =>
     const before = (await fx.calls()).length;
     const refused = promise => failure(promise, "IDEA2GO-SECURITY-001",
       /filesystem sandbox that allows writes only to the workspace[\s\S]*tools\.executionSandbox/u);
+    await fx.scenario({ sandbox: {} });
     await refused(turn(instance, fx));
     assert.equal((await fx.calls()).length, before, "no turn starts without a sandbox");
     const landlock = "Boundary: tools; backend: auto → landlock (partial, ABI 10)\nFilesystem: workspace-write; workspace: /ws\n" +
@@ -551,7 +552,7 @@ test("QWEN-TST-014: the adapter complies with Agent Adapter Contract v1", async 
   });
   assert.deepEqual(Object.keys(await instance.getCapabilities()).sort(), ["headless", "structuredOutput",
     "streaming", "sessionResume", "modelSelection", "reasoningEffort", "toolRestrictions", "internetSearch", "attachments"].sort());
-  assert.equal(await instance.getModelOptions(), null, "the installer asks no model: the catalog belongs to the provider of the user");
+  assert.equal(await instance.getModelOptions(), null, "Qwen Code offers manual model entry without a catalog");
   const started = await instance.startSession(request(fx));
   assert.deepEqual(Object.keys(started).sort(), ["nativeSessionId", "sessionId"]);
   await assertAgentResult(await instance.sendMessage(started, request(fx), { message: MESSAGE, timeoutMs: 30000 }));
