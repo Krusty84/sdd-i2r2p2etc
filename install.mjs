@@ -240,7 +240,9 @@ async function completeInstallerSelections(selections) {
       : " (installed agents are marked available)";
 
     const registry = await createRegistry({ adaptersRoot: path.join(import.meta.dir, "adapters") });
-    const detections = selections.agent === null ? await registry.detectAll() : [];
+    const detections = selections.agent === null
+      ? (await registry.detectAll()).filter(detection => detection.id !== "mock")
+      : [];
     const agentId =
       selections.agent ??
       (await askChoice(

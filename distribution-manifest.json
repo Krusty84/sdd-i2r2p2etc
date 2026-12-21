@@ -238,7 +238,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "dcd1d318c94143cf05ded7465bd8f8de83d9624cbaa2e01d1a4a27ce2fade09e"
+      "sha256": "743fab2c99a966e0dd6ec4ae00650941577bf77d162d70dd37fad72d30c943c2"
     },
     {
       "path": "install.sh",
@@ -430,7 +430,7 @@
     },
     {
       "path": "tests/unit/install-script.test.mjs",
-      "sha256": "e74404517b683b0848dda7ace3f6e1485b9eab6fe9fe0511966e6b6e71143363"
+      "sha256": "9d159eef72d98a91c919cd8b855a5864156e484c5e890bdaf28ef64ea2d6b1aa"
     },
     {
       "path": "tests/unit/installation-transaction.test.mjs",

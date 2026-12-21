@@ -127,9 +127,9 @@ const COMPLETE_SELECTION_ARGS = [
 
 for (const targetCase of TARGET_CASES) {
   for (const selection of [
-    { name: "non-interactive", args: COMPLETE_SELECTION_ARGS, input: "" },
-    { name: "one interactive setting", args: ["--locale", "en", "--agent", "mock"], input: "n\n" },
-    { name: "all interactive settings", args: [], input: "1\n3\nn\n" }
+    { name: "non-interactive", args: COMPLETE_SELECTION_ARGS, input: "", agent: "mock" },
+    { name: "one interactive setting", args: ["--locale", "en", "--agent", "mock"], input: "n\n", agent: "mock" },
+    { name: "all interactive settings", args: [], input: "1\n2\nn\n", agent: "deepseek-harness" }
   ]) {
     test(`preserves ${targetCase.name} target with ${selection.name}`, async () => {
       const fixture = await targetEnvironment(targetCase.directory);
@@ -160,14 +160,14 @@ for (const targetCase of TARGET_CASES) {
         {
           locale: "en",
           webSearch: { idea: false, requirements: false, tasks: false },
-          activeAgent: "mock",
-          agents: { mock: {} }
+          activeAgent: selection.agent,
+          agents: { [selection.agent]: {} }
         }
       );
     });
   }
 
-  for (const input of ["", "1\n", "1\n3\n"]) {
+  for (const input of ["", "1\n", "1\n2\n"]) {
     test(`EOF after ${input.split("\n").length - 1} answers leaves ${targetCase.name} target untouched`, async () => {
       const fixture = await targetEnvironment(targetCase.directory);
       const { cwd, target } = fixture;
@@ -419,6 +419,24 @@ test("the shell installer forwards command-line selections and installs into --t
 });
 
 for (const [locale, languageChoice] of [["en", 1], ["ru", 2]]) {
+  test(`agent menu excludes mock and preserves numbered selection (${locale})`, async () => {
+    const { root, bin } = await environment();
+    const result = await runBunInstaller({
+      cwd: root, env: { PATH: bin, HOME: root },
+      args: ["--locale", locale], input: "3\n1\nn\n"
+    });
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(
+      [...result.stdout.matchAll(/^(\d+\. [a-z-]+)(?: —.*)?$/gmu)].map(match => match[1]),
+      ["1. codex", "2. deepseek-harness", "3. opencode", "4. qwen-code", "5. zcode"]
+    );
+    const settings = JSON.parse(await readFile(path.join(root, ".agents", "config.json"), "utf8"));
+    assert.equal(settings.locale, locale);
+    assert.equal(settings.activeAgent, "opencode");
+    assert.deepEqual(settings.agents, { opencode: {} });
+  });
+
   for (const mode of ["non-interactive", "interactive", "model argument", "effort argument"]) {
     test(`installs Codex in ${mode} mode (${locale})`, async () => {
       const { root, bin } = await environment();
@@ -685,7 +703,7 @@ test("Y is the default Internet-search answer in English", async () => {
     cwd: root,
     env: { PATH: `${bin}:/usr/bin:/bin` },
     args: ["--locale", "en"],
-    input: "3\n\n"
+    input: "2\n\n"
   });
 
   assert.equal(result.code, 0, result.stderr);
