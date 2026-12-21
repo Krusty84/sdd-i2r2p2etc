@@ -106,8 +106,8 @@ function parseCommand(command, rest) {
     case "status":
     case "validate":
     case "approve": {
-      if (rest.some(argument => argument.startsWith("--"))) {
-        throw new UsageError(`${command} takes no options.`);
+      if (rest.length > 0) {
+        throw new UsageError(`${command} takes no arguments.`);
       }
       return { command };
     }

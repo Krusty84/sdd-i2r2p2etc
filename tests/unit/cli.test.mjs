@@ -64,10 +64,18 @@ test("the commands without a stage keep their arguments", () => {
   assert.deepEqual(parseArguments(["doctor", "--json", "true"]), { command: "doctor", json: true });
 });
 
+for (const command of ["approve", "status", "validate"]) {
+  test(`${command} rejects extra arguments`, () => {
+    for (const args of [["requirements"], ["anything"], ["--agent", "codex"]]) {
+      assert.throws(() => parseArguments([command, ...args]), error =>
+        usage(error) && error.code === "IDEA2GO-CLI-001" && error.message === `${command} takes no arguments.`);
+    }
+  });
+}
+
 test("the commands without a stage keep their rejections", () => {
   assert.throws(() => parseArguments([]), error => usage(error) && /Usage: idea2go \[<stage>\] <command>/u.test(error.message));
   assert.throws(() => parseArguments(["bogus"]), error => usage(error) && /Unknown command: bogus/u.test(error.message));
-  assert.throws(() => parseArguments(["approve", "--agent", "mock"]), error => usage(error) && /approve takes no options/u.test(error.message));
   assert.throws(() => parseArguments(["reject", "idea", "tasks"]), usage);
   assert.throws(() => parseArguments(["reject", "--message", "x"]), usage);
 });

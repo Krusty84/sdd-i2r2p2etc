@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { onTestFinished, test } from "bun:test";
@@ -174,6 +174,31 @@ test("a command without a stage decides on the current stage", async () => {
 
   const result = await decide(projectRoot, { action: plain.command });
   assert.match(result.message, /Stage 'requirements' approved/u);
+});
+
+test("the installed CLI rejects extra arguments without approving a valid idea draft", async () => {
+  const { projectRoot } = await fixture();
+  await writeArtifact(projectRoot, "IDEA.md", VALID_IDEA_EN);
+  const run = argv => spawnSync(path.join(projectRoot, "idea2go"), argv,
+    { cwd: projectRoot, encoding: "utf8" });
+  const snapshot = () => Promise.all([
+    readFile(path.join(projectRoot, ".agents", "STATUS.json")),
+    readFile(path.join(projectRoot, ".agents", "TRACE.json")),
+    readdir(path.join(projectRoot, "docs")),
+    readFile(path.join(projectRoot, "docs", "IDEA.md"))
+  ]);
+  const before = await snapshot();
+
+  for (const argv of [
+    ["approve", "requirements"], ["approve", "anything"], ["approve", "--agent", "codex"],
+    ["status", "anything"], ["validate", "anything"]
+  ]) {
+    const result = run(argv);
+    assert.equal(result.status, 2, argv.join(" "));
+    assert.match(result.stderr, /IDEA2GO-CLI-001/u);
+    assert.deepEqual(await snapshot(), before);
+  }
+  assert.match(run(["approve"]).stdout, /^Stage 'idea' approved\./u);
 });
 
 test("the installed CLI binds a named command to the stage and shows the syntax", async () => {

@@ -74,7 +74,7 @@
     },
     {
       "path": "cli/args.mjs",
-      "sha256": "6e1c1245b89224b5ca5f361b2bee4077f5130fb9d5eaa60043e24b7c885a950c"
+      "sha256": "73db8e170f0bd9668ff46b61be4e4ce68b6867e2462c71e19b8c8da19023b398"
     },
     {
       "path": "cli/idea2go.mjs",
@@ -394,7 +394,7 @@
     },
     {
       "path": "tests/integration/explicit-stage.test.mjs",
-      "sha256": "739787e6b044809b5da57bd30683c743da9d9163df36c0b6cbfcabe5ef592fa1"
+      "sha256": "5cb0fd9f764808d255b141436bf8ed8785508f402f7fa1951235c88e60dad042"
     },
     {
       "path": "tests/integration/history-persistence.test.mjs",
@@ -418,7 +418,7 @@
     },
     {
       "path": "tests/unit/cli.test.mjs",
-      "sha256": "a3235e6d29ae61afeaa17ed2bc2cd23a986ed968af81b3969850c06883ef7579"
+      "sha256": "7600a88e9a398d47532ac1bb000075458b72c3d13fcf0d07c2682d2d6fb430fe"
     },
     {
       "path": "tests/unit/controller.test.mjs",
