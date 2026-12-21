@@ -14,5 +14,8 @@
     "test:unit": "bun test tests/unit",
     "test:contract": "bun test tests/contract",
     "test:integration": "bun test tests/integration"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4"
   }
 }

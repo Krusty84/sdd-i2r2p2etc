@@ -102,7 +102,7 @@
     },
     {
       "path": "core/export/implementation.mjs",
-      "sha256": "785c3552d76a03241ce418d099c0394687a9332cacc3e1be556320c14b629869"
+      "sha256": "dca376fb34d13aa55d50c66c9a83d99f815316e8a17a1e18fe02d28fb30efb21"
     },
     {
       "path": "core/export/markers.mjs",
@@ -114,11 +114,11 @@
     },
     {
       "path": "core/export/report-client.mjs",
-      "sha256": "7bd3dcca33628c04d3e591d35c3a936462134a0112603cb0cab7598f2b20ca7c"
+      "sha256": "1240c7f755dc9f2bf7844148041d13318c51a6685edce7532a913dd421899f46"
     },
     {
       "path": "core/export/report-styles.mjs",
-      "sha256": "c9609082f1eefec9d9cc19993d9f76ed6b4b4edd65031989c347cd1751b80ebf"
+      "sha256": "5dbd5a913b6a98fbce025fa4e26affaf7907f234879ac9a534987d64a18520a0"
     },
     {
       "path": "core/export/report.mjs",
@@ -366,7 +366,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "42cb4ee224ecd38c4209fd0f0a93d431e7ea7a4c4dfb72790d73cd46e175adda"
+      "sha256": "56d82db7e1fabd6dfef88f3de38a850f65eaf4f5d8630c17923a7cc90494df6f"
     },
     {
       "path": "schemas/agent/capabilities.schema.json",
@@ -446,7 +446,7 @@
     },
     {
       "path": "tests/integration/export.test.mjs",
-      "sha256": "104f042d073478914f5f9028955de53dc45cc648d3289bf4a0d3a397838bfa35"
+      "sha256": "05f564b942c97448f90a5372d34d687caf24ff84f26cd0ff8f925fbad30dfed2"
     },
     {
       "path": "tests/integration/history-persistence.test.mjs",
@@ -463,6 +463,10 @@
     {
       "path": "tests/integration/workspace-isolation.test.mjs",
       "sha256": "62391bdeb5db59f63b8d0a674a2aab2fc36abb97160bd9019933c6b4b8050094"
+    },
+    {
+      "path": "tests/report-dom.mjs",
+      "sha256": "80e7a3a2a7ddbee4de4b8bb2b5621ac34d0b354372e802630dd1750ff40a295f"
     },
     {
       "path": "tests/unit/artifact-fill.test.mjs",
@@ -495,6 +499,10 @@
     {
       "path": "tests/unit/markers.test.mjs",
       "sha256": "aaa1e15b096e577dde65ba51fea90c8f358b34c8d4058efd914d9038e5345c59"
+    },
+    {
+      "path": "tests/unit/report.test.mjs",
+      "sha256": "18ee1a309ef05aac52c3efb4f7d63aae3f351bc19404d1a7b3bb6a0dcf938dec"
     },
     {
       "path": "tests/unit/secure-fs.test.mjs",

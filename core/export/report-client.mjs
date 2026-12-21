@@ -36,7 +36,11 @@ export function reportClient() {
   const rows = data.graph.flatMap(e => e.requirements.flatMap(r => r.tasks.map(t => ({ e: e.expectation, r: r.requirement, t }))));
   const fileMap = new Map(entities.t.flatMap(t => ["c", "v"].flatMap(k => sites(t.id, k))).map(s => [s.id, s]));
   const get = id => map.get(id) ?? fileMap.get(id);
-  const matches = (row, id) => Object.values(row).includes(id) || ["c", "v"].some(k => sites(row.t, k).some(s => s.id === id));
+  const matches = (row, id) => {
+    const selected = fileMap.get(id);
+    if (!selected) return Object.values(row).includes(id);
+    return ["c", "v"].some(kind => sites(row.t, kind).some(site => site.path === selected.path));
+  };
   const status = id => !checked ? tr("— Not checked", "— Не проверено")
     : sites(id, "c").length && sites(id, "v").length ? tr("✓ Both links", "✓ Обе связи")
     : !sites(id, "c").length && !sites(id, "v").length ? tr("⚠ No links", "⚠ Нет связей")
@@ -121,12 +125,19 @@ export function reportClient() {
     node.append(head, body);
     return node;
   }
+  function formatCoverage(counts) {
+    if (!counts || counts.total === 0) return "—";
+    const { both, total } = counts;
+    const percent = Math.floor(both * 1000 / total) / 10;
+    const value = percent.toLocaleString(ru ? "ru-RU" : "en-US", { maximumFractionDigits: 1 });
+    return `${value}% (${both}/${total})`;
+  }
   function overview() {
     const node = el("div", undefined, "overview");
     const stats = el("div", undefined, "summary card");
     const counts = data.implementation.counts;
     for (const [text, value, gap] of [
-      [tr("Complete links", "Полные связи"), counts ? `${Math.round(counts.both / counts.total * 100)}% (${counts.both}/${counts.total})` : "—"],
+      [tr("Complete links", "Полные связи"), formatCoverage(counts)],
       [kinds.c, counts ? `${counts.code}/${counts.total}` : "—"], [kinds.v, counts ? `${counts.tests}/${counts.total}` : "—"],
       [tr("Tasks with gaps", "Задачи с пробелами"), counts?.gaps ?? "—", true]
     ]) {
@@ -190,8 +201,7 @@ export function reportClient() {
     let siteIndex = 0;
     if (checked) for (const kind of ["c", "v"]) {
       for (const id of unique(list.map(row => row.t))) {
-        const values = sites(id, kind).filter(site => !fileMap.has(focus) || site.id === focus);
-        if (fileMap.has(focus) && !values.length) continue;
+        const values = sites(id, kind);
         if (!values.length) values.push({ id: `missing:${kind}:${id}`, kind, title: `${kinds[kind]}: ${tr("No link", "Нет связи")}`, missing: true });
         for (const value of values) {
           if (!positions.has(value.id)) positions.set(value.id, { x: 950, y: 55 + siteIndex++ * 75, value });
@@ -253,7 +263,7 @@ export function reportClient() {
     pair.hidden = mode !== "matrix"; level.hidden = mode !== "diagnostics";
     svgDownload.hidden = mode !== "graph"; csv.disabled = !visible.length;
     $("focusbar").replaceChildren();
-    if (focus) $("focusbar").append(el("span", `${tr("Selected branch", "Выбранная ветвь")}: ${get(focus)?.title ?? focus} `),
+    if (focus) $("focusbar").append(el("span", `${tr("Selected branch", "Выбранная ветвь")}: ${get(focus)?.path ?? get(focus)?.title ?? focus} `),
       button(tr("Full graph / clear selection", "Полный граф / снять выбор"), () => { focus = ""; render(); }));
     graphElement = null;
     $("pane").replaceChildren(mode === "overview" ? overview() : mode === "diagnostics" ? diagnostics()
@@ -287,7 +297,7 @@ export function reportClient() {
     for (const [field, label] of Object.entries(fields)) if (value[field]) {
       $("side").append(el("h3", label), el("p", Array.isArray(value[field]) ? value[field].join("\n") : value[field]));
     }
-    const related = rows.filter(row => value.path ? ["c", "v"].some(k => sites(row.t, k).some(s => s.path === value.path)) : matches(row, id));
+    const related = rows.filter(row => matches(row, id));
     $("side").append(el("h3", tr("Related elements", "Связанные элементы")));
     const ids = unique(related.flatMap(row => [...Object.values(row), ...["c", "v"].flatMap(k => sites(row.t, k).map(s => s.id))]));
     ids.filter(other => other !== id).forEach(other => $("side").append(item(other)));

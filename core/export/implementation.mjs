@@ -10,7 +10,8 @@ import path from "node:path";
 import { languageFor, parseMarkers } from "./markers.mjs";
 
 const SKIP = new Set([
-  ".agents", ".git", "node_modules", "vendor", ".venv", "dist", "build", ".build", "target", "coverage"
+  ".agents", ".git", "node_modules", "vendor", ".venv", "dist", "build", ".build", "target", "coverage",
+  "examples", "samples", "docs"
 ]);
 
 async function collectSources(directory, spec, files) {

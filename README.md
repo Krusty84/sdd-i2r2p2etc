@@ -248,8 +248,10 @@ test("rejects short passwords", () => {
 | `--` | SQL `.sql` |
 
 The recursive scan reads UTF-8 source files. It skips the package, symlinks, binary files, `.agents`,
-`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `.build`, `target`
-and `coverage`. Each task counts once in each total, regardless of how many
+`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `.build`, `target`,
+`coverage`, `examples`, `samples` and `docs`. Directory names match exactly at
+any depth. When scanning the project root, real source files and tests in
+these directories are also excluded. Each task counts once in each total, regardless of how many
 locations or parents it has. Unknown or malformed task IDs are errors. Report
 missing automated tests explicitly. Never add a fictitious marker. Markers
 declare links only. Review the code and run the project's tests separately.
@@ -302,6 +304,7 @@ on, it can retrieve a URL.
 ## Development
 
 ```sh
+bun install             # development dependencies for DOM tests
 bun run test:unit        # core, installer, CLI, locales
 bun run test:contract    # adapter contract
 bun run test:integration # full cycle via the mock agent, failures, switches

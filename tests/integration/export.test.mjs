@@ -10,6 +10,7 @@ import { appendFile, chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm
 import os from "node:os";
 import path from "node:path";
 import { onTestFinished, test } from "bun:test";
+import { click, reportDOM } from "../report-dom.mjs";
 
 import {
   createInstalledProject, readJson, removeProject, writeArtifact,
@@ -261,6 +262,109 @@ test("code and test gaps are independent, strict promotes only gaps and bad IDs 
 function addRecord(text, record) {
   return text.replace("## Traceability", record + "## Traceability");
 }
+
+test("example, sample and documentation directories never supply implementation links", async () => {
+  const { spec, cwd, validate } = await transfer();
+  for (const relative of ["examples/demo.swift", "samples/app.js", "module/docs/snippet.ts"]) {
+    const file = path.join(cwd, relative);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "// @implements TASK-001\n// @verifies TASK-001\n// @verifies TASK-999\n");
+    for (const strict of [false, true]) {
+      const output = validate(strict ? 1 : 0, "--implementation", ".", ...(strict ? ["--strict"] : []));
+      const level = strict ? "ERROR" : "WARN";
+      assert.match(output, /Tasks 1 \| Code 0\/1 \| Tests 0\/1 \| Both 0\/1/u);
+      assert.equal(output.split("\n").filter(line => line.startsWith(level)).length, 2);
+      assert.ok(!output.includes(relative));
+      assert.ok(!output.includes("TASK-999"));
+      const data = await reportData(spec);
+      assert.deepEqual(data.implementation.counts, { total: 1, code: 0, tests: 0, both: 0, gaps: 1 });
+      assert.deepEqual(data.implementation.sites, { "TASK-001": { "@implements": [], "@verifies": [] } });
+      assert.deepEqual(data.diagnostics.map(item => item.level), [level, level]);
+      assert.ok(data.diagnostics.every(item => item.code === "MISSING_LINK"));
+    }
+    await unlink(file);
+  }
+  await mkdir(path.join(cwd, "src"));
+  await mkdir(path.join(cwd, "docs"));
+  await writeFile(path.join(cwd, "src/main.swift"), "// @implements TASK-001\n");
+  await writeFile(path.join(cwd, "docs/demo.swift"), "// @verifies TASK-001\n");
+  assert.match(validate(1, "--implementation", ".", "--strict"), /Code 1\/1 \| Tests 0\/1 \| Both 0\/1/u);
+  let data = await reportData(spec);
+  assert.deepEqual(data.implementation.counts, { total: 1, code: 1, tests: 0, both: 0, gaps: 1 });
+  assert.deepEqual(data.implementation.sites["TASK-001"], {
+    "@implements": [{ path: "src/main.swift", line: 1 }], "@verifies": []
+  });
+  await mkdir(path.join(cwd, "src/examples-helper"));
+  await rename(path.join(cwd, "src/main.swift"), path.join(cwd, "src/examples-helper/main.swift"));
+  await mkdir(path.join(cwd, "tests"));
+  await writeFile(path.join(cwd, "tests/main.swift"), "// @verifies TASK-001\n");
+  assert.match(validate(0, "--implementation", ".", "--strict"), /Both 1\/1/u);
+  data = await reportData(spec);
+  assert.deepEqual(data.diagnostics, []);
+  assert.deepEqual(data.implementation.counts, { total: 1, code: 1, tests: 1, both: 1, gaps: 0 });
+  assert.deepEqual(data.implementation.sites["TASK-001"], {
+    "@implements": [{ path: "src/examples-helper/main.swift", line: 1 }],
+    "@verifies": [{ path: "tests/main.swift", line: 1 }]
+  });
+});
+
+test("file clicks preserve all tasks, locations and tests across exported report views", async () => {
+  const record = VALID_TASKS_EN.match(/### TASK-001[\s\S]*?(?=## Traceability)/u)[0];
+  const { spec, cwd, validate } = await transfer({ ...EN,
+    TASKS: addRecord(VALID_TASKS_EN, record.replace("TASK-001", "TASK-002") + record.replace("TASK-001", "TASK-003"))
+  });
+  for (const directory of ["src/archive", "tests"]) await mkdir(path.join(cwd, directory), { recursive: true });
+  await writeFile(path.join(cwd, "src/controller.mjs"), "// @implements TASK-001\n\n// @implements TASK-002\n");
+  await writeFile(path.join(cwd, "tests/controller.mjs"), "// @verifies TASK-001\n\n// @verifies TASK-002\n");
+  await writeFile(path.join(cwd, "src/archive/controller.mjs"), "// @implements TASK-003\n// @verifies TASK-003\n");
+  validate(0, "--implementation", ".", "--strict");
+  const document = reportDOM(await readFile(path.join(spec, "traceability.html"), "utf8"));
+  const ids = selector => [...new Set([...document.querySelectorAll(selector)]
+    .map(node => node.textContent).filter(text => /^TASK-\d+$/u.test(text)))].sort();
+  const taskIds = ["TASK-001", "TASK-002"];
+  for (const file of ["src/controller.mjs", "tests/controller.mjs"]) {
+    for (const line of [1, 3]) {
+      click(document, "#tools button", "Reset");
+      click(document, "#tabs button", "Table");
+      click(document, "#pane button.file", `${file}:${line}`);
+      assert.deepEqual(ids("#side b.id"), taskIds);
+      assert.equal(document.querySelector("#side h2").textContent, `${file}:${line}`);
+      assert.equal(document.querySelector("#focusbar span").textContent.trim(), `Selected branch: ${file}`);
+      click(document, "#side button", "Graph");
+      assert.deepEqual(ids("#pane svg g text"), taskIds);
+      const titles = [...document.querySelectorAll("#pane svg g title")].map(node => node.textContent);
+      for (const location of ["src/controller.mjs:1", "src/controller.mjs:3", "tests/controller.mjs:1", "tests/controller.mjs:3"]) {
+        assert.ok(titles.some(title => title.endsWith(location)), location);
+      }
+      const selected = [...document.querySelectorAll("#pane svg g")]
+        .find(node => node.querySelector("title").textContent.endsWith(`${file}:${line}`));
+      assert.equal(selected.querySelector("rect").getAttribute("stroke"), "#00766d");
+      click(document, "#tabs button", "Table");
+      assert.deepEqual(ids("#pane b.id"), taskIds);
+      click(document, "#tabs button", "Matrix");
+      const pair = document.querySelector("#pair");
+      pair.value = "rt";
+      pair.dispatchEvent(new document.defaultView.Event("change"));
+      assert.deepEqual(ids("#pane b.id"), taskIds);
+      assert.equal(document.querySelectorAll("#pane .hit").length, 2);
+    }
+  }
+  click(document, "#tools button", "Reset");
+  click(document, "#tabs button", "Table");
+  assert.deepEqual(ids("#pane b.id"), [...taskIds, "TASK-003"]);
+  click(document, "#pane button.item", "TASK-001Implement controller");
+  click(document, "#side button", "Graph");
+  assert.deepEqual(ids("#pane svg g text"), ["TASK-001"]);
+  click(document, "#tools button", "Reset");
+  click(document, "#tabs button", "Table");
+  const search = document.querySelector("#search");
+  search.value = "TASK-002";
+  search.dispatchEvent(new document.defaultView.Event("input"));
+  click(document, "#pane button.file", "src/controller.mjs:3");
+  click(document, "#side button", "Graph");
+  assert.equal(search.value, "TASK-002");
+  assert.deepEqual(ids("#pane svg g text"), ["TASK-002"]);
+});
 
 test("all parent chains and sorted sites count each task once, even with shared code", async () => {
   const secondReq = VALID_REQUIREMENTS_EN.match(/### REQ-001[\s\S]*?(?=## Traceability)/u)[0]
