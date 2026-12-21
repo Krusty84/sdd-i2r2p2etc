@@ -60,7 +60,7 @@ function parseFlags(args, allowed) {
 
 export function parseArguments(argv) {
   if (argv.length === 0) {
-    throw new UsageError("Usage: idea2go [<stage>] <command> [options]. Commands: init, start, status, validate, approve, reject, agents, doctor.");
+    throw new UsageError("Usage: idea2go [<stage>] <command> [options]. Commands: init, start, status, validate, export, approve, reject, agents, doctor.");
   }
   const [command, ...rest] = argv;
 
@@ -108,6 +108,12 @@ function parseCommand(command, rest) {
         })
       };
 
+    case "export":
+      if (rest.length !== 1 || !rest[0].trim() || rest[0].startsWith("-")) {
+        throw new UsageError("Usage: idea2go export <directory>");
+      }
+      return { command, directory: rest[0] };
+
     case "status":
     case "validate":
     case "approve": {
@@ -154,6 +160,6 @@ function parseCommand(command, rest) {
       };
 
     default:
-      throw new UsageError(`Unknown command: ${command}. Commands: init, start, status, validate, approve, reject, agents, doctor.`);
+      throw new UsageError(`Unknown command: ${command}. Commands: init, start, status, validate, export, approve, reject, agents, doctor.`);
   }
 }

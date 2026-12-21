@@ -13,7 +13,8 @@ function linkKey(link) {
   return `${link.source}\0${link.target}`;
 }
 
-function assertTraceIntegrity(trace, workflow) {
+export function assertTraceIntegrity(trace, workflow, schema) {
+  assertSchema(trace, schema, "IDEA2GO-TRACE-009");
   if (!Number.isSafeInteger(trace.revision)) {
     throw new Idea2GoError("IDEA2GO-TRACE-009", "Invalid TRACE.json revision.");
   }
@@ -46,7 +47,7 @@ function assertTraceIntegrity(trace, workflow) {
   }
 }
 
-async function loadTraceSchema(pluginRoot) {
+export async function loadTraceSchema(pluginRoot) {
   let raw;
   try {
     raw = await readFile(path.join(pluginRoot, "schemas", "trace.schema.json"), "utf8");
@@ -70,9 +71,7 @@ export async function readTrace(tracePath, { pluginRoot, workflow, raw }) {
     throw new Idea2GoError("IDEA2GO-TRACE-009", `Malformed JSON in ${tracePath}: ${error.message}`);
   }
 
-  const schema = await loadTraceSchema(pluginRoot);
-  assertSchema(trace, schema, "IDEA2GO-TRACE-009");
-  assertTraceIntegrity(trace, workflow);
+  assertTraceIntegrity(trace, workflow, await loadTraceSchema(pluginRoot));
   return trace;
 }
 

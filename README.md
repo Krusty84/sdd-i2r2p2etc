@@ -143,6 +143,7 @@ Other commands:
 ./idea2go init [--locale en|ru] [--agent <id>]   create project state only
 ./idea2go status                                   stage, revision, active agent
 ./idea2go validate                                 deterministic checks
+./idea2go export ./spec                            export an approved specification
 ./idea2go <stage> start|approve|reject             bind the command to one stage
 ./idea2go reject idea|requirements|tasks           reopen an approved stage
 ./idea2go agents list|detect                       installed agents
@@ -182,8 +183,8 @@ gone, Idea2Go restores the context the same way.
 
 ### Interrupted decisions
 
-If a decision was interrupted, the next `idea2go approve`/`reject` (or any
-other command) only finishes recovery and reports the resulting revision
+If a decision was interrupted, the next `idea2go approve`/`reject`
+only finishes recovery and reports the resulting revision
 without applying the new command. Run `./Idea2Go-Validator` for a read-only
 check. Keep `.agents/TRANSACTION.json` if recovery reports damage.
 
@@ -195,6 +196,71 @@ check. Keep `.agents/TRANSACTION.json` if recovery reports damage.
 are cleared, author text and ID history are preserved, revision increments
 once. Reopening validates all still-approved artifacts first; external
 changes to approved documents block the command.
+
+### Exporting an approved specification
+
+After you approve all three stages, run `./idea2go export ./spec`. Use a new
+directory name, absolute or relative to your working directory. Export checks
+the approved documents and graph under a shared lock. It stops on an unfinished
+transaction or a changed original. It leaves the workflow and existing paths
+unchanged.
+
+Copy the entire directory to the implementation repository. It contains
+`IDEA.md`, `REQUIREMENTS.md`, `TASKS.md`, `TRACE.json`, `MANIFEST.json`,
+`AGENTS.md` and `validate.mjs`. Only Node.js is needed to check the copy offline.
+From the implementation repository, run the applicable command.
+
+```sh
+node spec/validate.mjs                              # specification only
+node spec/validate.mjs --implementation .           # report missing links
+node spec/validate.mjs --implementation . --strict  # require both links per task
+```
+
+The validator locates the package beside its own file. The implementation path
+is relative to the working directory. Give the agent an explicit instruction
+because it may skip nested `AGENTS.md` files.
+
+> Read spec/AGENTS.md and implement the project according to the specification.
+>
+> Прочитай spec/AGENTS.md и реализуй проект по спецификации.
+
+Put each marker on its own comment line before the implementation or test.
+Use one or more space-separated task IDs. The marker determines the role, so
+code and tests can share a file.
+
+```js
+// @implements TASK-007 TASK-008
+export function validatePassword(password) {
+  return password.length >= 12;
+}
+
+// @verifies TASK-007
+test("rejects short passwords", () => {
+  assert.equal(validatePassword("123"), false);
+});
+```
+
+| Comment | Supported file extensions |
+|---|---|
+| `//` | JS/TS `.js .jsx .mjs .cjs .ts .tsx .mts .cts`, Swift `.swift`, Java `.java`, Kotlin `.kt .kts`, C/C++ `.c .cc .cpp .cxx .c++ .h .hh .hpp .hxx`, C# `.cs .csx`, Go `.go`, Rust `.rs` |
+| `#` | Python `.py .pyw .pyi`, Ruby `.rb`, shell `.sh .bash .zsh .ksh` |
+| `//` or `#` | PHP `.php .phtml` |
+| `--` | SQL `.sql` |
+
+The recursive scan reads UTF-8 source files. It skips the package, symlinks, binary files, `.agents`,
+`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `.build`, `target`
+and `coverage`. Each task counts once in each total, regardless of how many
+locations or parents it has. Unknown or malformed task IDs are errors. Report
+missing automated tests explicitly. Never add a fictitious marker. Markers
+declare links only. Review the code and run the project's tests separately.
+
+The validator only reads files. It checks SHA-256 over the original bytes of
+each file except the manifest. A Markdown checksum mismatch remains a warning
+even in strict mode. The actual documents must still pass schema, reference,
+coverage, generated table and graph checks. A changed graph or validator is
+an error. Checksums cannot establish authenticity if someone replaces both
+the files and the manifest. Exit codes are `0` for success with or without
+warnings, `1` for errors and `2` for invalid arguments.
 
 ### Internet search by stage
 
@@ -225,4 +291,5 @@ bun run test:integration # full cycle via the mock agent, failures, switches
 bun run manifest:update  # regenerate distribution-manifest.json
 ```
 
-The tests use the bundled mock agent CLI; no paid API is contacted.
+The tests use the bundled mock agent CLI. No paid API is contacted. Export
+integration tests also require a real Node.js executable on `PATH`.

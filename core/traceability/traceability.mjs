@@ -16,7 +16,7 @@ function assertUnique(items, kind) {
   }
 }
 
-function compareIds(a, b) {
+export function compareIds(a, b) {
   const [left, x] = a.split("-");
   const [right, y] = b.split("-");
   return left.localeCompare(right) || Number(x) - Number(y);

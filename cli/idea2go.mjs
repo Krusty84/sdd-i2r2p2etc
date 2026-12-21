@@ -12,6 +12,7 @@ import { AgentError } from "../adapters/contract.mjs";
 import { createRegistry } from "../adapters/registry.mjs";
 import { parseArguments, UsageError } from "./args.mjs";
 import { formatError, formatMessage, Idea2GoError } from "../core/errors.mjs";
+import { exportSpecification } from "../core/export/export.mjs";
 import { readSessions } from "../orchestrator/sessions.mjs";
 import { initializeProjectState } from "../core/storage/project-init.mjs";
 import { findProjectRoot, STATUS } from "../core/storage/project-root.mjs";
@@ -85,6 +86,14 @@ async function commandValidate() {
     ...result.artifacts.map(item => `- ${item.stage}: ${item.path}`),
     ""
   ].join("\n"));
+}
+
+async function commandExport(directory) {
+  const target = path.resolve(directory);
+  const { revision, locale } = await exportSpecification(await attachedProject(), target);
+  process.stdout.write(text(locale,
+    `Exported revision ${revision} to ${target}.`,
+    `Ревизия ${revision} экспортирована в ${target}.`) + "\n");
 }
 
 async function commandApprove(stageId) {
@@ -422,6 +431,7 @@ Commands:
   [<stage>] start [--agent <id>] [--message <text>] [--timeout <s>]
   status
   validate
+  export <directory>     export an approved specification and Node.js validator
   [<stage>] approve
   [<stage>] reject        rejects a draft stage; reopens an approved stage
   reject [idea|requirements|tasks]
@@ -458,6 +468,8 @@ export async function main(argv = process.argv.slice(2)) {
       }
       case "validate":
         return await commandValidate();
+      case "export":
+        return await commandExport(parsed.directory);
       case "approve":
         return await commandApprove(parsed.stageId);
       case "reject":

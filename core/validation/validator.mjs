@@ -6,18 +6,15 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { parseIdea, parseRequirements, parseTasks } from "./artifact-parser.mjs";
+import { validateDocument } from "./document.mjs";
 import { Idea2GoError } from "../errors.mjs";
 import { assertApprovedArtifactUnchanged, recordApprovalIdentifiers } from "../traceability/identity-registry.mjs";
 import {
   assertNoTransaction, digest, readProjectText, resolveProjectPath, STATUS, TRACE
 } from "../storage/project-root.mjs";
-import { assertSchema } from "./schema-validator.mjs";
 import { loadRuntimeMessages, loadWorkflow, readStatus } from "../storage/status-store.mjs";
 import { assertStoredTraceMatches, readTrace } from "../storage/trace-store.mjs";
-import {
-  buildTraceabilityLinks, clearGenerated, renderGenerated, validateTraceability
-} from "../traceability/traceability.mjs";
+import { buildTraceabilityLinks } from "../traceability/traceability.mjs";
 
 export function approvedLinks(status, models) {
   return buildTraceabilityLinks({
@@ -26,33 +23,21 @@ export function approvedLinks(status, models) {
   });
 }
 
-function validateDocument(project, stage, content, template, schema) {
-  const { status, models, messages } = project;
+function inspectDocument(project, stage, content, template, schema) {
+  const { status, models } = project;
   const approved = status.stages[stage.id].state === "approved";
-  const draft = approved && stage.id !== "idea" ? clearGenerated(content) : content;
-  const parse = { idea: parseIdea, requirements: parseRequirements, tasks: parseTasks }[stage.id];
-  const model = parse(draft, template);
-  assertSchema(model, schema, "IDEA2GO-VALIDATION-002");
-  models[stage.id] = model;
-  // Still check local structure after an earlier failure, but never derive from a broken chain.
-  if (project.problems.length) return;
-  const expectations = validateTraceability({ requirements: null, ...models });
-  const rendered = stage.id === "idea" ? draft : renderGenerated(draft, model, expectations, messages);
-  if (stage.id !== "idea" && clearGenerated(rendered) !== draft) {
-    throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Invalid generated markers in ${stage.artifact}.`);
-  }
+  const document = validateDocument(project, stage, content, template, schema, approved);
+  if (!document) return;
+  const model = models[stage.id];
   const entityIds = (model.expectations ?? model.requirements ?? model.tasks).map(item => item.id);
-  const approval = { workflowStage: stage, entityIds, digest: digest(rendered) };
+  const approval = { workflowStage: stage, entityIds, digest: digest(document.rendered) };
   if (approved) {
-    if (rendered !== content) {
-      throw new Idea2GoError("IDEA2GO-TRACE-005", `${stage.artifact} generated content does not match primary references.`);
-    }
     assertApprovedArtifactUnchanged({ status, ...approval });
   } else {
     recordApprovalIdentifiers({ previousStatus: status, nextStatus: project.proposed, ...approval });
   }
-  if (stage.id === "tasks") project.expectationsByTask = expectations;
-  return { draft, rendered };
+  if (stage.id === "tasks") project.expectationsByTask = document.expectations;
+  return document;
 }
 
 // Inspect one set of bytes. Decisions can ignore errors in later, unapproved documents.
@@ -87,7 +72,7 @@ export async function inspectProject({ projectRoot, pluginRoot, workflow, messag
       const [template, schema] = await Promise.all([stage.template, stage.schema].map(async relative =>
         readFile(await resolveProjectPath(projectRoot, path.join(pluginRoot, relative)), "utf8")
       ));
-      project.documents[stage.id] = validateDocument(project, stage, content, template, JSON.parse(schema));
+      project.documents[stage.id] = inspectDocument(project, stage, content, template, JSON.parse(schema));
     } catch (error) {
       problems.push({ file: stage.artifact, stage: stage.id, error });
     }
