@@ -78,7 +78,7 @@
     },
     {
       "path": "cli/idea2go.mjs",
-      "sha256": "2cb2117ae032d3a3f6a834c9eea21e255bf37f4d7c910981f46b18ee9bf36449"
+      "sha256": "584af6a7fff65be741544433ddb3ad010ddb93fadea1fc6129db88f43610adf5"
     },
     {
       "path": "common/config/STATUS.json",
@@ -394,7 +394,7 @@
     },
     {
       "path": "tests/integration/doctor.test.mjs",
-      "sha256": "ca8fa04aeec9e8da6c0f9d1618954646b9accd3d5ada61e839c04d8e795cc3e3"
+      "sha256": "468abb21069b828aefbea27ca46091e5dce968781be4145fa91c350558d773fb"
     },
     {
       "path": "tests/integration/explicit-stage.test.mjs",
@@ -410,7 +410,7 @@
     },
     {
       "path": "tests/integration/qwen-code-agent.test.mjs",
-      "sha256": "980114eaa8b0700f8813418ff0443cc07499afddd3fe074ac69081fc89f31dde"
+      "sha256": "640633cd4df3f7673ce992103d3a491d9724e8c53a401438775df5942ef05401"
     },
     {
       "path": "tests/integration/workspace-isolation.test.mjs",

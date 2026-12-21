@@ -234,7 +234,7 @@ test("QWEN-TST-015: the installer detects and selects the adapter", async () => 
   assert.match(usage.stderr, /--agent <codex\|opencode\|deepseek-harness\|qwen-code\|zcode\|\.\.\.>/u);
   const root = await mkdtemp(path.join(os.tmpdir(), "idea2go-qwen-install-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const installed = run(["--locale", "ru"], "5\n1\nn\n", root);
+  const installed = run(["--locale", "ru"], "4\n1\nn\n", root);
   assert.equal(installed.status, 0, installed.stderr);
   assert.match(installed.stdout, /1\. Использовать настройки агента/u);
   assert.match(installed.stdout, /2\. Ввести идентификатор вручную/u);

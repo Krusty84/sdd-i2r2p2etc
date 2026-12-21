@@ -113,10 +113,10 @@ async function commandAgents(arguments_) {
       throw new Idea2GoError("IDEA2GO-AGENT-001", `Unknown agent: ${arguments_.agentId}`);
     }
     const config = await readProjectConfig(projectRoot);
+    await registry.get(arguments_.agentId).validateConfig();
     config.activeAgent = arguments_.agentId;
     config.agents = { ...config.agents, [arguments_.agentId]: config.agents?.[arguments_.agentId] ?? {} };
     await adapterConfigWrite(projectRoot, config);
-    await registry.get(arguments_.agentId).validateConfig();
 
     process.stdout.write(text(config.locale,
       `Active agent set to ${arguments_.agentId}.`,

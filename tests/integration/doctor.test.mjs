@@ -75,6 +75,21 @@ for (const file of ["config.json", "sessions.json"]) {
   });
 }
 
+test("agents use preserves configuration on validation failure", async () => {
+  const { root, run } = await fixture("mock", {
+    codex: { model: 42 }
+  });
+
+  const file = path.join(root, ".agents", "config.json");
+  const before = await readFile(file);
+
+  const output = run(1, "agents", "use", "codex");
+
+  assert.match(output, /model/u);
+  assert.deepEqual(await readFile(file), before);
+  assert.equal((await readJson(file)).activeAgent, "mock");
+});
+
 test("CLI rejects invalid doctor arguments and prints JSON for both agent commands", async () => {
   const { run } = await fixture("mock");
   for (const args of [["--json", "garbage"], ["--json", "--json"], ["extra"]]) {
