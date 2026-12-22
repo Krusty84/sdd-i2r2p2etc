@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "adapters/cli-shared.mjs",
-      "sha256": "24feba9ba3818c7deec56bdb452ca044e2ee0c64014a68b5755b8777d053e5e3"
+      "sha256": "5b239734c41b3090eb18cac294ea7d798a920d238176d34cf1ad851881acadd9"
     },
     {
       "path": "adapters/codex/adapter.mjs",
-      "sha256": "00ceb2aaacebc141917c672cd9480589066d9e6c5cb17df6c67eebf711297acf"
+      "sha256": "f3c2a5a13dce4185b67f65d157795892bc56eb0e9b40b3f83d543024ad9e0b1d"
     },
     {
       "path": "adapters/codex/manifest.json",
@@ -14,7 +14,7 @@
     },
     {
       "path": "adapters/contract.mjs",
-      "sha256": "a7befc8d6f21dd9864ee10180b988b671ca1b87155c105ea324f166f908a8ba3"
+      "sha256": "e0aba02def193a3164ffad5e251a29aa5675b1c85be5074fab3ad9d79a18f118"
     },
     {
       "path": "adapters/deepseek-harness/adapter.mjs",
@@ -38,7 +38,7 @@
     },
     {
       "path": "adapters/opencode/adapter.mjs",
-      "sha256": "acae5d674cf35d57592f9ba2eda56af1c578550163a160a4080390b7faf219de"
+      "sha256": "6ba5c9a427bcd2b985073bad4d977a61a39f3bbc04c719f6dff22213e68d9469"
     },
     {
       "path": "adapters/opencode/manifest.json",
@@ -198,7 +198,7 @@
     },
     {
       "path": "docs/AGENT_ADAPTER_CONTRACT.md",
-      "sha256": "68e0195f7fa179486f7227a1f5763e5ed16aea9486cbcee2bf13a836ddfaa2c6"
+      "sha256": "c04e9872391bb0d246e45c4153dc840b9a2e7375635fedfa192d4fcb93cf2a93"
     },
     {
       "path": "docs/AGENT_COMPATIBILITY.md",
@@ -210,7 +210,7 @@
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_AGENT.md",
-      "sha256": "ec77d67a9e17528c92ccf54e9acc28ab0b8e9f4c60bd68bd988f4f05f4f32d38"
+      "sha256": "d875b378fca282b4652486cd0d5d0ec7ef16a4a3d5d21f434e93ce36d059ea7f"
     },
     {
       "path": "docs/HOW_TO_ADD_A_NEW_STAGE.md",
@@ -274,7 +274,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "3ee6a3dd87fe5e6a77a855687fc6ddff08b0d65e54fb35497b872e8b06aa905a"
+      "sha256": "4716783b1a6822a0925590613ce9a0e7c65ab712967da71e42fa6055d1ed14e8"
     },
     {
       "path": "install.sh",
@@ -282,7 +282,7 @@
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "1c6e4f1596f1aaad2db833869e7e1213cb60bb6d23d0343d98ec0a56dc52c373"
+      "sha256": "68a53da56f51170795043f772766b0c20c2cc7c3cf5f9b657b9a0c467840d7e8"
     },
     {
       "path": "locales/en/instructions/idea.md",
@@ -410,7 +410,7 @@
     },
     {
       "path": "tests/contract/adapter-contract.test.mjs",
-      "sha256": "4c7ab694b6d12f892c61ccd2e3962bc90e68e47e7e11dce4c762d6e0c6b9d9a9"
+      "sha256": "e512b7890834b26acc1ef6e0c6f506ccbd1d25d4675519798ffa2cfc3085ee52"
     },
     {
       "path": "tests/contract/qwen-code-adapter.test.mjs",
@@ -486,7 +486,7 @@
     },
     {
       "path": "tests/unit/install-script.test.mjs",
-      "sha256": "08b7060c404dd675919b47331848c5ad18f78bcee8ba882aaaef769629bc5d0a"
+      "sha256": "08e97af6b4d0b803d86bd0dbb863e4c86ecaf0801d5275015baebeed311e9231"
     },
     {
       "path": "tests/unit/installation-transaction.test.mjs",
@@ -550,15 +550,15 @@
     },
     {
       "path": "tui/dist/installer.mjs",
-      "sha256": "60a9b84021780bd35decf904008cdac60fd41aeda433c93a1f40eebd8656bb95"
+      "sha256": "4b90449da366e81fa86ed48df2a74d0df8f66d51bc8513e1fcdbb0aca9c0bf01"
     },
     {
       "path": "tui/installer/installer.jsx",
-      "sha256": "da37c530af383da108aa2f6db2f83fc8a3addbcce98d4f8bbe8b764160ef55c7"
+      "sha256": "7e3658f77cd671c710367416c248b12ec61ab3b01e48a74e7cc20b283f75a1ad"
     },
     {
       "path": "tui/installer/wizard.mjs",
-      "sha256": "86f33b0c8d18d6acb03a5f3c2bd4b33529375c58d1ea5b4211aa4036beb12a5a"
+      "sha256": "86cd9f01af1c28d03259c0ad07ab614bb49cbd582df50a566eb70ee78af8036e"
     },
     {
       "path": "tui/locales/en.json",
@@ -574,11 +574,11 @@
     },
     {
       "path": "tui/tests/terminal.mjs",
-      "sha256": "a0ea86a169f79621c33427ddeca69938fa6d54d50a09d420a80a9421212692e5"
+      "sha256": "7ffdb5e00511a20dea3c244b2513824a5f67ba95e2467439aab54cfa0ad14f55"
     },
     {
       "path": "tui/tests/wizard.test.mjs",
-      "sha256": "06d98875aa407e9d6c6fbe4d010a004c4d2b5f77b16c7da9135f6dbb63d91636"
+      "sha256": "7eead7ceff97ebc60a8f14df66f70640c529cd77b9091e1516271247b4914bf5"
     },
     {
       "path": "update-manifest.mjs",

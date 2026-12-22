@@ -73,7 +73,7 @@ export default class CodexAdapter extends AgentAdapter {
     }
   }
 
-  async getModelOptions(cwd) {
+  async getModelOptions(cwd, signal) {
     return readModelCatalog(await this.#locate(), ["app-server"], cwd, async (lines, stdin) => {
       const replies = lines[Symbol.asyncIterator]();
       const send = message => stdin.write(JSON.stringify(message) + "\n");
@@ -118,7 +118,7 @@ export default class CodexAdapter extends AgentAdapter {
         cursors.add(cursor);
       } while (cursor);
       return models;
-    });
+    }, signal);
   }
 
   async startSession(request) {

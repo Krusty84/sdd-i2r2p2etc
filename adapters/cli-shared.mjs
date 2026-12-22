@@ -17,8 +17,8 @@ import { AgentError } from "./contract.mjs";
 
 // Catalog commands may be interactive over stdio (unlike a single turn).
 // Bound the entire exchange and stop CLI wrappers and their children together.
-export async function readModelCatalog(executable, args, cwd, read) {
-  if (!executable) return null;
+export async function readModelCatalog(executable, args, cwd, read, abortSignal) {
+  if (!executable || abortSignal?.aborted) return null;
   const child = spawn(executable, args, { cwd, detached: true, stdio: ["pipe", "pipe", "ignore"] });
   const closed = new Promise(resolve => {
     child.once("error", () => resolve(null));
@@ -40,6 +40,7 @@ export async function readModelCatalog(executable, args, cwd, read) {
   };
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"].filter(signal => !process.listenerCount(signal));
   for (const signal of signals) process.on(signal, interrupt);
+  abortSignal?.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, 10000);
   child.stdin.on("error", stop);
   const lines = createInterface({ input: child.stdout });
@@ -48,6 +49,7 @@ export async function readModelCatalog(executable, args, cwd, read) {
   } catch {
     return null;
   } finally {
+    abortSignal?.removeEventListener("abort", stop);
     clearTimeout(timer);
     lines.close();
     stop();

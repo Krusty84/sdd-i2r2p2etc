@@ -78,7 +78,7 @@ export default class OpenCodeAdapter extends AgentAdapter {
     }
   }
 
-  async getModelOptions(cwd) {
+  async getModelOptions(cwd, signal) {
     return readModelCatalog(await this.#locate(), ["models"], cwd, async (lines, stdin, closed) => {
       stdin.end();
       const ids = new Set();
@@ -88,7 +88,7 @@ export default class OpenCodeAdapter extends AgentAdapter {
       }
       if (await closed !== 0) return null;
       return Array.from(ids, id => ({ id }));
-    });
+    }, signal);
   }
 
   async startSession(request) {

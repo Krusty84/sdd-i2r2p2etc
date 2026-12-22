@@ -4,7 +4,7 @@
  */
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   access,
   chmod,
@@ -14,6 +14,7 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
   writeFile
 } from "node:fs/promises";
 import os from "node:os";
@@ -26,7 +27,7 @@ import {
   parseLocaleArgument
 } from "../../install.mjs";
 import { copyDistribution, fakeCodexCatalog, SOURCE_ROOT } from "../helpers.mjs";
-import { enter, terminal } from "../../tui/tests/terminal.mjs";
+import { down, enter, terminal } from "../../tui/tests/terminal.mjs";
 
 const INSTALL_SCRIPT = path.join(SOURCE_ROOT, "install.sh");
 const BUN_INSTALLER = path.join(SOURCE_ROOT, "install.mjs");
@@ -344,6 +345,7 @@ test("post-install help describes the workflow and commands in the selected loca
   const russian = formatPostInstallHelp("ru");
 
   for (const help of [english, russian]) {
+    assert.doesNotMatch(help, /^cd /mu);
     assert.match(help, /idea2go start/u);
     assert.match(help, /idea2go approve/u);
     assert.match(help, /idea2go reject/u);
@@ -372,6 +374,7 @@ test("prints the localized help after a successful installation", async () => {
   assert.match(result.stdout, /Файлы Idea2Go установлены в .+\./u);
   assert.match(result.stdout, /Лаунчер CLI: .*\/idea2go/u);
   assert.match(result.stdout, /Установка завершена\. Что делать дальше:/u);
+  assert.doesNotMatch(result.stdout, /^cd /mu);
   assert.match(result.stdout, /STATUS\.json/u);
   assert.doesNotMatch(result.stdout, /Hooks:|\.codex/u);
   assert.match(
@@ -381,6 +384,51 @@ test("prints the localized help after a successful installation", async () => {
   assert.doesNotMatch(result.stdout, /Idea2Go files installed in/u);
   assert.doesNotMatch(result.stdout, /Normal operation does not require/u);
 });
+
+test("post-install help skips cd for an alias of the current folder", async () => {
+  const { cwd, env, target } = await targetEnvironment();
+  const alias = path.join(target, "alias");
+  await symlink(cwd, alias);
+  const result = await runInstaller({ cwd: alias, env, args: ["--target", cwd, ...COMPLETE_SELECTION_ARGS] });
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.includes(formatPostInstallHelp("en")));
+  assert.doesNotMatch(result.stdout, /^cd /mu);
+});
+
+for (const locale of ["en", "ru"]) {
+  for (const mode of ["CLI", "TUI"]) {
+    test(`${mode} help changes to the chosen folder before doctor (${locale})`, async () => {
+      const { cwd, target, env } = await targetEnvironment("Мой проект O'Brien");
+      const ru = locale === "ru";
+      let output;
+      if (mode === "CLI") {
+        const args = ["--target", target, "--locale", locale, "--agent", "mock", "--web-search", "false"];
+        const result = await runInstaller({ cwd, env, args });
+        assert.equal(result.code, 0, result.stderr);
+        output = result.stdout;
+      } else {
+        const app = terminal({ cwd, env });
+        await app.send("", "Ctrl+C Cancel");
+        await Bun.sleep(50);
+        await app.send(ru ? down + enter : enter, ru ? "Выберите папку проекта" : "Choose project folder");
+        await app.send(target, "O'Brien▏");
+        await app.send(enter, "› codex");
+        await app.send(enter, "test-orbit");
+        await app.send(enter, ru ? "Разрешить интернет-поиск" : "Allow Internet search");
+        await app.send(enter, ru ? "Проверьте параметры установки" : "Review installation settings");
+        output = Bun.stripANSI(await app.finish("Y"));
+      }
+      const commands = output.match(/^cd .+$/gmu) ?? [];
+      assert.equal(commands.length, 1);
+      assert.ok(output.indexOf(ru ? "Установка завершена" : "Installation complete") >= 0);
+      assert.ok(output.indexOf(commands[0]) < output.indexOf("./idea2go doctor"));
+      assert.ok(output.indexOf("./idea2go doctor") < output.indexOf("./idea2go start"));
+      const actual = execFileSync("/bin/sh", ["-c", commands[0] + " && pwd -P"], { cwd, encoding: "utf8" });
+      assert.equal(actual.trimEnd(), target);
+      await assertUnchangedProject(cwd);
+    });
+  }
+}
 
 test("asks for the agent, model, reasoning effort, and Internet-search permission", async () => {
   const { root, bin } = await environment();
@@ -642,6 +690,18 @@ test("the full shell installer applies every interactive selection", async () =>
     await readFile(path.join(root, ".agents", "idea2go", "instructions", "idea.md"), "utf8"),
     /# Idea2Go IDEA/u
   );
+});
+
+test("help still points to the project when cleanup removes the launch folder", async () => {
+  const { root } = await environment();
+  await copyDistribution(root);
+  const cwd = path.join(root, "tui");
+  const result = await runBunInstaller({
+    cwd, installerPath: path.join(root, "install.mjs"), args: ["--target", "..", ...COMPLETE_SELECTION_ARGS]
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.includes(formatPostInstallHelp("en", await realpath(root))));
+  await assert.rejects(access(cwd), { code: "ENOENT" });
 });
 
 test("an in-place copied distribution leaves only the installed kit and locale", async () => {

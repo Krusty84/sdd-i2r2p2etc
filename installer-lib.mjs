@@ -175,7 +175,7 @@ export async function validateInstallationSelections({
   }
 }
 
-function shellQuote(value) {
+export function shellQuote(value) {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 

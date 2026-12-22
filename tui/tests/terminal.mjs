@@ -34,10 +34,10 @@ export function terminal({ cwd, root = SOURCE_ROOT, args = [], env = {}, direct 
     child.terminal.close();
   });
 
-  async function send(keys, expected) {
+  async function send(keys, expected, timeout = 4000) {
     const start = output.length;
     if (keys) child.terminal.write(keys);
-    const deadline = Date.now() + 4000;
+    const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const frame = Bun.stripANSI(output.slice(start));
       if (frame.includes(expected)) return frame;

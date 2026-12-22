@@ -49,7 +49,7 @@ export default class MyAdapter extends AgentAdapter {
   async resumeSession(sessionId, context)        // { sessionId, nativeSessionId }
   async cancel(session)           // boolean: whether a turn was active
   async closeSession(session)    // idempotent
-  async getModelOptions(cwd)      // Promise<ModelOption[] | null>
+  async getModelOptions(cwd, signal) // Promise<ModelOption[] | null>
 }
 ```
 
@@ -59,7 +59,9 @@ copies of the kit (the sources and the installed copy).
 
 ### Installer model catalog
 
-`getModelOptions(cwd)` accepts the optional target project directory.
+`getModelOptions(cwd, signal)` accepts an optional target project directory
+and an optional `AbortSignal`. If the signal is already aborted, skip the
+lookup. If it aborts during a lookup, stop the catalog process group.
 Return `null` if no programmatic catalog is available. The installer also
 offers manual entry and agent settings on an empty list or a failed lookup.
 

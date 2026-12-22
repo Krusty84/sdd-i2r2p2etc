@@ -70,39 +70,39 @@ function Wizard() {
       return;
     }
     // Esc can dismiss a lookup before the adapter returns.
-    const token = {};
-    request.current = token;
+    const controller = new AbortController();
+    request.current = controller;
     let stage;
     try {
       const { next, ...patch } = await nextPage(page, answers, name => {
         stage = name;
-        if (request.current === token) update({ busy: ui[name] });
-      });
-      if (request.current === token) {
+        if (request.current === controller) update({ busy: ui[name] });
+      }, controller.signal);
+      if (request.current === controller) {
         update({ ...patch, pages: [...pages, next], busy: null, editing: false });
       }
     } catch (cause) {
-      if (request.current !== token) return;
+      if (request.current !== controller) return;
       const title = stage === "checking" ? ui.invalidFolder :
         stage === "validating" ? ui.invalidSettings : ui.agentError;
       const detail = [cause.code, cause.message].filter(Boolean).join("\n");
       update({ busy: null, editing: false, error: `${title}\n${detail}` });
     } finally {
-      if (request.current === token) request.current = null;
+      if (request.current === controller) request.current = null;
     }
   }
 
   useInput((input, key) => {
     if (key.eventType === "release") return;
     const current = latest.current;
-    if ((key.ctrl && input === "c") || (key.escape && page === "language")) {
-      request.current = null;
-      exit({ cancelled: true, uiLocale });
-      return;
-    }
-    if (key.escape) {
+    if (key.escape || (key.ctrl && input === "c")) {
       const waiting = request.current;
       request.current = null;
+      waiting?.abort();
+      if (!key.escape || page === "language") {
+        exit({ cancelled: true, uiLocale });
+        return;
+      }
       update({ pages: waiting ? pages : pages.slice(0, -1), busy: null, editing: false });
       return;
     }

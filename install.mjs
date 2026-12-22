@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -13,6 +14,7 @@ import {
   cleanupCopiedDistribution,
   InstallError,
   installToProject,
+  shellQuote,
   validateInstallationSelections,
 } from "./installer-lib.mjs";
 
@@ -283,7 +285,7 @@ async function completeInstallerSelections(selections) {
   }
 }
 
-export function formatPostInstallHelp(locale) {
+export function formatPostInstallHelp(locale, targetRoot) {
   const messages = {
     en: [
       "Installation complete. Next steps:",
@@ -329,7 +331,9 @@ export function formatPostInstallHelp(locale) {
     ],
   };
 
-  return `${messages[locale].join("\n")}\n`;
+  const lines = messages[locale];
+  if (targetRoot) lines.splice(1, 0, `cd ${shellQuote(targetRoot)}`);
+  return `${lines.join("\n")}\n`;
 }
 
 async function executeInstallation(selections, uiLocale) {
@@ -414,6 +418,8 @@ async function executeInstallation(selections, uiLocale) {
 
   process.stdout.write(`\n${messages.filesInstalled}\n`);
 
+  // In-place cleanup can remove the directory the installer was launched from.
+  const currentRoot = await realpath(process.cwd());
   const cleanup = await cleanupCopiedDistribution(result.targetRoot);
   for (const warning of cleanup.warnings) {
     process.stderr.write(`${messages.cleanupWarning}: ${warning}\n`);
@@ -431,7 +437,7 @@ async function executeInstallation(selections, uiLocale) {
         ? [`${messages.distributionPreserved}: ${cleanup.preserved.length}.`]
         : []),
       "",
-      formatPostInstallHelp(uiLocale ?? locale),
+      formatPostInstallHelp(uiLocale ?? locale, currentRoot === result.targetRoot ? undefined : result.targetRoot),
       messages.permissionsNotice,
       "",
     ].join("\n"),

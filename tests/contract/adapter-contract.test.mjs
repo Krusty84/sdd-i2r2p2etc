@@ -121,6 +121,17 @@ printf '%s\\n' '' 'vendor/Model-A#test' 'invalid' 'vendor/Model-A#test' 'other/x
   assert.deepEqual(await adapter.getModelOptions(root), [{ id: "provider/new" }]);
 });
 
+test("an already aborted lookup starts neither Codex nor OpenCode", async () => {
+  const root = await catalogDirectory();
+  const executable = path.join(root, "catalog");
+  await writeFile(executable, '#!/bin/sh\necho $$ > "$0.pid"\n', { mode: 0o755 });
+  const loaded = await registry({ agents: { codex: { executable }, opencode: { executable } } });
+  for (const id of ["codex", "opencode"]) {
+    assert.equal(await loaded.get(id).getModelOptions(root, AbortSignal.abort()), null);
+    await assert.rejects(readFile(executable + ".pid"), { code: "ENOENT" });
+  }
+});
+
 test("a hung catalog process is killed after ten seconds", async () => {
   const root = await catalogDirectory();
   const executable = path.join(root, "codex");

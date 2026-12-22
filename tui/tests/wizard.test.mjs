@@ -55,9 +55,10 @@ test("language changes keep the folder, preflight errors allow correction, Ctrl+
   await app.send(".", "› .▏");
   const agents = await app.send(enter, "Choose an AI agent");
   assert.doesNotMatch(agents, /mock/u);
-  assert.match(agents, /codex — not detected[\s\S]*\.\/idea2go doctor/u);
+  assert.match(agents, /› codex — not detected[\s\S]*\.\/idea2go doctor/u);
   const out = await app.finish(cancel);
   assert.match(out, /Installation cancelled/u);
+  assert.doesNotMatch(out, /Installation complete|^cd /mu);
   assert.ok(out.includes("\x1b[?25h"));
   assert.deepEqual(await readdir(cwd), []);
 });
@@ -150,7 +151,7 @@ test("a late conflict fails once without success or cleanup", async () => {
   await writeFile(path.join(cwd, "idea2go"), "user-owned");
   const out = await app.finish("y", 1);
   assert.match(out, /IDEA2GO-INSTALL-001/u);
-  assert.doesNotMatch(out, /Installation complete|files installed/u);
+  assert.doesNotMatch(out, /Installation complete|files installed|^cd /mu);
   assert.ok(out.includes("\x1b[?25h"));
   assert.deepEqual(await readdir(cwd), ["idea2go"]);
   assert.equal(await readFile(path.join(cwd, "idea2go"), "utf8"), "user-owned");
@@ -168,8 +169,8 @@ for i in $(seq 1 32); do echo vendor/old-$i; done
 `, { mode: 0o755 });
   const app = await start({ cwd, direct: true, env: { PATH: `${bin}:/bin:/usr/bin`, TARGET: target } });
   await app.send(enter, "Choose project folder");
-  await app.send(enter, "opencode — available");
-  await app.send(down + down + enter, "vendor/old-1");
+  await app.send(enter, "› opencode — available");
+  await app.send(enter, "vendor/old-1");
   const last = await app.send(up, "34 / 34");
   assert.match(last, /› Enter a model ID/u);
   assert.doesNotMatch(last, /old-1\s/u);
@@ -184,6 +185,85 @@ for i in $(seq 1 32); do echo vendor/old-$i; done
   await app.finish(cancel);
   assert.deepEqual(await readdir(target), []);
 });
+
+test("the first available agent is selected until the user chooses another", async () => {
+  const cwd = await project();
+  const bin = await project();
+  await fakeCodexCatalog(bin);
+  await writeFile(path.join(bin, "opencode"), "#!/bin/sh\necho test\n", { mode: 0o755 });
+  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
+  const app = await start({ cwd, env });
+  await app.send(enter, "Choose project folder");
+  const agents = await app.send(enter, "› codex — available");
+  assert.match(agents, /opencode — available/u);
+  assert.doesNotMatch(agents, /mock/u);
+  await app.send(down + enter, "Allow Internet search");
+  await app.send(esc, "› deepseek-harness — not detected");
+  await app.send(esc, "Choose project folder");
+  await app.send(await project(), "▏");
+  await app.send(enter, "› deepseek-harness — not detected");
+  await app.finish(cancel);
+});
+
+async function slowOpenCode() {
+  const cwd = await project();
+  const bin = await project();
+  const executable = path.join(bin, "opencode");
+  await writeFile(executable, `#!/bin/sh
+if [ "$1" = --version ]; then echo test; exit; fi
+[ "$1" = models ] || exit 1
+if [ -f "$0.pid" ]; then echo vendor/retry; exit; fi
+echo $$ > "$0.pid"
+exec sleep 30
+`, { mode: 0o755 });
+  const app = await start({ cwd, direct: true, env: { PATH: `${bin}:/bin:/usr/bin` } });
+  await app.send(enter, "Choose project folder");
+  await app.send(enter, "› opencode — available");
+  await app.send(enter, "Loading models");
+  let pid;
+  for (let i = 0; i < 200 && !pid; i++) {
+    await Bun.sleep(10);
+    pid = Number(await readFile(executable + ".pid", "utf8").catch(() => ""));
+  }
+  assert.ok(pid > 1);
+  process.kill(pid, 0);
+  return { app, cwd, pid };
+}
+
+test("Ctrl+C stops OpenCode and exits the installer within two seconds", async () => {
+  const { app, cwd, pid } = await slowOpenCode();
+  const start = performance.now();
+  const out = await app.finish(cancel);
+  const elapsed = performance.now() - start;
+  assert.ok(elapsed < 2000, `Cancellation took ${elapsed} ms`);
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  assert.match(out, /Installation cancelled/u);
+  assert.doesNotMatch(out, /Installation complete/u);
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test("Esc stops the active catalog and allows a fresh request", async () => {
+  const { app, cwd, pid } = await slowOpenCode();
+  const menu = await app.send(esc, "› opencode — available");
+  assert.doesNotMatch(menu, /Choose a model/u);
+  await app.send(enter, "vendor/retry");
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  await app.send(down + enter, "Allow Internet search");
+  await app.send(enter, "Model: vendor/retry");
+  const out = await app.finish(cancel);
+  assert.doesNotMatch(out, /Model list unavailable/u);
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test("a ten-second OpenCode timeout keeps manual entry and agent settings", async () => {
+  const { app, pid } = await slowOpenCode();
+  const start = performance.now();
+  const menu = await app.send("", "Model list unavailable", 13000);
+  assert.ok(performance.now() - start >= 9500);
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  assert.match(menu, /› Use agent settings[\s\S]+Enter a model ID/u);
+  await app.finish(cancel);
+}, 16000);
 
 test("the entire project path is accessible in a 24-row review", async () => {
   const cwd = await project();

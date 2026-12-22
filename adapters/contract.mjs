@@ -170,9 +170,10 @@ export class AgentAdapter {
 
   /**
    * @param {string} [cwd] Target project directory.
+   * @param {AbortSignal} [signal] Cancels the catalog lookup.
    * @returns {Promise<ModelOption[] | null>} Live catalog, or null if unavailable.
    */
-  async getModelOptions(cwd) {
+  async getModelOptions(cwd, signal) {
     return null;
   }
 }

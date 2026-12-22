@@ -62,7 +62,7 @@ function selections(state) {
   };
 }
 
-export async function nextPage(page, state, status) {
+export async function nextPage(page, state, status, signal) {
   switch (page) {
     case "language":
       return { next: "folder", uiLocale: state.language };
@@ -76,7 +76,8 @@ export async function nextPage(page, state, status) {
       const agents = (await registry.detectAll()).filter(agent => agent.id !== "mock");
       return {
         next: "agent", target, folder: target, inPlace: target === source, registry, agents,
-        agent: state.agent ?? agents[0].id, ...defaults
+        agent: state.agent ?? agents.find(agent => agent.available)?.id ?? agents[0].id,
+        ...defaults
       };
     }
     case "agent": {
@@ -87,7 +88,7 @@ export async function nextPage(page, state, status) {
       let models = [];
       let diagnostic;
       try {
-        models = await adapter.getModelOptions(state.target) ?? [];
+        models = await adapter.getModelOptions(state.target, signal) ?? [];
       } catch (error) {
         diagnostic = [error.code, error.message].filter(Boolean).join(" ");
       }
