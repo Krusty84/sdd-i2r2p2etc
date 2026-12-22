@@ -1,214 +1,207 @@
 # ARCHITECTURE.md — Idea2Go
 
 **Status:** Draft
-**Date:** 2026-12-16
+**Date:** 2026-12-22
 
 ## Overview
 
-Idea2Go turns a reviewed idea into requirements and tasks (Specification-Driven
-Development). Each stage has a localized template, an ID prefix, and one
-successor. Only the deterministic engine changes state, and only on an explicit
-user command. An AI agent is attached through adapters and knows nothing about
-the workflow state: it writes a draft in an isolated workspace, and the
-orchestrator validates the draft and saves it into the project itself.
+Idea2Go uses three stages for Specification-Driven Development.
+An agent writes a draft in a separate workspace. The orchestrator
+validates the draft before it saves the file to the project.
+Only a user command can approve or reject a stage.
 
-```plantuml
-@startuml
-actor User
-component "idea2go CLI" as CLI
-component Orchestrator
-component "Workflow Engine (core/)" as Core
-component "Agent Registry (adapters/)" as Registry
-component "Agent adapter" as Adapter
-component "Agent CLI" as Agent
-database "Project files\n(docs/, .agents/)" as Files
-User --> CLI : approve / reject / start
-CLI --> Orchestrator
-Orchestrator --> Core : validate & commit decisions
-Core --> Files : transactional STATUS/TRACE
-Orchestrator --> Registry : get adapter
-Registry --> Adapter
-Orchestrator --> Adapter : startSession / sendMessage
-Adapter --> Agent : Bun.spawn (headless CLI)
-Agent --> Files : writes only its isolated workspace
-Orchestrator --> Files : saves the validated draft
-@enduml
-```
+[workflow.json](../core/workflow/workflow.json) defines the stage order.
+Each stage has a template and a schema.
 
-## Components
-
-| Component | Location | Responsibility |
-|---|---|---|
-| Core | [core/](../core/) | State machine, decision controller, validator, traceability, ID registries, transactions, directory locks, the secure workspace file mechanism. Independent of agents. |
-| Orchestrator | [orchestrator/](../orchestrator/) | Agent session lifecycle, stage context, isolated workspaces, the Bun.spawn transport, draft saving, per-run turn locks. |
-| Adapter contract and registry | [adapters/contract.mjs](../adapters/contract.mjs), [adapters/registry.mjs](../adapters/registry.mjs) | The agent program contract and loading of trusted adapters. |
-| Adapters | [adapters/codex/](../adapters/codex/), [adapters/opencode/](../adapters/opencode/), [adapters/deepseek-harness/](../adapters/deepseek-harness/), [adapters/qwen-code/](../adapters/qwen-code/), [adapters/zcode/](../adapters/zcode/), [adapters/mock/](../adapters/mock/) | All CLI-specific facts of each agent: arguments, output parsing, sessions, permissions. |
-| CLI | [cli/args.mjs](../cli/args.mjs), [cli/idea2go.mjs](../cli/idea2go.mjs) | The init/start/status/validate/approve/reject/agents/doctor commands and the interactive mode. |
-| Schemas | [schemas/](../schemas/) | JSON schemas for artifacts, STATUS, TRACE, the workflow, and agent messages. |
-| Locales | [locales/{en,ru}/](../locales/) | messages, templates, stage instructions. |
-| Installer | [install.sh](../install.sh), [install.mjs](../install.mjs), [installer-lib.mjs](../installer-lib.mjs) | Transactional installation of the kit into a project, the `idea2go` launcher, `Idea2Go-Validator`. |
-
-## Separation of responsibility
-
-| Operation | Agent | Idea2Go | User |
+| Stage | Project artifact | Records | References |
 |---|---|---|---|
-| Reading context | yes | yes | yes |
-| Draft generation | yes | — | — |
-| Saving a draft | no | yes | yes |
-| STATUS.json / TRACE.json | no | yes | no |
-| Validation | no | yes | yes |
-| approve / reject | no | no | the user only |
+| `idea` | `docs/IDEA.md` | Expectations (`EXP-*`) | None |
+| `requirements` | `docs/REQUIREMENTS.md` | Requirements (`REQ-*`) | Expectation IDs |
+| `tasks` | `docs/TASKS.md` | Tasks (`TASK-*`) | Requirement IDs |
 
-Only the user starts control decisions, through the CLI. Agent reply text is
-never interpreted as a command. See [SECURITY_MODEL.md](SECURITY_MODEL.md)
-for details.
+The [traceability module](../core/traceability/traceability.mjs) checks
+that requirements cover all expectations and tasks cover all requirements.
+It derives the expectations for each task from these references.
 
-## Work flow
+## Repository structure
 
-1. User: `idea2go start` (interactive, or `--message`).
-2. The orchestrator reads STATUS under a shared project lock
-   (`inspectProject`), reserves the stage run in `sessions.json` through a
-   locked read-modify-write, and takes the run turn lock
-   (`.agents/runs/<runId>`) for the whole turn. It then prepares the
-   isolated workspace `.agents/runs/<runId>/workspace`: instructions
-   (`AGENTS.md`), the template, the approved upstream documents, and the
-   current draft — every workspace read and write goes through the boundary
-   mechanism of [core/storage/secure-fs.mjs](../core/storage/secure-fs.mjs).
-3. The orchestrator takes the adapter from the registry (`detect()` →
-   `getCapabilities()` → `resumeSession()` or `startSession()`), renders one
-   message ([orchestrator/context.mjs](../orchestrator/context.mjs)), and
-   calls `sendMessage()` with a timeout. While the agent runs, no global
-   lock is held; only the run turn lock stays taken.
-4. The adapter starts the agent CLI through `Bun.spawn`
-   ([orchestrator/transport/process.mjs](../orchestrator/transport/process.mjs)),
-   parses the output, and returns a normalized result
-   (`question | message | draft | progress | error`) checked against the
-   schema. The user input is made durable in the session state before the
-   request; the reply right after it arrives — each through one locked
-   read-modify-write, so a concurrent process can never lose a committed
-   entry.
-5. The orchestrator compares the workspace draft bytes with the project; on a
-   difference it validates the draft against the real project state
-   (`inspectProject` with overrides) and saves it through the single write
-   path (`#saveDraft`: digest comparison, a 0600 temporary file, fsync,
-   rename, parent-directory fsync) under the exclusive project lock.
-6. The user decides: `idea2go approve` / `idea2go reject` /
-   `idea2go reject <stage>` — the same deterministic controller
-   ([core/workflow/controller.mjs](../core/workflow/controller.mjs)) commits
-   the decision through the journal
-   ([core/storage/transaction.mjs](../core/storage/transaction.mjs)).
+| Source | Responsibility |
+|---|---|
+| [install.mjs](../install.mjs), [tui/installer/](../tui/installer/) | Collect installation settings through text prompts, arguments, or the terminal wizard. |
+| [cli/idea2go.mjs](../cli/idea2go.mjs) | Find the project and dispatch commands. |
+| [orchestrator/](../orchestrator/) | Manage stage runs, workspaces, dialogue, and draft saves. |
+| [adapters/](../adapters/) | Detect agent CLIs, check settings, start processes, and normalize replies. |
+| [core/workflow/](../core/workflow/), [core/storage/](../core/storage/) | Apply stage transitions, lock directories, and recover interrupted decisions. |
+| [core/validation/](../core/validation/), [core/traceability/](../core/traceability/) | Parse artifacts and check IDs, references, coverage, and generated text. |
+| [core/export/](../core/export/) | Build the specification package, its validator, and the HTML report. |
+| [common/](../common/), [schemas/](../schemas/), [locales/](../locales/) | Supply initial state, the validator launcher, JSON schemas, and English or Russian resources. |
 
-Switching the agent (`idea2go agents use <id>`) touches no data: the next
-turn opens a new native session and restores the context from the
-instructions, the approved documents, the ID registry, and the complete
-prior dialogue (`prior-dialogue.md` in the agent workspace) — the stored
-history in `.agents/sessions.json` is never embedded in a request.
+## Installation
 
-## Data and state
+[install.sh](../install.sh) starts the Bun installer. With no arguments,
+the installer opens the wizard in an interactive terminal. Arguments,
+redirected input or output, or `TERM=dumb` select the text CLI.
+The wizard requires confirmation. Both interfaces call `executeInstallation`
+([ADR-0018](adr/0018-share-the-installation-procedure.md)).
 
-- `docs/{IDEA,REQUIREMENTS,TASKS}.md` — the artifacts; template structure,
-  direct `EXP-* → REQ-* → TASK-*` references, empty paired
-  `IDEA2GO:TRACE` / `IDEA2GO:EXPECTATIONS` markers.
-- `.agents/STATUS.json` — revision, `currentStage`, stage states
-  (`locked | draft | approved`), ID registries (`maxIssued`, `activeIds`,
-  `retiredIds`, `approvalDigest`).
-- `.agents/TRACE.json` — only approved adjacent-stage links; the revision
-  matches STATUS.
-- `.agents/config.json` — `locale`, per-stage `webSearch`, optional
-  `activeAgent` and `agents`. No secrets.
-- `.agents/sessions.json` — orchestrator state (the stage's agent, the native
-  session, the project digest, the dialogue). Takes no part in workflow
-  decisions. Concurrent processes change it only through the locked
-  read-modify-write of [orchestrator/sessions.mjs](../orchestrator/sessions.mjs)
-  (see [Locks and concurrency](#locks-and-concurrency)).
-- `.agents/runs/<runId>/workspace` — isolated agent workspaces.
+Each interactive model menu requests a fresh list through
+[`getModelOptions`](AGENT_ADAPTER_CONTRACT.md#installer-model-catalog).
+Codex and OpenCode supply catalogs. If the lookup fails or exceeds ten
+seconds, users can enter a model ID or keep the agent settings.
+Unattended installation skips the lookup
+([ADR-0013](adr/0013-query-agent-model-catalogs.md)).
 
-The decision transaction is unchanged: the checksummed journal is published
-first, the changed documents next, STATUS last; recovery is idempotent and
-does not run a new command. Readers outside Bun use a shared lock and a
-second byte comparison (`readProject`).
+[installer-lib.mjs](../installer-lib.mjs) stages the runtime and one locale
+in the target project. It checks for conflicts before and after staging.
+It installs `.agents/idea2go/`, the `idea2go` launcher, `Idea2Go-Validator`,
+and initial state. It publishes `STATUS.json` last. If a move fails, the
+installer removes the files it installed. It cannot update an existing kit
+([ADR-0004](adr/0004-create-only-staged-installation.md)).
+
+## Project data
+
+| Path under `.agents/` | Contents |
+|---|---|
+| `STATUS.json` | Revision, current stage, stage states, ID registries, and approval digests. |
+| `TRACE.json` | Links between adjacent approved stages at the same revision as `STATUS.json`. |
+| `TRANSACTION.json` | Temporary decision journal with original file contents and checksums. |
+| `config.json` | Locale, search permissions per stage, active agent, and adapter settings. |
+| `sessions.json` | Run ID, agent, native session ID, draft digest, and dialogue for each stage run. |
+| `runs/<runId>/workspace/` | Working files for one stage run. |
+
+## Data flow and design decisions
+
+[The CLI parser](../cli/args.mjs) binds `start`, `approve`, and `reject`
+to a named stage. A concurrent decision cannot redirect that command.
+Without a stage ID, the command uses the current stage
+([ADR-0012](adr/0012-bind-commands-to-the-named-stage.md)).
+
+### Agent selection
+
+The [registry](../adapters/registry.mjs) checks each adapter against the
+[contract](AGENT_ADAPTER_CONTRACT.md). The kit supports Codex, OpenCode,
+DeepSeek Harness, Qwen Code, and ZCode. Tests use the `mock` adapter.
+
+`agents use` validates adapter settings before it writes `config.json`.
+`start --agent` overrides the selection for one invocation.
+`doctor` fails on project errors or an unknown, unavailable, or incorrectly
+configured active agent. It warns about inactive agents with problems
+or a missing selection
+([ADR-0014](adr/0014-check-the-selected-agent.md)).
+
+### Draft and dialogue
+
+1. `start` calls [`Orchestrator.turn`](../orchestrator/orchestrator.mjs).
+   It checks the stage, reserves a run for the draft, and locks that run.
+2. [`prepareWorkspace`](../orchestrator/context.mjs) refreshes the instructions,
+   template, and approved upstream documents. It keeps unsaved work if the
+   project draft has not changed.
+3. The adapter resumes a native session when possible. An agent switch
+   starts a new session in the same workspace. For a new session with
+   prior dialogue, the orchestrator writes the full history to
+   `prior-dialogue.md`. The message lists the files to read
+   ([ADR-0010](adr/0010-restore-session-through-workspace-files.md)).
+4. The orchestrator saves the input before it calls `sendMessage`.
+   The adapter runs the agent CLI through the
+   [process transport](../orchestrator/transport/process.mjs).
+   The orchestrator checks the reply against the
+   [result schema](../schemas/agent/result.schema.json) before it saves
+   the reply in the transcript.
+5. The orchestrator compares the workspace artifact with the project copy.
+   If they differ, `#saveDraft` checks the stage state and the original
+   draft digest again. [`inspectProject`](../core/validation/validator.mjs)
+   checks the proposed content in memory before the orchestrator replaces
+   the project file. A draft save leaves the revision unchanged.
+
+### Decisions and recovery
+
+`approve` and `reject` call the [controller](../core/workflow/controller.mjs)
+directly. The [initial state](../common/config/STATUS.json) sets `idea`
+to `draft` and locks the other stages.
+
+- Approval checks the draft and approved artifacts. The controller records
+  IDs and the digest. It generates tables for requirements and tasks.
+  The [state machine](../core/workflow/state-machine.mjs) opens the next
+  stage if one exists.
+- `<stage> reject` keeps a draft in `draft` or reopens an approved stage.
+  `reject <stage>` requires an approved stage. Reopening locks later stages
+  and clears affected generated text. Author text and ID history remain.
+
+Each decision advances the revision once. The controller writes the
+journal, changed artifacts, `TRACE.json`, then `STATUS.json`.
+After an interruption, the next control command runs recovery only.
+Recovery checks the digest of `STATUS.json`. It verifies the new revision
+or restores the original files. Unknown file contents stop recovery
+([ADR-0002](adr/0002-transactional-decision-journal-and-recovery.md)).
+
+### Project validation and export
+
+`idea2go validate` and `Idea2Go-Validator` use the same
+[read-only project check](../core/validation/standalone-validator.mjs).
+They check existing artifacts and the approved links. A pending
+transaction blocks this check and export.
+
+After all three approvals, [`exportSpecification`](../core/export/export.mjs)
+reads a snapshot under a shared project lock. Bun bundles the validation
+rules into `validate.mjs`. The package contains the three artifacts,
+`TRACE.json`, `AGENTS.md`, `validate.mjs`, and `MANIFEST.json`.
+The exporter [checks the package](../core/export/package.mjs) in a
+temporary directory before it publishes the package to a new path
+([ADR-0015](adr/0015-export-approved-specifications.md)).
+
+The [exported validator](../core/export/validate.mjs) runs offline with
+Node.js. It reuses [`validateDocument`](../core/validation/document.mjs)
+to check the copy. A Markdown checksum mismatch gives a warning.
+A checksum mismatch for `TRACE.json` or `validate.mjs` gives an error.
+
+With `--implementation`, the [scanner](../core/export/implementation.mjs)
+reads `@implements` and `@verifies` in source comments. Missing links
+give warnings by default and errors with `--strict`. The validator
+does not run project code or tests
+([ADR-0016](adr/0016-link-tasks-to-code-and-tests.md)).
+
+Each invocation with valid arguments writes
+[`traceability.html`](../core/export/report.mjs), even if validation fails.
+The report stays outside `MANIFEST.json`. The package directory must
+permit writes ([ADR-0017](adr/0017-derive-the-traceability-report.md)).
 
 ## Locks and concurrency
 
-One mechanism, a non-blocking `flock` on a directory descriptor
-([core/storage/transaction.mjs](../core/storage/transaction.mjs)), serves
-every lock. The kernel releases it when the owning process exits or dies,
-so a crash never blocks later work.
+[transaction.mjs](../core/storage/transaction.mjs) uses nonblocking
+`flock` on directory descriptors. The kernel releases a lock when the
+descriptor closes.
 
-| Lock | Scope | Held for |
-|---|---|---|
-| Project lock on `.agents` | STATUS/TRACE reads, each `sessions.json` read-modify-write, a decision commit, a draft save | One short state operation |
-| Run turn lock on `.agents/runs/<runId>` | One turn of one stage | The whole turn, including the agent request |
+- Project validation and the export snapshot use a shared lock on `.agents/`.
+  Decisions and draft saves use an exclusive lock.
+  [`updateSessions`](../orchestrator/sessions.mjs) reads, changes, and
+  saves session data under one exclusive lock. It retries brief conflicts.
+- The lock on `.agents/runs/<runId>/` covers the entire turn.
+  A concurrent turn on the same run fails with `IDEA2GO-STATE-005`.
+  The orchestrator releases the project lock before the agent request
+  ([ADR-0008](adr/0008-directory-flock-mechanism-and-run-turn-lock.md)).
 
-Session state (`sessions.json`) changes only through
-`updateSessions`: read, modify, and write inside one exclusive project
-lock. A mutator always sees the state the last writer committed, so
-concurrent processes cannot erase committed history, and a stale snapshot
-cannot be written back. A second turn of the same stage stops with
-`IDEA2GO-STATE-005` and names the busy workspace; brief project-lock
-contention is retried for a bounded time and then reports
-`IDEA2GO-STATE-004`.
+## External dependencies and constraints
 
-## Installed kit
+- The kit requires Bun 1.4 or later. Native file operations use
+  `libSystem` on macOS or `libc.so.6` on Linux.
+- [secure-fs.mjs](../core/storage/secure-fs.mjs) rejects symbolic links,
+  hard links, and special files during orchestrator access to the workspace.
+  The agent process depends on its own permissions.
+  Qwen Code requires a verified filesystem sandbox. ZCode cannot resume
+  native sessions. See the [security model](SECURITY_MODEL.md) and
+  [agent compatibility](AGENT_COMPATIBILITY.md).
+- [Idea2Go Workspace](../Idea2Go-Workspace/ARCHITECTURE.md) is a separate
+  VS Code extension. It reads project state and uses its own Codex client.
 
-```text
-<project>/
-├── idea2go                  CLI launcher (shell, absolute paths)
-├── Idea2Go-Validator        standalone read-only check
-└── .agents/
-    ├── STATUS.json  TRACE.json  TRANSACTION.json  config.json  sessions.json
-    ├── runs/<runId>/workspace
-    └── idea2go/
-        ├── cli/  core/  orchestrator/  adapters/  schemas/
-        ├── defaults/{STATUS,TRACE}.json
-        └── templates/  messages/  instructions/   (the selected locale only)
-```
+## Build and validation
 
-`.codex/` directories and agent skills are not installed. Supported agents:
-codex, opencode, deepseek-harness, qwen-code, zcode; mock is for tests.
-Capabilities and limitations of each are in
-[AGENT_COMPATIBILITY.md](AGENT_COMPATIBILITY.md);
-the contract is in [AGENT_ADAPTER_CONTRACT.md](AGENT_ADAPTER_CONTRACT.md).
-
-## External dependencies
-
-- Bun 1.4+ (FS, the `flock` and `openat`/`mkdirat`/`renameat`/`unlinkat`
-  FFI bindings on macOS/Linux).
-- Agent CLIs are external products; Idea2Go does not change their global
-  settings and stores none of their secrets.
-
-## Tests
-
-- `bun run test:unit` — core, installer, CLI arguments, messages,
-  instructions, the secure workspace file mechanism, locked session
-  updates.
-- `bun run test:contract` — the adapter contract (registry, capabilities,
-  configuration, scripted turns), and each adapter against its fake CLI.
-- `bun run test:integration` — the full cycle through the mock agent, agent
-  switching, CLI crashes, timeouts, corrupted sessions, write races,
-  workspace boundary violations (symbolic links, hard links, special
-  files, substitution races), concurrent session writes from independent
-  processes, and the death of a lock-owning process; the installed kit with
-  the Qwen Code adapter and its fake CLI.
-- Tests contact no paid API.
-
-## Known constraints
-
-- Installation is create-only; path conflicts need manual resolution.
-- Filesystem isolation of the agent process depends on each agent's own
-  mechanisms. The orchestrator enforces the boundary for its own workspace
-  reads and writes (`openat(O_NOFOLLOW)` walks, hard-link and special-file
-  refusal, atomic rename), and guarantees state integrity with a second
-  line (transactions, digests) — see
-  [SECURITY_MODEL.md](SECURITY_MODEL.md).
-- ZCode headless has no stable output schema or session resume: its adapter
-  runs with `structuredOutput: false`, `sessionResume: false`.
-- Qwen Code runs only inside a filesystem sandbox: the built-in Seatbelt
-  sandbox on macOS, `tools.executionSandbox` (user settings) on Linux.
-  Without a sandbox its adapter starts no turn. Its adapter also verifies
-  the effective permission mode and the tool list before the model runs, and
-  starts the CLI through `adapters/qwen-code/launcher.mjs` so that a cancel
-  stops the sandboxed process. Internet search is not available with Qwen
-  Code (`web_search` is removed by the mandatory `--safe-mode`).
-- Idea2Go-Workspace (VSCode) reads the same data, but orchestrator
-  integration is future work.
+- Run `bun install` at the repository root for the DOM tests.
+  `bun run test` runs unit, contract, integration, and wizard tests.
+  Export tests require Node.js on `PATH`.
+- After changes to the wizard, run `bun install --frozen-lockfile` and
+  `bun run build` in [tui/](../tui/). Include `tui/dist/installer.mjs`
+  in the distribution.
+- Stage new distribution files before you run `bun run manifest:update`
+  at the root. [update-manifest.mjs](../update-manifest.mjs) reads paths
+  from the Git index and hashes file contents on disk. In-place cleanup
+  removes only files that match [distribution-manifest.json](../distribution-manifest.json).
