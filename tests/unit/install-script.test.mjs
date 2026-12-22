@@ -26,6 +26,7 @@ import {
   parseLocaleArgument
 } from "../../install.mjs";
 import { copyDistribution, fakeCodexCatalog, SOURCE_ROOT } from "../helpers.mjs";
+import { enter, terminal } from "../../tui/tests/terminal.mjs";
 
 const INSTALL_SCRIPT = path.join(SOURCE_ROOT, "install.sh");
 const BUN_INSTALLER = path.join(SOURCE_ROOT, "install.mjs");
@@ -124,6 +125,76 @@ const COMPLETE_SELECTION_ARGS = [
   "--agent", "mock",
   "--web-search", "false"
 ];
+
+test("a terminal needs the bundle only for the zero-argument wizard", async () => {
+  const { root } = await environment();
+  await copyDistribution(root);
+  const cwd = path.join(root, "project");
+  await mkdir(cwd);
+  const bundle = path.join(root, "tui", "dist", "installer.mjs");
+  await rm(bundle);
+  const missing = await terminal({ root, cwd }).finish("", 1);
+  assert.match(missing, /installer\.mjs/u);
+  assert.match(missing, /\.\/install\.sh --target \./u);
+  await writeFile(bundle, 'throw new Error("broken build");');
+  const broken = await terminal({ root, cwd, direct: true }).finish("", 1);
+  assert.match(broken, /broken build/u);
+  assert.doesNotMatch(broken, /Select language/u);
+  assert.deepEqual(await readdir(cwd), []);
+  await rm(bundle);
+  const cli = terminal({ root, cwd, args: ["--target", "."] });
+  await cli.send("", "Select language");
+  await cli.send("1" + enter, "Select the AI agent");
+  await cli.send("2" + enter, "Allow Internet search");
+  assert.match(await cli.finish("n" + enter), /Installation complete/u);
+});
+
+for (const [args, direct, prompt, skipped] of [
+  [["--locale", "ru"], false, "Выберите AI-агента", "Select language"],
+  [["--agent", "codex"], true, "Select language", "Select the AI agent"]
+]) {
+  test(`one argument selects the CLI in a terminal: ${args[0]}`, async () => {
+    const { cwd, env } = await targetEnvironment();
+    const cli = terminal({ cwd, env, args, direct });
+    await cli.send("", prompt);
+    if (direct) {
+      await cli.send("1" + enter, "Select model");
+      await cli.send("0" + enter, "Allow Internet search");
+    } else {
+      await cli.send("2" + enter, "Разрешить интернет-поиск");
+    }
+    const out = await cli.finish("n" + enter);
+    assert.ok(!out.includes(skipped));
+    assert.doesNotMatch(out, /Choose interface language|Continue with interactive installation/u);
+  });
+}
+
+test("TERM=dumb keeps the shell example and confirmation in a PTY", async () => {
+  const { cwd } = await targetEnvironment();
+  const cli = terminal({ cwd, env: { TERM: "dumb" } });
+  await cli.send("", "Continue with interactive installation?");
+  assert.match(await cli.finish("n" + enter), /Example with arguments/u);
+  await assertUnchangedProject(cwd);
+});
+
+for (const args of [["--unknown", "x"], ["--target"], ["--locale", "en", "--locale", "ru"]]) {
+  test(`invalid arguments in a PTY skip the wizard: ${args.join(" ")}`, async () => {
+    const { cwd } = await targetEnvironment();
+    const out = await terminal({ cwd, args }).finish("", 1);
+    assert.match(out, /IDEA2GO-INSTALL-003/u);
+    assert.doesNotMatch(out, /Choose interface language|Select language/u);
+    await assertUnchangedProject(cwd);
+  });
+}
+
+test("complete terminal CLI with false skips Ink, prompts and model discovery", async () => {
+  const { cwd, env } = await targetEnvironment();
+  const args = ["--target", ".", "--locale", "en", "--agent", "codex", "--web-search", "false"];
+  const out = await terminal({ cwd, env, args }).finish();
+  assert.doesNotMatch(out, /\x1b|Select |Allow Internet search|Choose interface language/u);
+  assert.match(out, /Internet search: disabled/u);
+  await assert.rejects(access(path.join(env.HOME, "bin", "codex.pid")), { code: "ENOENT" });
+});
 
 for (const targetCase of TARGET_CASES) {
   for (const selection of [
@@ -589,7 +660,7 @@ test("an in-place copied distribution leaves only the installed kit and locale",
   assert.match(result.stdout, /Удалено неизменённых файлов дистрибутива: \d+\./u);
 
   for (const removed of [
-    "tests", "common", "locales", "core", "cli", "orchestrator", "adapters", "schemas", "docs",
+    "tests", "common", "locales", "core", "cli", "orchestrator", "adapters", "schemas", "docs", "tui",
     "install.mjs", "install.sh", "installer-lib.mjs", "update-manifest.mjs", "package.json"
   ]) {
     await assert.rejects(access(path.join(root, removed)), { code: "ENOENT" }, removed);

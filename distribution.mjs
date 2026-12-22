@@ -11,7 +11,7 @@ import path from "node:path";
 // Standalone distribution-manifest logic: both the installer and the
 // manifest generator import it without pulling in the runtime kit.
 
-const DISTRIBUTION_DIRECTORIES = ["tests", "common", "locales", "core", "cli", "orchestrator", "adapters", "schemas", "docs"];
+const DISTRIBUTION_DIRECTORIES = ["tests", "common", "locales", "core", "cli", "orchestrator", "adapters", "schemas", "docs", "tui"];
 const DISTRIBUTION_FILES = [
   "distribution.mjs",
   "install.mjs",

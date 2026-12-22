@@ -18,11 +18,13 @@ import {
 
 const USAGE = [
   "Usage: install.sh [--target <directory>] [--locale en|ru]",
-  "  --agent <codex|opencode|deepseek-harness|qwen-code|zcode|...>",
+  "  [--agent <codex|opencode|deepseek-harness|qwen-code|zcode|...>]",
   "  [--model <model-id>] [--reasoning-effort <effort>]",
   "  [--web-search true|false]",
   "",
-  "--agent is required for a non-interactive installation.",
+  "Run without arguments in an interactive terminal to open the wizard.",
+  "Any argument selects the text CLI. Use ./install.sh --target . for prompts.",
+  "Supply --locale, --agent and --web-search to skip all prompts.",
   "--model and --reasoning-effort are validated by the selected agent's adapter.",
 ].join("\n");
 
@@ -330,13 +332,10 @@ export function formatPostInstallHelp(locale) {
   return `${messages[locale].join("\n")}\n`;
 }
 
-export async function main(args = process.argv.slice(2)) {
-  try {
-    const selections = await completeInstallerSelections(
-      parseInstallerArguments(args),
-    );
-    const { target, locale, agentId, agentConfig, webSearch, model, reasoningEffort } = selections;
-    const targetRoot = path.resolve(target ?? process.cwd());
+async function executeInstallation(selections, uiLocale) {
+  const { target, locale, agentId, agentConfig, webSearch, model, reasoningEffort } = selections;
+  const targetRoot = path.resolve(target ?? process.cwd());
+  if (!uiLocale) {
     const selectionMessages = {
       en: {
         title: "Installation settings:",
@@ -379,68 +378,105 @@ export async function main(args = process.argv.slice(2)) {
         "",
       ].join("\n"),
     );
+  }
 
-    const result = await installToProject({
-      targetRoot,
-      locale,
-      agentId,
-      agentConfig,
-      webSearch,
-    });
-    const messages = {
-      en: {
-        filesInstalled: `Idea2Go files installed in ${result.targetRoot}.`,
-        resources: "Runtime",
-        launcher: "CLI launcher",
-        distributionRemoved: "Unchanged distribution files removed",
-        distributionPreserved:
-          "Changed, unknown, or non-regular distribution paths kept",
-        cleanupWarning: "Cleanup warning",
-        permissionsNotice:
-          "Normal operation does not require full-access or bypass modes.",
-      },
-      ru: {
-        filesInstalled: `Файлы Idea2Go установлены в ${result.targetRoot}.`,
-        resources: "Среда выполнения",
-        launcher: "Лаунчер CLI",
-        distributionRemoved: "Удалено неизменённых файлов дистрибутива",
-        distributionPreserved:
-          "Сохранено изменённых, неизвестных или нестандартных объектов дистрибутива",
-        cleanupWarning: "Предупреждение очистки",
-        permissionsNotice:
-          "Для обычной работы не требуются режимы полного доступа или обхода разрешений.",
-      },
-    }[locale];
+  const result = await installToProject({
+    targetRoot,
+    locale,
+    agentId,
+    agentConfig,
+    webSearch,
+  });
+  const messages = {
+    en: {
+      filesInstalled: `Idea2Go files installed in ${result.targetRoot}.`,
+      resources: "Runtime",
+      launcher: "CLI launcher",
+      distributionRemoved: "Unchanged distribution files removed",
+      distributionPreserved:
+        "Changed, unknown, or non-regular distribution paths kept",
+      cleanupWarning: "Cleanup warning",
+      permissionsNotice:
+        "Normal operation does not require full-access or bypass modes.",
+    },
+    ru: {
+      filesInstalled: `Файлы Idea2Go установлены в ${result.targetRoot}.`,
+      resources: "Среда выполнения",
+      launcher: "Лаунчер CLI",
+      distributionRemoved: "Удалено неизменённых файлов дистрибутива",
+      distributionPreserved:
+        "Сохранено изменённых, неизвестных или нестандартных объектов дистрибутива",
+      cleanupWarning: uiLocale ? "Не все файлы дистрибутива удалось проверить или удалить" : "Предупреждение очистки",
+      permissionsNotice:
+        "Для обычной работы не требуются режимы полного доступа или обхода разрешений.",
+    },
+  }[locale];
 
-    process.stdout.write(`\n${messages.filesInstalled}\n`);
+  process.stdout.write(`\n${messages.filesInstalled}\n`);
 
-    const cleanup = await cleanupCopiedDistribution(result.targetRoot);
-    for (const warning of cleanup.warnings) {
-      process.stderr.write(`${messages.cleanupWarning}: ${warning}\n`);
-    }
+  const cleanup = await cleanupCopiedDistribution(result.targetRoot);
+  for (const warning of cleanup.warnings) {
+    process.stderr.write(`${messages.cleanupWarning}: ${warning}\n`);
+  }
 
-    process.stdout.write(
-      [
-        `${messages.resources}: ${result.resourceRoot}`,
-        `${messages.launcher}: ${result.cliPath}`,
-        `Validator: ${result.validatorPath}`,
-        ...(cleanup.removed.length > 0
-          ? [`${messages.distributionRemoved}: ${cleanup.removed.length}.`]
-          : []),
-        ...(cleanup.preserved.length > 0
-          ? [`${messages.distributionPreserved}: ${cleanup.preserved.length}.`]
-          : []),
-        "",
-        formatPostInstallHelp(locale),
-        messages.permissionsNotice,
-        "",
-      ].join("\n"),
-    );
+  process.stdout.write(
+    [
+      `${messages.resources}: ${result.resourceRoot}`,
+      `${messages.launcher}: ${result.cliPath}`,
+      `${uiLocale === "ru" ? "Валидатор" : "Validator"}: ${result.validatorPath}`,
+      ...(cleanup.removed.length > 0
+        ? [`${messages.distributionRemoved}: ${cleanup.removed.length}.`]
+        : []),
+      ...(cleanup.preserved.length > 0
+        ? [`${messages.distributionPreserved}: ${cleanup.preserved.length}.`]
+        : []),
+      "",
+      formatPostInstallHelp(uiLocale ?? locale),
+      messages.permissionsNotice,
+      "",
+    ].join("\n"),
+  );
+}
+
+async function loadWizard() {
+  try {
+    const { runWizard } = await import("./tui/dist/installer.mjs");
+    if (typeof runWizard !== "function") throw new Error("Missing runWizard export.");
+    return runWizard;
   } catch (error) {
-    const code =
-      error instanceof InstallError ? error.code : "IDEA2GO-INSTALL-999";
-    process.stderr.write(`${code}\n\n${error.message}\n`);
+    throw new InstallError("IDEA2GO-INSTALL-006",
+      `Cannot load the installer wizard: ${error.message}\nRun the text installer: ./install.sh --target .`);
+  }
+}
+
+export async function main(args = process.argv.slice(2)) {
+  const useTui = args.length === 0 &&
+    process.stdin.isTTY === true &&
+    process.stdout.isTTY === true &&
+    process.env.TERM !== "dumb";
+  let uiLocale;
+  const ignoreInterrupt = () => {};
+  try {
+    let selections;
+    if (useTui) {
+      const runWizard = await loadWizard();
+      const result = await runWizard();
+      if (result.cancelled) return;
+      ({ selections, uiLocale } = result);
+      // Ink has released the terminal. Protect writes from a late Ctrl+C.
+      process.on("SIGINT", ignoreInterrupt);
+    } else {
+      selections = await completeInstallerSelections(parseInstallerArguments(args));
+    }
+    await executeInstallation(selections, uiLocale);
+  } catch (error) {
+    const code = error instanceof InstallError || (useTui && error.code)
+      ? error.code : "IDEA2GO-INSTALL-999";
+    const title = uiLocale === "ru" ? "Ошибка установки.\n" : uiLocale ? "Installation failed.\n" : "";
+    process.stderr.write(`${code}\n\n${title}${error.message}\n`);
     process.exitCode = 1;
+  } finally {
+    if (useTui) process.off("SIGINT", ignoreInterrupt);
   }
 }
 

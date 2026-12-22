@@ -8,15 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { installToProject } from "../installer-lib.mjs";
+import { DISTRIBUTION_DIRECTORIES, installToProject } from "../installer-lib.mjs";
 
 export const SOURCE_ROOT = path.dirname(import.meta.dir);
 
 export async function copyDistribution(targetRoot) {
-  for (const directory of ["common", "locales", "tests", "core", "cli", "orchestrator", "adapters", "schemas", "docs"]) {
+  for (const directory of DISTRIBUTION_DIRECTORIES) {
     await cp(path.join(SOURCE_ROOT, directory), path.join(targetRoot, directory), {
       recursive: true,
-      filter: source => path.basename(source) !== ".DS_Store"
+      filter: source => ![".DS_Store", "node_modules"].includes(path.basename(source))
     });
   }
   for (const file of [

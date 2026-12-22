@@ -28,10 +28,11 @@ import {
   assertSupportedBunRuntime,
   cleanupCopiedDistribution,
   distributionFileHash,
+  preflightInstallation,
   validateDistributionManifest,
   installToProject
 } from "../../installer-lib.mjs";
-import { readJson, SOURCE_ROOT } from "../helpers.mjs";
+import { copyDistribution, readJson, SOURCE_ROOT } from "../helpers.mjs";
 import { updateDistributionManifest } from "../../update-manifest.mjs";
 
 async function temporaryProject() {
@@ -273,6 +274,13 @@ test("installs only the agent-independent runtime kit without agent files", asyn
   await missing(path.join(root, ".codex"));
 });
 
+test("preflight rejects a file as the project folder", async () => {
+  const file = path.join(await temporaryProject(), "file");
+  await writeFile(file, "keep");
+  await assert.rejects(preflightInstallation(file), { code: "IDEA2GO-INSTALL-002" });
+  assert.equal(await readFile(file, "utf8"), "keep");
+});
+
 test("a pre-existing plugin target aborts before any installation write", async () => {
   const root = await temporaryProject();
   const plugin = path.join(root, ".agents", "plugins", "idea2go-workflow");
@@ -375,6 +383,25 @@ test("cleanup removes matching files and empty distribution directories, retaini
   assert.equal(await readFile(path.join(root, "common", "user.txt"), "utf8"), "keep");
   await access(path.join(root, "common", "user-empty-directory"));
   assert.deepEqual(await readFile(manifestPath), manifest);
+});
+
+test("the distribution ships the wizard without dependencies and cleanup protects local edits", async () => {
+  const root = await temporaryProject();
+  await copyDistribution(root);
+  const manifest = await readJson(path.join(root, "distribution-manifest.json"));
+  const bundle = "tui/dist/installer.mjs";
+  assert.ok(manifest.files.some(entry => entry.path === bundle));
+  assert.ok(!manifest.files.some(entry => entry.path.startsWith("tui/node_modules/")));
+  await missing(path.join(root, "tui", "node_modules"));
+  const { runWizard } = await import(path.join(root, bundle));
+  assert.equal(typeof runWizard, "function");
+  await writeFile(path.join(root, "tui", "build.mjs"), "edited");
+  await writeFile(path.join(root, "tui", "dist", "other"), "unknown");
+  const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
+  assert.ok(result.removed.includes(bundle));
+  await missing(path.join(root, bundle));
+  assert.equal(await readFile(path.join(root, "tui", "build.mjs"), "utf8"), "edited");
+  assert.equal(await readFile(path.join(root, "tui", "dist", "other"), "utf8"), "unknown");
 });
 
 test("cleanup preserves a modified manifest-listed file and its directory", async () => {

@@ -60,13 +60,32 @@ Code needs a filesystem sandbox: the built-in sandbox on macOS, or
 
 ## How to install
 
-Run the interactive installer from the target project:
+Run the bundled wizard from the target project in an interactive terminal.
+No package installation is needed.
 
 ```sh
 /path/to/idea2go/install.sh
 ```
 
-Non-interactive:
+The wizard always starts in English. Choose English or Русский for both
+the interface and project documents. Accept the current folder or type
+another existing path. Choose an agent, its model settings if supported,
+and Internet search permission. Use ↑ and ↓ to select, Enter to accept,
+Esc to go back and Ctrl+C to cancel. On the review screen, only Y or Д
+(either case) starts installation.
+
+Any argument selects the text CLI. It asks for missing settings. To use
+the text prompts in the current folder, run the following command.
+
+```sh
+./install.sh --target .
+```
+
+Use `--locale ru` or `--locale en` to skip the language prompt. A run
+without arguments also uses text prompts when input or output is redirected
+or `TERM=dumb`. The same mode selection applies to `bun install.mjs`.
+
+For unattended installation, supply all three required settings.
 
 ```sh
 ./install.sh \
@@ -102,6 +121,17 @@ local `./install.sh` also removes only unchanged distribution files listed in
 `distribution-manifest.json` after a successful installation; changed,
 unknown and non-regular paths are preserved. The manifest is validated before
 any deletion; if it is missing or invalid, cleanup is skipped with a warning.
+
+Developers who change the wizard can rebuild it from the repository root.
+Include the generated `tui/dist/installer.mjs` and any new files in the Git
+index before refreshing the distribution manifest.
+
+```sh
+(cd tui && bun install --frozen-lockfile && bun run build)
+git add tui
+bun run manifest:update
+bun run test
+```
 
 ### Installed layout
 

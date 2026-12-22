@@ -14,7 +14,7 @@ idea2go_confirm() {
   esac
 }
 
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 0 ] && { [ ! -t 0 ] || [ ! -t 1 ] || [ "${TERM:-}" = dumb ]; }; then
   printf '%s\n' \
     "Example with arguments / Пример запуска с аргументами:" \
     "" \

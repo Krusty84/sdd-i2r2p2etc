@@ -10,7 +10,7 @@
   },
   "scripts": {
     "manifest:update": "bun update-manifest.mjs",
-    "test": "bun test tests/unit tests/contract tests/integration",
+    "test": "bun test tests/unit tests/contract tests/integration tui/tests",
     "test:unit": "bun test tests/unit",
     "test:contract": "bun test tests/contract",
     "test:integration": "bun test tests/integration"

@@ -98,6 +98,9 @@ export async function preflightInstallation(
   { ignoredTargets = [] } = {},
 ) {
   const root = await realpath(targetRoot);
+  if (!(await lstat(root)).isDirectory()) {
+    throw new InstallError("IDEA2GO-INSTALL-002", `Expected a project directory: ${root}`);
+  }
   const conflicts = [];
   const ignored = new Set(ignoredTargets);
 

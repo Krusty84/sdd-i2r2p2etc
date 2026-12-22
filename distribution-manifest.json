@@ -194,7 +194,7 @@
     },
     {
       "path": "distribution.mjs",
-      "sha256": "23af34af315c503e159daa7b6b4a8b2f7b108c92780aeadc5376d27f32a34beb"
+      "sha256": "0db6b695860ab35e16b5d33fb520dc3880173ac079f2920b31b76325426dc6a7"
     },
     {
       "path": "docs/AGENT_ADAPTER_CONTRACT.md",
@@ -274,15 +274,15 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "743fab2c99a966e0dd6ec4ae00650941577bf77d162d70dd37fad72d30c943c2"
+      "sha256": "3ee6a3dd87fe5e6a77a855687fc6ddff08b0d65e54fb35497b872e8b06aa905a"
     },
     {
       "path": "install.sh",
-      "sha256": "4efee4ed15db653494897600551376a196a7cd09cfacc604057250ed5f1f2455"
+      "sha256": "22848ed994ee43a4a9cbad565859c3e7d7bbbbf87eefcc7d90c701dcf90c3802"
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "6ea76022a918464b82b8ac92048bc435ec54280b77aa3f2af0918050c918f7bd"
+      "sha256": "1c6e4f1596f1aaad2db833869e7e1213cb60bb6d23d0343d98ec0a56dc52c373"
     },
     {
       "path": "locales/en/instructions/idea.md",
@@ -366,7 +366,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "56d82db7e1fabd6dfef88f3de38a850f65eaf4f5d8630c17923a7cc90494df6f"
+      "sha256": "6281f0aa6babe4b9f0209c43af66c709921e4514e0b71c4de6d67be7074c1537"
     },
     {
       "path": "schemas/agent/capabilities.schema.json",
@@ -426,7 +426,7 @@
     },
     {
       "path": "tests/helpers.mjs",
-      "sha256": "6fe86748fe343ccdb6218543dd9e77a05ce9a2d513937ce548fbe2fb0f378bc1"
+      "sha256": "daa0a555341ab8155fc4aa8a3eb51dbfea6ea22a8056d975bd20f7aadb5a7040"
     },
     {
       "path": "tests/integration/concurrent-sessions.test.mjs",
@@ -486,7 +486,7 @@
     },
     {
       "path": "tests/unit/install-script.test.mjs",
-      "sha256": "9d159eef72d98a91c919cd8b855a5864156e484c5e890bdaf28ef64ea2d6b1aa"
+      "sha256": "08b7060c404dd675919b47331848c5ad18f78bcee8ba882aaaef769629bc5d0a"
     },
     {
       "path": "tests/unit/installation-transaction.test.mjs",
@@ -494,7 +494,7 @@
     },
     {
       "path": "tests/unit/installer.test.mjs",
-      "sha256": "fab5f8325333f616b2fe63b5302c7a7b9cebaa235fb14f25d72801ed37ee518c"
+      "sha256": "b126b1e99daafd59722b487ba70f1d333bcce9c1fa4c48baf4f4ef98ef890486"
     },
     {
       "path": "tests/unit/markers.test.mjs",
@@ -535,6 +535,50 @@
     {
       "path": "tests/unit/transaction.test.mjs",
       "sha256": "274147a2c6e978a06095573b5c96878861db96cd341385db03feaccc6c516947"
+    },
+    {
+      "path": "tui/NOTICES.txt",
+      "sha256": "be9c8ed48975f379b2b855fe2facf74aef3d1d2aafc94b82d6bd0332f16c691a"
+    },
+    {
+      "path": "tui/build.mjs",
+      "sha256": "de6726ac9f06ae7b983176df78e1016aaf9b29c25f6da2996c800d670ae48b09"
+    },
+    {
+      "path": "tui/bun.lock",
+      "sha256": "89b163bb7f1838a90d1855bd88e3b58d7e41bc16ea30f40ae7f96ecbde65d97f"
+    },
+    {
+      "path": "tui/dist/installer.mjs",
+      "sha256": "60a9b84021780bd35decf904008cdac60fd41aeda433c93a1f40eebd8656bb95"
+    },
+    {
+      "path": "tui/installer/installer.jsx",
+      "sha256": "da37c530af383da108aa2f6db2f83fc8a3addbcce98d4f8bbe8b764160ef55c7"
+    },
+    {
+      "path": "tui/installer/wizard.mjs",
+      "sha256": "86f33b0c8d18d6acb03a5f3c2bd4b33529375c58d1ea5b4211aa4036beb12a5a"
+    },
+    {
+      "path": "tui/locales/en.json",
+      "sha256": "73b9a42c8afe0a74040a76688b21ba6afdb04f629f22f0ea6e55d2d0aafb3b6b"
+    },
+    {
+      "path": "tui/locales/ru.json",
+      "sha256": "440f819bed54d4a1ed2f88970849fe4f1373fc93a23c37ffa17e482a82922c4f"
+    },
+    {
+      "path": "tui/package.json",
+      "sha256": "cd897d7901c17f8faf405edd7e65b542c4e51164f8f884da402bca1001b253d0"
+    },
+    {
+      "path": "tui/tests/terminal.mjs",
+      "sha256": "a0ea86a169f79621c33427ddeca69938fa6d54d50a09d420a80a9421212692e5"
+    },
+    {
+      "path": "tui/tests/wizard.test.mjs",
+      "sha256": "06d98875aa407e9d6c6fbe4d010a004c4d2b5f77b16c7da9135f6dbb63d91636"
     },
     {
       "path": "update-manifest.mjs",
