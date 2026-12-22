@@ -273,6 +273,34 @@
       "sha256": "c9b8af3196d8ee1c4b041c42e378caa3300595e5eda3641612f32634085e1cbe"
     },
     {
+      "path": "docs/adr/0012-bind-commands-to-the-named-stage.md",
+      "sha256": "63f12e038dd57a2563f0c05b487b9296ecf42bd2b8b720da675c7ae64e5b0b89"
+    },
+    {
+      "path": "docs/adr/0013-query-agent-model-catalogs.md",
+      "sha256": "9d91b7f71f817ab7a98210592042453c8dd5d4eff8f4be5eacf475afe653393c"
+    },
+    {
+      "path": "docs/adr/0014-check-the-selected-agent.md",
+      "sha256": "46361fe007d31ad636d1a65eba0a3fa15cc064058477351d84a0cc2f8f0cdab0"
+    },
+    {
+      "path": "docs/adr/0015-export-approved-specifications.md",
+      "sha256": "776e2edf009676c954601636bdf059d4615a46b1b8444a66b14ff5f8b21865c8"
+    },
+    {
+      "path": "docs/adr/0016-link-tasks-to-code-and-tests.md",
+      "sha256": "a41d4ceb8d207ade09384a3df1ceac0319a3700c45cfa04cafb313f671584241"
+    },
+    {
+      "path": "docs/adr/0017-derive-the-traceability-report.md",
+      "sha256": "c64ccb8fbd1333fe8179d73c310f1546ff559f485068cb6ec51141d4ddc02b7f"
+    },
+    {
+      "path": "docs/adr/0018-share-the-installation-procedure.md",
+      "sha256": "a951a52b91d652154ecded2d17bd1b70b0bf8fe0c7f77e672b09abccd8c69f9b"
+    },
+    {
       "path": "install.mjs",
       "sha256": "4716783b1a6822a0925590613ce9a0e7c65ab712967da71e42fa6055d1ed14e8"
     },
