@@ -40,10 +40,11 @@ export function terminal({ cwd, root = SOURCE_ROOT, args = [], env = {}, direct 
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const frame = Bun.stripANSI(output.slice(start));
-      if (frame.includes(expected)) return frame;
+      if (typeof expected === "function" ? expected(frame) : frame.includes(expected)) return frame;
       await Bun.sleep(10);
     }
-    assert.fail(`Expected "${expected}" in:\n${Bun.stripANSI(output.slice(start))}`);
+    const last = Bun.stripANSI(output.slice(start)) || Bun.stripANSI(output).split("\n").slice(-24).join("\n");
+    assert.fail(`Expected "${expected}" in:\n${last}`);
   }
 
   async function finish(keys = "", code = 0) {

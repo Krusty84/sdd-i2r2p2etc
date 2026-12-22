@@ -12,7 +12,7 @@ import { readProjectConfig } from "../../core/storage/status-store.mjs";
 import { withProjectLock, recoverTransaction } from "../../core/storage/transaction.mjs";
 import { projectContext } from "../../core/validation/validator.mjs";
 import { executeControlCommand } from "../../core/workflow/controller.mjs";
-import { agentInfo, describeError, panel, shortcuts, snapshot, stageInfo, translations, turnResult } from "./screen.mjs";
+import { agentInfo, canExport, describeError, panel, shortcuts, snapshot, stageInfo, translations, turnResult } from "./screen.mjs";
 import { frame } from "./view.jsx";
 
 async function settings(root, config, createKitRegistry) {
@@ -69,8 +69,10 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
     home({ busy: "turn", turn: null, progress: "", offset: null });
     let result;
     try {
+      const fresh = await settings(root, await readProjectConfig(root), createKitRegistry);
+      update(fresh);
       const context = await projectContext(root);
-      active.dialogue = await prepareDialogue(context, current.config, current.registry);
+      active.dialogue = await prepareDialogue(context, fresh.config, fresh.registry);
       if (!active.cancelled) {
         const progress = text => {
           if (!active.cancelled) update({ progress: text });
@@ -78,7 +80,7 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
         const outcome = await active.dialogue.turn({
           stageId: id, userMessage: message, onProgress: event => progress(event.content)
         }, progress);
-        result = turnResult(outcome, context.messages, ui);
+        result = turnResult(outcome, context.messages, fresh.ui);
       }
     } catch (error) {
       result = { issue: describeError(error) + "\n" + ui.doctor };
@@ -86,12 +88,16 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
       request.current = null;
     }
     if (active.cancelled && (!result || result.issue)) result = { issue: ui.cancelled };
-    const project = await snapshot(root);
+    // A configuration error can also prevent a fresh project read.
+    const project = active.dialogue ? await snapshot(root) : current.project;
     const viewStage = project.status.currentStage;
+    const turn = { id, ...result };
+    if (result.issue) turn.retryMessage = message;
+    const inputs = { ...current.inputs };
+    if (!result.issue && inputs[id] === message) delete inputs[id];
     home({
-      project, viewStage, progress: "", turn: { id, ...result }, offset: null,
+      project, viewStage, progress: "", turn, inputs, offset: null,
       notice: viewStage === id ? "" : result.issue || ui.changed,
-      inputs: { ...current.inputs, [id]: result.issue ? message : "" },
       editing: id === viewStage && !result.issue && result.question && !project.pending
     });
   }
@@ -119,7 +125,15 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
       home({ mode: "done", revision, offset: 0 });
     } catch (error) {
       const reason = error.code === "EEXIST" ? ui.occupied : describeError(error);
-      update({ error: ui.exportError + " " + reason, busy: null, offset: null });
+      const failure = ui.exportError + " " + reason;
+      const project = await snapshot(root);
+      const { revision, currentStage } = project.status;
+      const changed = revision !== current.project.status.revision || currentStage !== current.viewStage;
+      if (!canExport(project)) {
+        home({ project, viewStage: currentStage, turn: null, offset: null, notice: failure });
+        return;
+      }
+      update({ project, turn: changed ? null : current.turn, error: failure, busy: null, offset: null });
     }
   }
 
@@ -128,9 +142,14 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
     try {
       switch (action) {
         case "send":
+          return await send(current, current.inputs[id] ?? "");
         case "retry":
+          if (current.turn?.id === id && current.turn.retryMessage !== undefined) {
+            return await send(current, current.turn.retryMessage);
+          }
+          return;
         case "start":
-          return await send(current, action === "start" ? "" : current.inputs[id] ?? "");
+          return await send(current, "");
         case "edit":
         case "continue":
         case "revise":
@@ -179,11 +198,11 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
         }
       }
     } catch (error) {
-      let project = current.project;
+      let project;
       try {
         project = await snapshot(root);
       } catch {
-        // Keep the last readable snapshot for a manual refresh.
+        project = { ...current.project, unavailable: true };
       }
       home({ project, viewStage: project.status.currentStage, progress: "", offset: null,
         error: ui.error + " " + describeError(error) });
@@ -248,7 +267,7 @@ function App({ initial, createKitRegistry, prepareDialogue }) {
       if (/^[yд]$/iu.test(input)) void perform("confirm", current);
       return;
     }
-    if (/^[123]$/u.test(input) && !project.pending && mode !== "done") {
+    if (/^[123]$/u.test(input) && !project.pending && !project.unavailable && mode !== "done") {
       selectStage(current, project.workflow.stages[Number(input) - 1]);
       return;
     }

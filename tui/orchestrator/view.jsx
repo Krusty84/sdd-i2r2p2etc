@@ -57,6 +57,7 @@ function Header({ state, wide, padding }) {
 
 function Stages({ state, info, wide, padding }) {
   const { ui, project: { workflow, status }, viewStage } = state;
+  if (state.project.unavailable) return <Box height={wide ? 3 : 2} />;
   const current = workflow.stages.findIndex(stage => stage.id === status.currentStage);
   return <Box height={wide ? 3 : 2} paddingX={padding} paddingTop={wide ? 1 : 0} justifyContent="space-between">
     <Box>
@@ -146,7 +147,7 @@ function controls(state, info, action, columns) {
   if (busy === "turn") hints.push("Esc/Ctrl+C " + ui.cancel);
   else if (!busy) {
     if (field.length) hints.push("Ctrl+U " + ui.clear, "Esc " + (editing ? ui.unfocus : ui.cancel));
-    else if (!confirm && mode !== "done" && !state.project.pending) {
+    else if (!confirm && mode !== "done" && !state.project.pending && !state.project.unavailable) {
       hints.push("1–3 " + ui.stages);
       if (actions.length > 1) hints.push("Tab/⇧Tab " + ui.select);
       if (actions[0] === "open") hints.push("V " + ui.document);

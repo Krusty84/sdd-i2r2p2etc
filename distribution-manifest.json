@@ -582,7 +582,7 @@
     },
     {
       "path": "tui/dist/orchestrator.mjs",
-      "sha256": "fcbf5b030f1abbb8170910ef1750a1786bfbce35a6df354c35728709741c3142"
+      "sha256": "4a065c90a0b903c1726c32029dc8cd9b78dbfa88ea8ec93d91bd9df15889f843"
     },
     {
       "path": "tui/installer/installer.jsx",
@@ -610,15 +610,15 @@
     },
     {
       "path": "tui/orchestrator/orchestrator.jsx",
-      "sha256": "66f31092fd316aef99e396d88bab98d68fb2bb43c6757f578d39fefac83e5cb7"
+      "sha256": "60c6ef4c44d051f52dd5b9740b6f369142ea919142e0c6e4e3adfbdc8ee5b943"
     },
     {
       "path": "tui/orchestrator/screen.mjs",
-      "sha256": "fedf7c7862551fc396bdd7861b62ab4af7f8398ea6d68aba56098bbd192b962f"
+      "sha256": "440b7ee6f48ca363240d4d4dd95c181992d9338e60ff8f7fbb6172d16162fdab"
     },
     {
       "path": "tui/orchestrator/view.jsx",
-      "sha256": "40918dbb93d5059ba87e2f9420d3efd576cd21f19901c6be6d4f8045bc1c4434"
+      "sha256": "ad7852fb8e5f9e7d22035402ce32756cf797a654faed688eb8ca133bdff4d89b"
     },
     {
       "path": "tui/package.json",
@@ -626,15 +626,15 @@
     },
     {
       "path": "tui/tests/orchestrator.test.mjs",
-      "sha256": "f44175299d953f4c1a00e7445fbdeefdfa6f3679ab3e2dafcfa67b38ab1bc51b"
+      "sha256": "4bff381f3685f4c596b9b07fb15f6199093797a803088d98c1d07188288f6a95"
     },
     {
       "path": "tui/tests/terminal.mjs",
-      "sha256": "ff8679877e5a100e592e791b5ed1777eb53473f09a63083e82052602a9fe194d"
+      "sha256": "4cb8479462ec77ec0eabca2b93a97c3a3a0ee89494a7ffcce533449c90db79b8"
     },
     {
       "path": "tui/tests/wizard.test.mjs",
-      "sha256": "7eead7ceff97ebc60a8f14df66f70640c529cd77b9091e1516271247b4914bf5"
+      "sha256": "1e16b513042ace59da757dcbeb1fd6f1bc742374d3e65f4609d66cc1bd655d15"
     },
     {
       "path": "update-manifest.mjs",

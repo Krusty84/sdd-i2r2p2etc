@@ -37,6 +37,24 @@ async function open(root, expected, options = {}) {
   return { ...app, first };
 }
 
+function filenameAtCursor(file) {
+  // Only the last two rows of a long command are visible in the editor.
+  return frame => frame.split(/\r?\n/u).filter(line => line.startsWith("│"))
+    .map(line => line.slice(1).trim()).join("").includes(path.basename(file) + "▏");
+}
+
+function assertDestination(frame, target) {
+  const block = frame.match(/DESTINATION *\r?\n([^│]+)│/u);
+  assert.ok(block, frame);
+  let rest = target;
+  for (const row of block[1].trim().split(/\r?\n/u)) {
+    const part = row.trim();
+    assert.ok(rest.startsWith(part), block[1]);
+    rest = rest.slice(part.length).trimStart();
+  }
+  assert.equal(rest, "");
+}
+
 test("TUI translations match and structured question and error types take precedence", () => {
   const { en, ru } = translations;
   assert.deepEqual(Object.keys(en).sort(), Object.keys(ru).sort());
@@ -167,7 +185,7 @@ test("invalid draft gets two repair attempts and a scrollable diagnostic, with n
   const invalid = path.join(root, "invalid.md");
   await writeFile(invalid, "invalid draft");
   const app = await open(root, "Describe your idea");
-  await app.send(paste("MOCK:WRITE " + invalid), "invalid.md▏");
+  await app.send(paste("MOCK:WRITE " + invalid), filenameAtCursor(invalid));
   const result = await app.send(enter, "Retry");
   assert.doesNotMatch(result, /Check passed|Approve  A/u);
   assert.equal((await history(root)).length, 6);
@@ -188,7 +206,7 @@ test("installed mock drafts, final screen, portable export, occupied path and ca
       await app.send(enter, "Continue dialogue");
       await app.send(enter, "Send");
     }
-    await app.send(paste("MOCK:WRITE " + source), id + ".md▏");
+    await app.send(paste("MOCK:WRITE " + source), filenameAtCursor(source));
     await app.send(enter, "Open document");
     await app.send(enter, content.split("\n")[0]);
     await app.send(esc, "Open document");
@@ -210,13 +228,13 @@ test("installed mock drafts, final screen, portable export, occupied path and ca
   const final = await open(root, "Export specification", { cwd: path.join(root, "docs") });
   assert.match(final.first, /All stages approved[\s\S]*TASKS.md +Tasks 1[\s\S]*Export specification +Enter/u);
   const form = await final.send(enter, "./spec▏");
-  assert.ok(form.includes(path.join(root, "spec")));
+  assertDestination(form, path.join(root, "spec"));
   await final.send(esc, "Export specification");
   assert.ok(!(await readdir(root)).includes("spec"));
   const folder = "моя спецификация";
   const target = path.join(root, folder);
   await final.send(enter, "./spec▏");
-  await final.send(paste(folder), target);
+  assertDestination(await final.send(paste(folder), folder + "▏"), target);
   await final.send(enter + keypadEnter, "Exported revision 3");
   const files = ["AGENTS.md", "IDEA.md", "MANIFEST.json", "REQUIREMENTS.md", "TASKS.md", "TRACE.json", "validate.mjs"];
   assert.deepEqual((await readdir(target)).sort(), files);
@@ -224,12 +242,13 @@ test("installed mock drafts, final screen, portable export, occupied path and ca
   const before = await bytes();
   await final.send(enter, "Export specification");
   await final.send(enter, "./spec▏");
-  await final.send(paste(folder), target);
+  assertDestination(await final.send(paste(folder), folder + "▏"), target);
   const occupied = await final.send(enter, "The folder exists");
   assert.ok(occupied.includes(folder + "▏"));
   assert.deepEqual(await bytes(), before);
   await final.send("\x15" + paste("new"), "new▏");
   await final.send(enter, "Exported revision 3");
+  assert.deepEqual((await readdir(path.join(root, "new"))).sort(), files);
   await final.send(enter, "Export specification");
   await final.send("2", "Back to export");
   await final.send("r", "need approval again: Tasks");
@@ -248,6 +267,109 @@ test("installed mock drafts, final screen, portable export, occupied path and ca
   assert.ok((await readdir(copy)).includes("traceability.html"));
 }, 20000);
 
+async function approvedProject() {
+  const root = await installed();
+  for (const [name, content] of [["IDEA", VALID_IDEA_EN], ["REQUIREMENTS", VALID_REQUIREMENTS_EN], ["TASKS", VALID_TASKS_EN]]) {
+    await writeArtifact(root, name + ".md", content);
+    cli(root, "approve");
+  }
+  return root;
+}
+
+test("a rejected export refreshes the current stage after a CLI reopen", async () => {
+  const root = await approvedProject();
+  const app = await open(root, "Export specification");
+  await app.send(enter, "./spec▏");
+  cli(root, "requirements", "reject");
+  const refused = (await app.send(enter, "Export failed")).split("›_ Idea2Go").at(-1);
+  assert.match(refused, /× 3 Tasks[\s\S]*DIALOGUE \/ REQUIREMENTS/u);
+  assert.doesNotMatch(refused, /All stages approved|Export specification|\.\/spec▏/u);
+  assert.ok(!(await readdir(root)).includes("spec"));
+  await app.send(esc, "");
+  await Bun.sleep(80);
+  const locked = await app.send("3", "Approve Requirements first");
+  assert.doesNotMatch(locked, /All stages approved|Export specification/u);
+  await app.finish("q");
+}, 10000);
+
+test("a rejected export offers refresh or recovery when the project cannot be read", async () => {
+  const root = await approvedProject();
+  const app = await open(root, "Export specification");
+  await app.send(enter, "./spec▏");
+  const file = path.join(root, ".agents/STATUS.json");
+  const original = await readFile(file);
+  await writeFile(file, "{");
+  const unreadable = (await app.send(enter, "Refresh")).split("›_ Idea2Go").at(-1);
+  assert.match(unreadable, /IDEA2GO-STATE-003/u);
+  assert.doesNotMatch(unreadable, /All stages approved|Export specification/u);
+  await writeFile(file, original);
+  await app.send(enter, "Export specification");
+  await app.send(enter, "./spec▏");
+  await writeFile(path.join(root, ".agents/TRANSACTION.json.tmp"), "interrupted");
+  const pending = (await app.send(enter, "Recover the interrupted decision")).split("›_ Idea2Go").at(-1);
+  assert.doesNotMatch(pending, /All stages approved|Export specification/u);
+  await app.send(enter, "rolled back");
+  assert.ok(!(await readdir(root)).includes("spec"));
+  await app.finish("q");
+}, 10000);
+
+test("an unreadable configuration keeps the request without calling the previous agent", async () => {
+  const root = await installed();
+  const app = await open(root, "Describe your idea");
+  const file = path.join(root, ".agents/config.json");
+  const original = await readFile(file);
+  await writeFile(file, "{");
+  await app.send("hello", "hello▏");
+  const error = await app.send(enter, "Retry");
+  assert.match(error, /Malformed JSON/u);
+  assert.deepEqual(await history(root), []);
+  await app.send("\x1b[Z" + enter, "hello▏");
+  await app.send(esc, "Retry");
+  await writeFile(file, original);
+  await app.send(enter, "Mock reply to: hello");
+  assert.equal((await history(root)).length, 2);
+  await app.finish("q");
+});
+
+test("a CLI agent change applies to the next message and retry without restarting", async () => {
+  const root = await installed();
+  const app = await open(root, "Describe your idea", { env: { PATH: "" } });
+  cli(root, "agents", "use", "codex");
+  assert.match(cli(root, "status"), /Active agent: codex/u);
+  await app.send("hello", "hello▏");
+  const failed = await app.send(enter, "Agent codex is not available");
+  assert.match(failed, /Agent Codex CLI/u);
+  assert.deepEqual(await history(root), []);
+  cli(root, "agents", "use", "mock");
+  const retried = await app.send(enter, "Mock reply to: hello");
+  assert.match(retried.split("›_ Idea2Go").at(-1), /Agent Mock Agent/u);
+  const { runs } = await readSessions(root);
+  assert.equal(runs.idea.agentId, "mock");
+  assert.deepEqual(runs.idea.transcript.map(t => [t.role, t.text]),
+    [["user", "hello"], ["agent", "Mock reply to: hello"]]);
+  await app.finish("q");
+}, 10000);
+
+test("a retry of an empty stage start preserves a separate draft after success", async () => {
+  const root = await installed();
+  await writeArtifact(root, "IDEA.md", VALID_IDEA_EN);
+  cli(root, "approve");
+  const app = await open(root, "Start stage", { env: { PATH: "" } });
+  cli(root, "agents", "use", "codex");
+  await app.send(enter, "Agent codex is not available");
+  await app.send("\x1b[Z" + enter, "Send");
+  await app.send("unsent", "unsent▏");
+  await app.send(esc, "Retry");
+  assert.deepEqual(await history(root, "requirements"), []);
+  cli(root, "agents", "use", "mock");
+  await app.send(enter, "Mock reply to: (Continue the stage work.)");
+  const turns = await history(root, "requirements");
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].text, "(Continue the stage work.)");
+  await app.send(enter, "unsent▏");
+  await app.finish(cancel);
+}, 10000);
+
 test("a running request accepts cancellation, failures keep input and an edit conflict cannot overwrite a draft", async () => {
   const root = await installed();
   const app = await open(root, "Describe your idea", {
@@ -265,9 +387,21 @@ test("a running request accepts cancellation, failures keep input and an edit co
   await app.send("\x15" + paste("MOCK:FAIL"), "MOCK:FAIL▏");
   await app.send(enter, "mock agent failure");
   await app.send("\x1b[Z" + enter, "MOCK:FAIL▏");
+  const unsent = "MOCK:REPLY черновик";
+  await app.send("\x15" + paste(unsent), unsent + "▏");
+  await app.send(esc, "Retry");
+  const failed = (await history(root)).map(t => t.text);
+  assert.deepEqual(failed, ["MOCK:HANG", "MOCK:FAIL"]);
+  await app.send(enter, "mock agent failure");
+  assert.deepEqual((await history(root)).map(t => t.text), failed);
+  await app.send("\x1b[Z" + enter, unsent + "▏");
+  await app.send(enter, "Continue dialogue");
+  assert.deepEqual((await history(root)).map(t => t.text), [...failed, unsent, "черновик"]);
+  const editor = await app.send(enter, "› ▏");
+  assert.ok(!editor.includes(unsent + "▏"));
   const source = path.join(root, "draft.md");
   await writeFile(source, VALID_IDEA_EN);
-  await app.send("\x15" + paste("MOCK:SLOWWRITE " + source), "draft.md▏");
+  await app.send(paste("MOCK:SLOWWRITE " + source), filenameAtCursor(source));
   await app.send(enter, "Wait for the agent");
   const run = (await readSessions(root)).runs.idea;
   const draft = path.join(run.workspace, "docs/IDEA.md");

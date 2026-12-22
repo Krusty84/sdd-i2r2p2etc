@@ -268,17 +268,27 @@ test("a ten-second OpenCode timeout keeps manual entry and agent settings", asyn
 test("the entire project path is accessible in a 24-row review", async () => {
   const cwd = await project();
   const folder = ("a".repeat(128) + "/").repeat(7) + "last-folder";
-  await mkdir(path.join(cwd, folder), { recursive: true });
+  const target = path.join(cwd, folder);
+  await mkdir(target, { recursive: true });
   const app = await start({ cwd });
   await app.send(enter, "Choose project folder");
   await app.send(folder, "last-folder▏");
   await app.send(enter, "Choose an AI agent");
   await app.send(down + enter, "Allow Internet search");
   const first = await app.send(enter, "↑ ↓ Scroll");
-  assert.ok(first.includes(cwd));
-  assert.doesNotMatch(first, /last-folder/u);
-  const last = await app.send(down.repeat(10), "Internet search: allowed");
-  assert.ok(last.replace(/\s/gu, "").includes("last-folder"));
+  const pathBlock = frame => frame.split("Review installation settings").at(-1)
+    .split("Project language:")[0].replace(/ *\r?\n */gu, "").trim();
+  const startPath = pathBlock(first);
+  assert.ok(startPath.startsWith(`Project folder: ${cwd}/aaaa`), first);
+  assert.doesNotMatch(startPath, /last-folder/u);
+  const limit = Math.ceil(Bun.stringWidth("Project folder: " + target) / 76);
+  let last;
+  for (let step = 0; step < limit; step++) {
+    last = await app.send(down, "↑ ↓ Scroll");
+    if (pathBlock(last).endsWith("/last-folder") && last.includes("Internet search: allowed")) break;
+  }
+  assert.ok(pathBlock(last).endsWith("/last-folder"), last);
+  assert.ok(last.includes("Internet search: allowed"), last);
   await app.finish(cancel);
 });
 

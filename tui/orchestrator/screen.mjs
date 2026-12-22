@@ -54,6 +54,11 @@ export function turnResult(outcome, messages, ui) {
   return { issue, notice, question: result.type === "question" };
 }
 
+export function canExport(project) {
+  return !project.pending && !project.unavailable && !project.problems.length &&
+    project.workflow.stages.every(({ id }) => project.status.stages[id].state === "approved");
+}
+
 export function stageInfo(state) {
   const { project, viewStage: id, ui } = state;
   const { status, workflow, models, files, runs } = project;
@@ -72,8 +77,8 @@ export function stageInfo(state) {
     count: count === undefined ? "" : `${label} ${count}`,
     valid: !problem && Boolean(project.documents[id]),
     transcript: runs[id]?.transcript ?? [],
-    approved: status.stages[id].state === "approved",
-    complete: status.stages[status.currentStage].state === "approved",
+    approved: !project.unavailable && status.stages[id].state === "approved",
+    complete: canExport(project),
     history: status.currentStage !== id,
     turn: state.turn?.id === id ? state.turn : {}
   };
@@ -93,6 +98,7 @@ export function panel(state, info) {
   }
   if (busy === "turn") return base(ui.working, ui.wait, "", "cancel");
   if (busy) return base(ui.working, ui.working + "…", "");
+  if (project.unavailable) return base(ui.failed, ui.diagnose, "", "refresh");
   if (project.pending) return base(ui.pending, ui.recover, "", "recover");
   if (mode === "approve" || mode === "reopen") {
     const later = project.workflow.stages.slice(project.workflow.stages.indexOf(stage) + 1);
@@ -111,7 +117,7 @@ export function panel(state, info) {
   if (state.error || problem || turn.issue) {
     const actions = ["refresh", ...open];
     if (!approved && !agent.problem) {
-      if (turn.issue) actions.unshift("retry");
+      if (turn.retryMessage !== undefined) actions.unshift("retry");
       actions.push(open.length ? "revise" : "edit");
     }
     if (history) actions.push("return");
