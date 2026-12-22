@@ -10,8 +10,8 @@ import { SOURCE_ROOT } from "../../tests/helpers.mjs";
 
 export const enter = "\r", up = "\x1b[A", down = "\x1b[B", esc = "\x1b", cancel = "\x03";
 
-export function terminal({ cwd, root = SOURCE_ROOT, args = [], env = {}, direct = false }) {
-  const command = direct
+export function terminal({ cwd, root = SOURCE_ROOT, args = [], env = {}, direct = false, launcher }) {
+  const command = launcher ? [launcher] : direct
     ? [process.execPath, path.join(root, "install.mjs")]
     : ["/bin/sh", path.join(root, "install.sh")];
   const decoder = new TextDecoder();

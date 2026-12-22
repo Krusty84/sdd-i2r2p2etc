@@ -197,6 +197,8 @@ async function copyKit(sourceRoot, stagingRoot) {
       filter: source => path.basename(source) !== ".DS_Store"
     });
   }
+  const bundle = "tui/dist/orchestrator.mjs";
+  await cp(path.join(sourceRoot, bundle), path.join(resourceRoot, bundle), { errorOnExist: true, force: false });
   await mkdir(path.join(resourceRoot, "defaults"), { recursive: true });
   for (const file of ["STATUS.json", "TRACE.json"]) {
     await cp(path.join(sourceRoot, "common", "config", file), path.join(resourceRoot, "defaults", file), {
@@ -216,9 +218,9 @@ async function stageInstallation({
 }) {
   const stagingRoot = await mkdtemp(path.join(targetRoot, ".idea2go-install-"));
   const agentsRoot = path.join(stagingRoot, ".agents");
-  const resourceRoot = await copyKit(sourceRoot, stagingRoot);
 
   try {
+    const resourceRoot = await copyKit(sourceRoot, stagingRoot);
     const { initializeProjectState } = await import("./core/storage/project-init.mjs");
     await initializeProjectState({
       projectRoot: stagingRoot,

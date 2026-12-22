@@ -267,7 +267,10 @@ test("installs only the agent-independent runtime kit without agent files", asyn
   assert.equal(result.marketplacePath, undefined);
   assert.equal(result.resourceRoot, path.join(result.targetRoot, ".agents", "idea2go"));
   assert.deepEqual((await readdir(result.resourceRoot)).sort(),
-    ["adapters", "cli", "core", "defaults", "instructions", "messages", "orchestrator", "schemas", "templates"]);
+    ["adapters", "cli", "core", "defaults", "instructions", "messages", "orchestrator", "schemas", "templates", "tui"]);
+  const tui = path.join(result.resourceRoot, "tui");
+  assert.deepEqual(await readdir(tui), ["dist"]);
+  assert.deepEqual(await readdir(path.join(tui, "dist")), ["orchestrator.mjs"]);
   assert.deepEqual((await readdir(path.join(result.resourceRoot, "adapters"))).sort(),
     ["cli-shared.mjs", "codex", "contract.mjs", "deepseek-harness", "mock", "opencode", "qwen-code", "registry.mjs", "zcode"]);
   await missing(path.join(root, ".agents", "plugins"));
@@ -390,7 +393,9 @@ test("the distribution ships the wizard without dependencies and cleanup protect
   await copyDistribution(root);
   const manifest = await readJson(path.join(root, "distribution-manifest.json"));
   const bundle = "tui/dist/installer.mjs";
+  const orchestrator = "tui/dist/orchestrator.mjs";
   assert.ok(manifest.files.some(entry => entry.path === bundle));
+  assert.ok(manifest.files.some(entry => entry.path === orchestrator));
   assert.ok(!manifest.files.some(entry => entry.path.startsWith("tui/node_modules/")));
   await missing(path.join(root, "tui", "node_modules"));
   const { runWizard } = await import(path.join(root, bundle));
@@ -399,6 +404,7 @@ test("the distribution ships the wizard without dependencies and cleanup protect
   await writeFile(path.join(root, "tui", "dist", "other"), "unknown");
   const result = await cleanupCopiedDistribution(root, { sourceRoot: root });
   assert.ok(result.removed.includes(bundle));
+  assert.ok(result.removed.includes(orchestrator));
   await missing(path.join(root, bundle));
   assert.equal(await readFile(path.join(root, "tui", "build.mjs"), "utf8"), "edited");
   assert.equal(await readFile(path.join(root, "tui", "dist", "other"), "utf8"), "unknown");

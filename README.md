@@ -22,8 +22,8 @@ terminal, explicitly.
 - Develops the IDEA through a mandatory plain-language opening, focused
   interview rounds, scoped Internet research, explicit alternatives and
   boundaries, and observable success criteria.
-- Keeps stage transitions under human control with exact `idea2go approve`
-  and `idea2go reject` commands. Agent text is never a command.
+- Lets you approve or reopen a stage in the terminal interface or the CLI.
+  Agent text cannot change the stage.
 - Names the stage of a command: `idea2go requirements approve`. The command
   operates only on that stage. It does nothing when the stage is not in the
   necessary state.
@@ -122,9 +122,9 @@ local `./install.sh` also removes only unchanged distribution files listed in
 unknown and non-regular paths are preserved. The manifest is validated before
 any deletion; if it is missing or invalid, cleanup is skipped with a warning.
 
-Developers who change the wizard can rebuild it from the repository root.
-Include the generated `tui/dist/installer.mjs` and any new files in the Git
-index before refreshing the distribution manifest.
+To rebuild both terminal interfaces, run these commands from the repository root.
+Add `tui/dist/installer.mjs`, `tui/dist/orchestrator.mjs` and all new files
+to the Git index before you update the distribution manifest.
 
 ```sh
 (cd tui && bun install --frozen-lockfile && bun run build)
@@ -144,7 +144,7 @@ bun run test
     ├── runs/<runId>/workspace     isolated agent workspaces
     └── idea2go/                   the runtime kit (cli, core, orchestrator,
                                   adapters, schemas, templates, messages,
-                                  instructions — selected locale only)
+                                  instructions and tui/dist/orchestrator.mjs)
 ```
 
 `.codex/` directories and agent skills are not installed and not required.
@@ -154,7 +154,21 @@ see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## How to use
 
-For each stage, the same loop:
+Run `./idea2go` in an interactive terminal to open the current stage.
+The interface uses the project language. It sends a request only when you
+start a stage or send a message. The installed kit includes the interface
+and its dependencies.
+
+Press Esc to leave the input field. Your text stays in memory until you exit.
+Use 1, 2 or 3 to view a stage. Use Tab or Shift+Tab to select an action.
+Press Enter to run it. Use V to read the document and the arrow or page
+keys to scroll. Use A to request approval or R to revise or reopen a stage.
+Press Y or Д to confirm a decision. Press Esc to cancel.
+After you approve the tasks, press Enter to open the export form.
+Relative paths start at the project root. Select a new folder.
+Press Ctrl+C to cancel a request or exit when idle.
+
+For the text dialogue, use the CLI for each stage.
 
 1. Run `./idea2go start` and talk to your agent (or
    `./idea2go start --message "..."` for a single turn). The agent interviews
@@ -183,7 +197,8 @@ Other commands:
 
 Stage states are `locked`, `draft` and `approved`; the current stage, revision
 and per-stage registries live in `.agents/STATUS.json`. Conversational
-phrases never approve anything — only an explicit `idea2go approve` does.
+phrases cannot approve a stage. Confirm approval in the interface or run
+`./idea2go approve`.
 The agent never approves or rejects anything either: it does not even see
 the workflow state.
 

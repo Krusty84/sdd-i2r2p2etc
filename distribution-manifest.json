@@ -78,7 +78,7 @@
     },
     {
       "path": "cli/idea2go.mjs",
-      "sha256": "3f3ec95e1f8b276007af2ed890fbf43fa35b98251c5bdc149a85461cf7da6c80"
+      "sha256": "3c09ba1a4c88a0c23b6703ac1f2f89256056cc4e63458698cbc0fcd515577e4a"
     },
     {
       "path": "common/config/STATUS.json",
@@ -182,7 +182,7 @@
     },
     {
       "path": "core/workflow/controller.mjs",
-      "sha256": "f30165cb94e320c652c35b377fefa2a5edf777ea57d3ce58f033aa0ea477afc5"
+      "sha256": "eeb899012ed6525c6f6c15aee2ac111a24cf244cf823d6875027234b966cd374"
     },
     {
       "path": "core/workflow/state-machine.mjs",
@@ -302,7 +302,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "4716783b1a6822a0925590613ce9a0e7c65ab712967da71e42fa6055d1ed14e8"
+      "sha256": "4581a15ce869e10c3261ef85be8e16cccd651e313573760edf63966dd11001fc"
     },
     {
       "path": "install.sh",
@@ -310,7 +310,7 @@
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "68a53da56f51170795043f772766b0c20c2cc7c3cf5f9b657b9a0c467840d7e8"
+      "sha256": "a958615cc4a5df54acd19b1485ef83ddf3043173c388cd92e9180aa59f13d4ed"
     },
     {
       "path": "locales/en/instructions/idea.md",
@@ -522,7 +522,7 @@
     },
     {
       "path": "tests/unit/installer.test.mjs",
-      "sha256": "b126b1e99daafd59722b487ba70f1d333bcce9c1fa4c48baf4f4ef98ef890486"
+      "sha256": "22b432fb23c7d2f8cb273b78a49e2b2b1302978263af23d98b908cfca53feee1"
     },
     {
       "path": "tests/unit/markers.test.mjs",
@@ -570,7 +570,7 @@
     },
     {
       "path": "tui/build.mjs",
-      "sha256": "de6726ac9f06ae7b983176df78e1016aaf9b29c25f6da2996c800d670ae48b09"
+      "sha256": "7ebf16e9c86d3337e00cce2a5f616ad3e71a23e3fb345169c42773ac3c9f2072"
     },
     {
       "path": "tui/bun.lock",
@@ -579,6 +579,10 @@
     {
       "path": "tui/dist/installer.mjs",
       "sha256": "4b90449da366e81fa86ed48df2a74d0df8f66d51bc8513e1fcdbb0aca9c0bf01"
+    },
+    {
+      "path": "tui/dist/orchestrator.mjs",
+      "sha256": "fcbf5b030f1abbb8170910ef1750a1786bfbce35a6df354c35728709741c3142"
     },
     {
       "path": "tui/installer/installer.jsx",
@@ -593,16 +597,40 @@
       "sha256": "73b9a42c8afe0a74040a76688b21ba6afdb04f629f22f0ea6e55d2d0aafb3b6b"
     },
     {
+      "path": "tui/locales/orchestrator.en.json",
+      "sha256": "dbe01e220ab0b851e27c183424a75190cb67e6fe5d5567f80d1a1e4761969e29"
+    },
+    {
+      "path": "tui/locales/orchestrator.ru.json",
+      "sha256": "5bc368b118a74196d7f7076de6196d4a41ea51ff782095463f5a59c8638b472c"
+    },
+    {
       "path": "tui/locales/ru.json",
       "sha256": "440f819bed54d4a1ed2f88970849fe4f1373fc93a23c37ffa17e482a82922c4f"
+    },
+    {
+      "path": "tui/orchestrator/orchestrator.jsx",
+      "sha256": "66f31092fd316aef99e396d88bab98d68fb2bb43c6757f578d39fefac83e5cb7"
+    },
+    {
+      "path": "tui/orchestrator/screen.mjs",
+      "sha256": "fedf7c7862551fc396bdd7861b62ab4af7f8398ea6d68aba56098bbd192b962f"
+    },
+    {
+      "path": "tui/orchestrator/view.jsx",
+      "sha256": "40918dbb93d5059ba87e2f9420d3efd576cd21f19901c6be6d4f8045bc1c4434"
     },
     {
       "path": "tui/package.json",
       "sha256": "cd897d7901c17f8faf405edd7e65b542c4e51164f8f884da402bca1001b253d0"
     },
     {
+      "path": "tui/tests/orchestrator.test.mjs",
+      "sha256": "f44175299d953f4c1a00e7445fbdeefdfa6f3679ab3e2dafcfa67b38ab1bc51b"
+    },
+    {
       "path": "tui/tests/terminal.mjs",
-      "sha256": "7ffdb5e00511a20dea3c244b2513824a5f67ba95e2467439aab54cfa0ad14f55"
+      "sha256": "ff8679877e5a100e592e791b5ed1777eb53473f09a63083e82052602a9fe194d"
     },
     {
       "path": "tui/tests/wizard.test.mjs",

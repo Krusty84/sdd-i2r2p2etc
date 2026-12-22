@@ -290,7 +290,7 @@ export function formatPostInstallHelp(locale, targetRoot) {
     en: [
       "Installation complete. Next steps:",
       "1. Run `./idea2go doctor` to verify the project, agents and configuration.",
-      "2. Run `./idea2go start` in the project to begin the interview with your agent.",
+      "2. Run `./idea2go` for the terminal interface or `./idea2go start` for the text dialogue.",
       "3. Review the saved draft, then run `./idea2go approve` or `./idea2go reject` in the terminal.",
       "",
       "Work through the stages in order: idea -> requirements -> tasks.",
@@ -311,7 +311,7 @@ export function formatPostInstallHelp(locale, targetRoot) {
     ru: [
       "Установка завершена. Что делать дальше:",
       "1. Выполните `./idea2go doctor`, чтобы проверить проект, агентов и конфигурацию.",
-      "2. Выполните `./idea2go start` в проекте, чтобы начать интервью с агентом.",
+      "2. Запустите `./idea2go` для работы в терминальном интерфейсе или `./idea2go start` для текстового диалога.",
       "3. Изучите сохранённый черновик, затем выполните `./idea2go approve` или `./idea2go reject` в терминале.",
       "",
       "Проходите этапы по порядку: idea -> requirements -> tasks.",

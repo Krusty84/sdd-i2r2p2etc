@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { formatMessage, Idea2GoError } from "../errors.mjs";
 import { findProjectRoot, STATUS, TRACE } from "../storage/project-root.mjs";
 import { transition } from "./state-machine.mjs";
@@ -49,7 +50,7 @@ function localizedError(error, messages) {
   return new Idea2GoError(error.code, `${prefix}\n\n${error.message}`, { cause: error });
 }
 
-export async function executeControlCommand({ cwd, command, permissionMode = "default", pluginRoot }) {
+export async function executeControlCommand({ cwd, command, permissionMode = "default", pluginRoot, expectedFiles }) {
   const projectRoot = await findProjectRoot(cwd);
   const context = await projectContext(projectRoot, pluginRoot);
   const { workflow, messages } = context;
@@ -62,11 +63,15 @@ export async function executeControlCommand({ cwd, command, permissionMode = "de
       const recovered = await recoverTransaction(context);
       if (recovered) {
         const { status, result } = recovered;
-        return { status, message: formatMessage(messages, result, { revision: status.revision }) };
+        return { status, recovered: true, message: formatMessage(messages, result, { revision: status.revision }) };
       }
 
       const project = await inspectProject(context);
       const { status, documents, proposed, problems, models } = project;
+      // Check the snapshot the user reviewed under the same lock as the decision.
+      if (expectedFiles && !isDeepStrictEqual(project.files, expectedFiles)) {
+        return { status, stale: true };
+      }
       // A named stage binds the decision to that stage, whatever the current
       // stage is when the lock is granted. Reject of an approved stage reopens it.
       const { action: requested, stageId: named } = command;

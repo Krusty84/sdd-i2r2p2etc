@@ -3,18 +3,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-await Bun.build({
-  entrypoints: ["./installer/installer.jsx"],
+for (const name of ["installer", "orchestrator"]) await Bun.build({
+  entrypoints: [`./${name}/${name}.jsx`],
   outdir: "./dist",
-  naming: "installer.mjs",
+  naming: `${name}.mjs`,
   target: "bun",
   minify: true,
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   plugins: [{
-    name: "installer",
+    name,
     setup(build) {
-      // installer/ and dist/ are siblings. Keep the original kit imports.
-      build.onResolve({ filter: /^\.\.\/\.\.\/(installer-lib|adapters\/registry)\.mjs$/ },
+      // Keep imports from the kit relative to dist/.
+      build.onResolve({ filter: /^\.\.\/\.\.\/(installer-lib|adapters\/.+|core\/.+|orchestrator\/.+)\.mjs$/ },
         ({ path }) => ({ path, external: true }));
       // Ink's optional React DevTools bridge is for development only.
       build.onLoad({ filter: /\/ink\/build\/devtools\.js$/ }, () => ({ contents: "", loader: "js" }));

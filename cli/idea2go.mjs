@@ -43,9 +43,8 @@ function requireBun() {
 
 // The registry works with and without an initialized project: agent listing
 // and detection must be possible before `idea2go init`.
-async function createKitRegistry(projectRoot) {
-  let config = {};
-  if (projectRoot) {
+async function createKitRegistry(projectRoot, config) {
+  if (projectRoot && !config) {
     try {
       config = await readProjectConfig(projectRoot);
     } catch (error) {
@@ -252,20 +251,13 @@ function printTurnOutcome(outcome, messages, locale) {
   return "continue";
 }
 
-async function commandStart(arguments_) {
-  const projectRoot = await attachedProject();
-  const { pluginRoot, workflow, messages } = await (await import("../core/validation/validator.mjs"))
-    .projectContext(projectRoot);
-  const config = await readProjectConfig(projectRoot);
+async function prepareDialogue(context, config, registry, agentId = config.activeAgent) {
   const locale = config.locale;
-
-  const agentId = arguments_.agent ?? config.activeAgent;
   if (!agentId) {
     throw new Idea2GoError("IDEA2GO-CLI-001", text(locale,
       "No active agent is selected. Run `idea2go agents use <agent-id>` or pass --agent.",
       "Активный агент не выбран. Выполните `idea2go agents use <id>` или укажите --agent."));
   }
-  const registry = await createKitRegistry(projectRoot);
   if (!registry.has(agentId)) {
     throw new Idea2GoError("IDEA2GO-AGENT-001", `Unknown agent: ${agentId}`);
   }
@@ -277,32 +269,44 @@ async function commandStart(arguments_) {
       `Агент ${agentId} недоступен (${adapter.manifest.executable}). Исправьте установку или выберите другого агента: \`idea2go agents use\`.`));
   }
 
-  const orchestrator = new Orchestrator({ projectRoot, pluginRoot, workflow, messages, config, registry });
+  const orchestrator = new Orchestrator({ ...context, config, registry });
+  let cancelled = false;
+  async function turn({ userMessage, ...options }, onInvalid) {
+    cancelled = false;
+    for (let retry = 0; ; retry += 1) {
+      const outcome = await orchestrator.turn({ agentId, userMessage, ...options });
+      if (cancelled || !outcome.validationErrors?.length || retry === 2) return outcome;
+      const diagnostic = [formatMessage(context.messages, "draftInvalid"), ...outcome.validationErrors].join("\n");
+      onInvalid(diagnostic);
+      userMessage = diagnostic + "\n" + formatMessage(context.messages, "fixDraft");
+    }
+  }
+  return {
+    agentId, turn,
+    cancel() {
+      cancelled = true;
+      return orchestrator.cancel();
+    }
+  };
+}
+
+async function commandStart(arguments_) {
+  const projectRoot = await attachedProject();
+  const context = await projectContext(projectRoot);
+  const { pluginRoot, workflow, messages } = context;
+  const config = await readProjectConfig(projectRoot);
+  const locale = config.locale;
+  const dialogue = await prepareDialogue(context, config, await createKitRegistry(projectRoot, config), arguments_.agent);
+  const { agentId } = dialogue;
   let interrupted = false;
   process.on("SIGINT", () => {
     interrupted = true;
-    orchestrator.cancel();
+    dialogue.cancel();
   });
 
-  const timeoutMs = arguments_.timeoutMs;
-
-  async function runTurn(userMessage) {
-    return orchestrator.turn({ agentId, userMessage, timeoutMs, stageId: arguments_.stageId });
-  }
-
-  async function turnWithValidationRetry(userMessage) {
-    let outcome = await runTurn(userMessage);
-    for (let retry = 0; outcome.validationErrors?.length && retry < 2; retry += 1) {
-      process.stdout.write("\n" + formatMessage(messages, "draftInvalid") + "\n" +
-        outcome.validationErrors.join("\n") + "\n");
-      const fix = [
-        formatMessage(messages, "draftInvalid"),
-        ...outcome.validationErrors,
-        formatMessage(messages, "fixDraft")
-      ].join("\n");
-      outcome = await runTurn(fix);
-    }
-    return outcome;
+  function turnWithValidationRetry(userMessage) {
+    return dialogue.turn({ userMessage, timeoutMs: arguments_.timeoutMs, stageId: arguments_.stageId },
+      diagnostic => process.stdout.write("\n" + diagnostic + "\n"));
   }
 
   if (arguments_.message !== undefined) {
@@ -441,6 +445,23 @@ Commands:
   help`;
 
 export async function main(argv = process.argv.slice(2)) {
+  const useTui = argv.length === 0 && process.stdin.isTTY === true &&
+    process.stdout.isTTY === true && process.env.TERM !== "dumb";
+  if (useTui) {
+    let locale;
+    try {
+      const projectRoot = await attachedProject();
+      const config = await readProjectConfig(projectRoot);
+      locale = config.locale;
+      const { runOrchestrator } = await import(path.join(KIT_ROOT, "tui/dist/orchestrator.mjs"));
+      await runOrchestrator({ projectRoot, config, createKitRegistry, prepareDialogue });
+    } catch (error) {
+      process.stderr.write(text(locale, "Cannot open Idea2Go TUI.", "Не удалось открыть интерфейс Idea2Go.") +
+        "\n" + error.message + "\n./idea2go status\n./idea2go start\n");
+      process.exitCode = 1;
+    }
+    return;
+  }
   let parsed;
   try {
     parsed = parseArguments(argv);
@@ -456,7 +477,8 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     switch (parsed.command) {
       case "help":
-        process.stdout.write(USAGE + "\n");
+        process.stdout.write(USAGE + "\n\nRun ./idea2go in an interactive terminal to open the project TUI.\n" +
+          "Run ./idea2go start for the text dialogue.\n");
         return;
       case "init":
         return await commandInit(parsed);
