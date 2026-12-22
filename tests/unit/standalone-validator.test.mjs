@@ -11,6 +11,7 @@ import { onTestFinished, test } from "bun:test";
 
 import { executeControlCommand } from "../../core/workflow/controller.mjs";
 import { digest } from "../../core/storage/project-root.mjs";
+import { readValidationSnapshot } from "../../core/validation/standalone-validator.mjs";
 import {
   createInstalledProject,
   removeProject,
@@ -26,6 +27,60 @@ import {
 } from "../helpers.mjs";
 
 const approve = cwd => executeControlCommand({ cwd, command: { action: "approve" } });
+
+test("VAL-01 checks every approved file once and keeps precise diagnostics", async () => {
+  const project = await createInstalledProject();
+  const { root } = project;
+  onTestFinished(() => removeProject(root));
+  const names = ["IDEA.md", "REQUIREMENTS.md", "TASKS.md"];
+  const approved = [];
+  for (const [i, draft] of [VALID_IDEA_EN, VALID_REQUIREMENTS_EN, VALID_TASKS_EN].entries()) {
+    await writeArtifact(root, names[i], draft);
+    await approve(root);
+    approved.push(await readFile(path.join(root, "docs", names[i]), "utf8"));
+  }
+  const errors = async () => (await readValidationSnapshot({ cwd: root })).issues.map(({ code, file }) => [code, file]);
+  const changed = names.map(name => ["IDEA2GO-TRACE-008", "docs/" + name]);
+  await writeArtifact(root, names[0], approved[0].replace("Teams lose", "Teams track"));
+  await writeArtifact(root, names[1], approved[1].replace("shall change", "shall record"));
+  const check = await runValidator(project, { args: ["check"] });
+  assert.equal(check.code, 1);
+  assert.equal(check.stdout, "");
+  assert.match(check.stderr, /IDEA2GO-TRACE-008[\s\S]*docs\/IDEA.md: .*changed after approval[\s\S]*docs\/REQUIREMENTS.md: .*changed after approval/u);
+  assert.deepEqual(await errors(), changed.slice(0, 2));
+  await writeArtifact(root, names[2], approved[2].replace("Controller runtime", "Controller module"));
+  assert.deepEqual(await errors(), changed);
+  await writeArtifact(root, names[2], approved[2].replace("- REQ-001", "- REQ-001\n- REQ-099"));
+  assert.deepEqual(await errors(), [...changed.slice(0, 2), ["IDEA2GO-TRACE-003", "docs/TASKS.md"]]);
+  await writeArtifact(root, names[0], approved[0]);
+  await writeArtifact(root, names[1], approved[1].replace("| REQ-001 | EXP-001 |", "| REQ-001 | EXP-099 |"));
+  await writeArtifact(root, names[2], approved[2]);
+  assert.deepEqual(await errors(), [["IDEA2GO-TRACE-005", "docs/REQUIREMENTS.md"]]);
+});
+
+test("VAL-02 locates fields and references in the correct occurrence of a repeated ID", async () => {
+  const { root } = await createInstalledProject();
+  onTestFinished(() => removeProject(root));
+  for (const [file, draft, from, to, target] of [
+    ["IDEA.md", VALID_IDEA_EN, "**Actor:**", "**Actors:**", "### EXP-001"],
+    ["IDEA.md", VALID_IDEA_EN, "Reviewer", "<!-- empty -->", "**Actor:**"],
+    ["REQUIREMENTS.md", VALID_REQUIREMENTS_EN, "- EXP-001", "- EXP-X", "- EXP-X"],
+    ["TASKS.md", VALID_TASKS_EN, "- REQ-001", "- REQ-X", "- REQ-X"]
+  ]) {
+    const text = draft.replace(/^### [\s\S]*?(?=^## )/mu, block => block + block.replace(from, to));
+    await writeArtifact(root, file, text);
+    const { issues } = await readValidationSnapshot({ cwd: root });
+    const issue = issues.find(item => item.file === "docs/" + file);
+    assert.equal(issue.code, "IDEA2GO-VALIDATION-002");
+    assert.equal(issue.line, text.split("\n").findLastIndex(line => line.startsWith(target)) + 1);
+    if (target.startsWith("###")) {
+      await writeArtifact(root, file, text.replace(from, to));
+      const first = await readValidationSnapshot({ cwd: root });
+      assert.equal(first.issues[0].line, text.split("\n").findIndex(line => line.startsWith(target)) + 1);
+    }
+    await writeArtifact(root, file, draft);
+  }
+});
 
 for (const locale of ["en", "ru"]) {
   test(`${locale} builds and clears only generated Markdown in numeric ID order`, async () => {

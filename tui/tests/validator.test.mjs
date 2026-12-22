@@ -98,6 +98,115 @@ test("Russian summary, numbered links, source snapshot and external edits at unc
   execFileSync("./Idea2Go-Validator", ["check"], { cwd: root });
 }, 15000);
 
+test("VAL-01 reviews both changed approvals and rechecks the same revision", async () => {
+  const root = await installed("ru");
+  for (const [file, text] of [["IDEA.md", VALID_IDEA_RU], ["REQUIREMENTS.md", VALID_REQUIREMENTS_RU],
+    ["TASKS.md", VALID_TASKS_RU]]) {
+    await writeArtifact(root, file, text);
+    execFileSync("./idea2go", ["approve"], { cwd: root });
+  }
+  const original = await bytes(root);
+  await writeArtifact(root, "IDEA.md", VALID_IDEA_RU.replace("Решения", "Задачи"));
+  await writeArtifact(root, "REQUIREMENTS.md", original[5].toString().replace("Система", "Программа"));
+  const changed = await bytes(root);
+  const app = launch(root);
+  const first = await app.send("", "Разобрать замечания");
+  assert.match(first, /× 2 ошибки[\s\S]*IDEA.md +1 ожидание +× 1 ошибка[\s\S]*REQUIREMENTS.md +1 требование +× 1 ошибка/u);
+  for (const file of ["IDEA.md", "REQUIREMENTS.md"]) {
+    const detail = await app.send(enter, "IDEA2GO-TRACE-008");
+    assert.ok(detail.includes("Файл docs/" + file + " изменён после утверждения."));
+    assert.ok(!detail.includes("changed after approval"));
+  }
+  assert.deepEqual(await bytes(root), changed);
+  await writeArtifact(root, "IDEA.md", original[4]);
+  const second = await app.send("R", "Разобрать замечания");
+  assert.match(second, /× 1 ошибка[\s\S]*IDEA.md +1 ожидание +✓ Пройдено[\s\S]*REQUIREMENTS.md +1 требование +× 1 ошибка/u);
+  assert.match(second, /TASKS.md +1 задача +\? Не проверено/u);
+  await writeArtifact(root, "REQUIREMENTS.md", original[5]);
+  await app.send("R", "Пройдено 5 из 5");
+  assert.deepEqual(await bytes(root), original);
+  await writeArtifact(root, "IDEA.md", "# Broken");
+  const blocked = await app.send("R", "Разобрать замечания");
+  assert.ok(blocked.includes("Пройдено 1 из 5"));
+  assert.equal(blocked.match(/\? Не проверено/gu).length, 3);
+  await app.finish("q");
+}, 15000);
+
+for (const newline of ["\n", "\r\n"]) {
+  test("VAL-02 opens the second REQ-001 with " + (newline === "\n" ? "LF" : "CRLF"), async () => {
+    const root = await installed("ru");
+    await writeArtifact(root, "IDEA.md", VALID_IDEA_RU);
+    const duplicate = VALID_REQUIREMENTS_RU.replace(/^### [\s\S]*?(?=^## )/mu, block =>
+      block + block.replace("**Требование:**", "**Требования:**")).replaceAll("\n", newline);
+    await writeArtifact(root, "REQUIREMENTS.md", duplicate);
+    const app = launch(root);
+    await app.send("", "Разобрать замечания");
+    for (const code of ["IDEA2GO-VALIDATION-002", "IDEA2GO-TRACE-001"]) {
+      const detail = await app.send(enter, code);
+      assert.match(detail, /Строка 20[\s\S]*▌ +20 +### REQ-001/u);
+      const doc = await app.send("V", "Только чтение");
+      assert.match(doc, /▌ +20 +### REQ-001/u);
+      assert.doesNotMatch(doc, /▌ +5 +### REQ-001/u);
+      if (code === "IDEA2GO-VALIDATION-002") {
+        await writeArtifact(root, "REQUIREMENTS.md", duplicate.replace("**Требования:**", "**Требование:**"));
+        await app.send("R", "Разобрать замечания");
+      }
+    }
+    await app.finish("q");
+  });
+}
+
+test("VAL-02 omits an ambiguous line for an uncovered ID but still opens the document", async () => {
+  const root = await installed();
+  await writeArtifact(root, "IDEA.md", VALID_IDEA_EN.replace(/^### [\s\S]*?(?=^## )/mu, block =>
+    block + block + block.replace("EXP-001", "EXP-002")));
+  await writeArtifact(root, "REQUIREMENTS.md", VALID_REQUIREMENTS_EN.replace("EXP-001", "EXP-002"));
+  const app = launch(root);
+  await app.send("", "Review issues");
+  await app.send(enter, "IDEA2GO-TRACE-001");
+  const detail = await app.send(enter, "IDEA2GO-TRACE-011");
+  assert.doesNotMatch(detail, /Line \d|▌/u);
+  assert.doesNotMatch(await app.send("v", "# Idea"), /▌/u);
+  await app.finish("q");
+});
+
+for (const locale of ["ru", "en"]) {
+  test("VAL-03 uses the same localized explanation on both screens in " + locale, async () => {
+    const root = await installed(locale);
+    const ru = locale === "ru";
+    const idea = ru ? VALID_IDEA_RU : VALID_IDEA_EN;
+    const requirements = ru ? VALID_REQUIREMENTS_RU : VALID_REQUIREMENTS_EN;
+    const app = launch(root);
+    async function check(key, code, expected) {
+      const summary = await app.send(key, translations[locale].review);
+      const detail = await app.send(enter, code);
+      for (const screen of [summary, detail]) {
+        assert.ok(screen.includes(expected), screen);
+        if (ru) assert.doesNotMatch(screen, /No Idea2Go artifacts|Required artifact|changed after approval|canonical template/u);
+      }
+    }
+    await check("", "IDEA2GO-VALIDATION-001", ru ?
+      "В каталоге docs нет документов Idea2Go." : "No Idea2Go artifacts found in docs.");
+    await writeArtifact(root, "REQUIREMENTS.md", requirements);
+    await check("R", "IDEA2GO-VALIDATION-001", ru ?
+      "Не найден обязательный файл docs/IDEA.md." : "Required artifact does not exist: docs/IDEA.md");
+    await writeArtifact(root, "IDEA.md", idea);
+    execFileSync("./idea2go", ["approve"], { cwd: root });
+    await writeArtifact(root, "IDEA.md", idea + "\n");
+    await check("R", "IDEA2GO-TRACE-008", ru ?
+      "Файл docs/IDEA.md изменён после утверждения." : "docs/IDEA.md changed after approval.");
+    await writeArtifact(root, "IDEA.md", idea);
+    await writeArtifact(root, "REQUIREMENTS.md", requirements.replace(ru ? "**Требование:**" : "**Requirement:**", "**Bad:**"));
+    await check("R", "IDEA2GO-VALIDATION-002", ru ?
+      "Поля REQ-001 не соответствуют шаблону." : "REQ-001 fields do not match the canonical template.");
+    await writeArtifact(root, "REQUIREMENTS.md", requirements.replace(/^- .+$/mu, "- ..."));
+    await check("R", "IDEA2GO-VALIDATION-002", ru ?
+      "Замените «...» в REQ-001 / Исходные ожидания / пункт списка 1." :
+      "Replace “...” in REQ-001 / Source Expectations / list item 1.");
+    await app.finish("q");
+  }, 15000);
+}
+
 test("a second R during a read does not start another check", async () => {
   const root = await installed();
   await writeArtifact(root, "IDEA.md", VALID_IDEA_EN);

@@ -55,9 +55,8 @@ export function report(snapshot, ui) {
       .sort((a, b) => (a.file ?? "").localeCompare(b.file ?? "") ||
         (a.line ?? Infinity) - (b.line ?? Infinity));
     const applicable = !workflow || (i === 4 ? last >= 1 : i <= last + 1);
-    const dependencies = stages.slice(0, i === 4 ? last + 1 : Math.max(0, i - 1));
-    const skipped = !workflow || dependencies.some(stage => !models[stage.id]);
-    const state = problems.length ? "failed" : !applicable ? "na" : skipped ? "skipped" : "passed";
+    const state = problems.length ? "failed" : !applicable ? "na" :
+      snapshot.completed?.has(id) ? "passed" : "skipped";
     const name = i === 4 ? ui.trace : i === 0 ? ui.structure :
       path.basename(file ?? ["", "IDEA.md", "REQUIREMENTS.md", "TASKS.md"][i]);
     const scope = i === 0 ? ui.files : i === 4 ? "EXP → REQ → TASK" :
@@ -98,7 +97,11 @@ function explain({ ui, rows }, issue) {
     "IDEA2GO-TRACE-009": "restore", "IDEA2GO-TRACE-010": "restore",
     "IDEA2GO-VALIDATION-001": "create", "IDEA2GO-VALIDATION-002": "template"
   }[code];
-  return { title, detail: message, advice: ui[action] ?? ui.fix, hint: ui.retryHint };
+  const key = code + "." + (issue.reason ?? "detail");
+  const detail = ui[key] ? formatMessage(ui, key, {
+    file: issue.file, record, reference, field: issue.field, ...issue.params
+  }) : message;
+  return { title, detail, advice: ui[action] ?? ui.fix, hint: ui.retryHint };
 }
 
 export function panel(state) {
@@ -123,8 +126,8 @@ export function panel(state) {
   }
   if (issue) {
     const { title, detail, advice } = explain(data, issue);
-    const hint = issue.reference ? formatMessage(ui, "start", issue) :
-      issue.file ? advice : issue.code + " · " + detail;
+    const hint = issue.reference && !issue.reason ? formatMessage(ui, "start", issue) :
+      issue.file ? detail ?? advice : issue.code + " · " + detail;
     return { actions: ["review", "again"], file, title, hint };
   }
   return { actions: [row === 4 && data.links.length ? "showLinks" : "open", "again"],

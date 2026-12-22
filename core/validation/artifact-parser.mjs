@@ -33,15 +33,20 @@ function parseFields(body) {
   });
 }
 
-function parseList(value, description) {
+function artifactError(reason, message, details = {}) {
+  return Object.assign(new Idea2GoError("IDEA2GO-VALIDATION-002", message), { reason, ...details });
+}
+
+function recordError(record, reason, message, details) {
+  return artifactError(reason, `${record.id} ${message}`, { record: record.id, index: record.index, ...details });
+}
+
+function parseList(value, record, field, description) {
   const lines = value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const items = lines.map(line => {
     const match = line.match(/^[-*]\s+(.+)$/);
     if (!match) {
-      throw new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `${description} must contain only Markdown bullet items.`
-      );
+      throw recordError(record, "list", `${description} must contain only Markdown bullet items.`, { field });
     }
     return match[1].trim();
   });
@@ -49,16 +54,14 @@ function parseList(value, description) {
   return items;
 }
 
-function parseReferenceList(value, prefix, description, record) {
+function parseReferenceList(value, prefix, record, field, description) {
   const pattern = new RegExp(`^${escapeRegExp(prefix)}-[0-9]{3,}$`, "u");
-  const items = parseList(value, description);
+  const items = parseList(value, record, field, description);
 
   for (const item of items) {
     if (!pattern.test(item)) {
-      throw Object.assign(new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `${description} contains malformed identifier: ${item}`
-      ), { record, reference: item });
+      throw recordError(record, "reference", `${description} contains malformed identifier: ${item}`,
+        { reference: item, field });
     }
   }
 
@@ -85,7 +88,9 @@ function contentBlocks(markdown) {
     if (current) {
       blocks.push({
         key: JSON.stringify([section, Boolean(record), field]),
-        location: [record || section, field, current.location].filter(Boolean).join(" / "),
+        location: [record || section, field].filter(Boolean).join(" / "),
+        kind: current.kind,
+        number: current.number,
         value: current.lines.join("\n").trim().replace(/\s+/gu, " ")
       });
       current = null;
@@ -123,9 +128,9 @@ function contentBlocks(markdown) {
     const item = line.match(/^\s*(?:[-*+]|[0-9]+[.)])[ \t]+(.+)$/u);
     if (item) {
       flush();
-      current = { location: `list item ${++itemIndex}`, lines: [item[1]] };
+      current = { kind: "item", number: ++itemIndex, lines: [item[1]] };
     } else {
-      current ??= { location: `block ${++blockIndex}`, lines: [] };
+      current ??= { kind: "block", number: ++blockIndex, lines: [] };
       current.lines.push(line);
     }
   }
@@ -146,10 +151,11 @@ function assertTemplateContent(content, template) {
 
   for (const block of contentBlocks(content)) {
     if (/^(?:\.\.\.|…)$/u.test(block.value) || prompts.get(block.key)?.has(block.value)) {
-      throw new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `${block.location}: template placeholder has not been replaced: ${block.value}`
-      );
+      const { location, kind, number, value } = block;
+      const position = (kind === "item" ? "list item " : "block ") + number;
+      const place = [location, position].filter(Boolean).join(" / ");
+      throw artifactError(kind, `${place}: template placeholder has not been replaced: ${value}`,
+        { params: { location, number, value } });
     }
   }
 }
@@ -159,14 +165,12 @@ function assertTemplateStructure(content, template) {
   const actual = requiredHeadings(content);
 
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Idea2GoError(
-      "IDEA2GO-VALIDATION-002",
-      [
-        "Artifact headings do not match the canonical template.",
-        `Expected: ${expected.join(" | ")}`,
-        `Actual: ${actual.join(" | ")}`
-      ].join("\n")
-    );
+    const params = { expected: expected.join(" | "), actual: actual.join(" | ") };
+    throw artifactError("headings", [
+      "Artifact headings do not match the canonical template.",
+      `Expected: ${params.expected}`,
+      `Actual: ${params.actual}`
+    ].join("\n"), { params });
   }
 
   for (const heading of expected.filter(item => item.startsWith("## "))) {
@@ -175,17 +179,15 @@ function assertTemplateStructure(content, template) {
     const section = content.slice(start + heading.length, next === -1 ? content.length : next);
     if (!meaningful(section) && !(template.includes("IDEA2GO:TRACE:START") &&
         heading === expected.at(-1) && emptyTable.test(section))) {
-      throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Required section is empty: ${heading}`);
+      throw artifactError("section", `Required section is empty: ${heading}`, { params: { heading } });
     }
   }
 
   const placeholders = new Set(template.match(/<(?!!-- IDEA2GO:)[^>\n]+>/g) ?? []);
   for (const placeholder of placeholders) {
     if (content.includes(placeholder)) {
-      throw new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `Template placeholder has not been replaced: ${placeholder}`
-      );
+      throw artifactError("placeholder", `Template placeholder has not been replaced: ${placeholder}`,
+        { params: { placeholder } });
     }
   }
 
@@ -235,14 +237,13 @@ function splitRecords(content, prefix) {
 
   for (const match of content.matchAll(malformedPattern)) {
     if (!validLines.has(match[0])) {
-      throw Object.assign(new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `Malformed ${prefix} record heading: ${match[0]}`
-      ), { heading: match[0] });
+      throw artifactError("heading", `Malformed ${prefix} record heading: ${match[0]}`,
+        { params: { prefix, heading: match[0] } });
     }
   }
 
   return valid.map((match, index) => ({
+    index,
     id: match[1],
     title: match[2].trim(),
     body: content.slice(
@@ -269,18 +270,12 @@ function checkedFields(record, expectedLabels) {
   const actualLabels = fields.map(field => field.label);
 
   if (JSON.stringify(actualLabels) !== JSON.stringify(expectedLabels)) {
-    throw Object.assign(new Idea2GoError(
-      "IDEA2GO-VALIDATION-002",
-      `${record.id} fields do not match the canonical template.`
-    ), { record: record.id });
+    throw recordError(record, "fields", "fields do not match the canonical template.");
   }
 
   for (const field of fields) {
     if (!meaningful(field.value)) {
-      throw Object.assign(new Idea2GoError(
-        "IDEA2GO-VALIDATION-002",
-        `${record.id} has an empty field: ${field.label}`
-      ), { record: record.id, field: field.label });
+      throw recordError(record, "emptyField", `has an empty field: ${field.label}`, { field: field.label });
     }
   }
 
@@ -313,7 +308,7 @@ function assertGeneratedSlots(content, taskCount) {
   const lastSection = content.slice(content.lastIndexOf("\n## ") + 1);
   if (!emptyTable.test(lastSection.slice(lastSection.indexOf("\n"))) ||
       (content.match(/<!--\s*IDEA2GO:/giu) ?? []).length !== 2 * (taskCount + 1)) {
-    throw new Idea2GoError("IDEA2GO-VALIDATION-002", "Invalid generated markers or nonempty TRACE block.");
+    throw artifactError("markers", "Invalid generated markers or nonempty TRACE block.");
   }
 }
 
@@ -329,13 +324,9 @@ export function parseRequirements(content, template) {
       return {
         id: record.id,
         title: record.title,
-        expectations: parseReferenceList(
-          expectations,
-          "EXP",
-          `${record.id} source expectations`, record.id
-        ),
+        expectations: parseReferenceList(expectations, "EXP", record, labels[0], "source expectations"),
         statement: meaningful(statement),
-        acceptanceCriteria: parseList(criteria, `${record.id} acceptance criteria`)
+        acceptanceCriteria: parseList(criteria, record, labels[2], "acceptance criteria")
       };
     })
   };
@@ -352,8 +343,8 @@ export function parseTasks(content, template) {
       const [requirements, objective, deliverables, doneWhen] =
         checkedFields(record, labels);
       if (!emptyExpectations.test(requirements)) {
-        throw new Idea2GoError("IDEA2GO-VALIDATION-002",
-          `${record.id} requires an empty EXPECTATIONS block after its requirements.`);
+        throw recordError(record, "expectations", "requires an empty EXPECTATIONS block after its requirements.",
+          { field: labels[0] });
       }
 
       return {
@@ -362,11 +353,11 @@ export function parseTasks(content, template) {
         requirements: parseReferenceList(
           requirements.replace(emptyExpectations, ""),
           "REQ",
-          `${record.id} implemented requirements`, record.id
+          record, labels[0], "implemented requirements"
         ),
         objective: meaningful(objective),
-        deliverables: parseList(deliverables, `${record.id} deliverables`),
-        doneWhen: parseList(doneWhen, `${record.id} done-when criteria`)
+        deliverables: parseList(deliverables, record, labels[2], "deliverables"),
+        doneWhen: parseList(doneWhen, record, labels[3], "done-when criteria")
       };
     })
   };

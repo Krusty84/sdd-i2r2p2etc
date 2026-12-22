@@ -162,11 +162,11 @@
     },
     {
       "path": "core/validation/artifact-parser.mjs",
-      "sha256": "06c1a50a582b6ce3091e17f5dce2f474ebadf91a9e1bb02470c12412a7175704"
+      "sha256": "ba6979ab751fcb441a7fe3367a38d04756fa9f97f7f3463d77deb678e20b2361"
     },
     {
       "path": "core/validation/document.mjs",
-      "sha256": "bdf29b91d1a23fa36127bcbcb560f1437dba81ac87a4ee8b25e811a7d717928a"
+      "sha256": "ea17f243db9e9ae9207f285693b4df62d6755846c062c4f53c79038f1193440d"
     },
     {
       "path": "core/validation/schema-validator.mjs",
@@ -174,11 +174,11 @@
     },
     {
       "path": "core/validation/standalone-validator.mjs",
-      "sha256": "8d9502de895822d16570cf375818b2935f8d7cf360a61cb1c8e207d10b67a4ce"
+      "sha256": "1b0c8b62621c989d3c7af0d9e69f3a2fc28d169d8fb36286d52080db6f2104b8"
     },
     {
       "path": "core/validation/validator.mjs",
-      "sha256": "a26d8b9c8b3a706d52406a8e9d24c6674a40a453ca222f74289351b0c4f8bdc0"
+      "sha256": "9acc94755de4727394074499020ca65c2065af8b6b9ccf75810dbe857278d3ce"
     },
     {
       "path": "core/workflow/controller.mjs",
@@ -542,7 +542,7 @@
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
-      "sha256": "73da9f42291ae5e855cd32bff1e45807c7cee6dc7e1c1b6bee98760f9005272e"
+      "sha256": "a5b44f7b770ed0e976f33d34c00454eb26909b522c85ac682aed6d9d01f4e948"
     },
     {
       "path": "tests/unit/state-machine.test.mjs",
@@ -586,7 +586,7 @@
     },
     {
       "path": "tui/dist/validator.mjs",
-      "sha256": "c79754da35bc2420ca8edb6ba173cb26d96f66e50122b0b11221cd5f0310384b"
+      "sha256": "13a16518472cfaca0d5cfd3a8d08908e8a509d1c054283fdabe62b4cbed095ad"
     },
     {
       "path": "tui/installer/installer.jsx",
@@ -614,11 +614,11 @@
     },
     {
       "path": "tui/locales/validator.en.json",
-      "sha256": "48a00aae0152d9d6228475448d28d0958c7bb81f3f3fb1055c4d29f93079f039"
+      "sha256": "3994ae6c56429baf14467c30cff845a4615b78e77315f9ff49aa02cfc463ef79"
     },
     {
       "path": "tui/locales/validator.ru.json",
-      "sha256": "1ad9f02c3797eae77a54a8f4acf5fa7af1309aefadaf92231b3f38fde3efdf1d"
+      "sha256": "c280ccc95446bfde723b14551ecf64101da044d5a27af395703cc965b65fec60"
     },
     {
       "path": "tui/orchestrator/orchestrator.jsx",
@@ -646,7 +646,7 @@
     },
     {
       "path": "tui/tests/validator.test.mjs",
-      "sha256": "ea1b42bfeb456439bab6cfeaf915f0037267b97462a6111a29190711a934832a"
+      "sha256": "60212908a750a9739b9e92503643e971cb0d5a10d4ba07d3727d5ca4af84dd4f"
     },
     {
       "path": "tui/tests/wizard.test.mjs",
@@ -654,7 +654,7 @@
     },
     {
       "path": "tui/validator/screen.mjs",
-      "sha256": "0ee981d7eef0fbd22b61c9d8ddc6ebab314f9281be9548a232e0478243908736"
+      "sha256": "9e20490bc62fa7704e4446756e3bdb8daebf563861590efe480a0f5123512edd"
     },
     {
       "path": "tui/validator/validator.jsx",

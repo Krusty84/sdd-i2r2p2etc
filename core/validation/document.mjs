@@ -28,7 +28,8 @@ export function validateDocument({ models, messages, problems, locations }, stag
   if (problems?.length) return;
   const rendered = stage.id === "idea" ? draft : renderGenerated(draft, model, expectations, messages);
   if (stage.id !== "idea" && clearGenerated(rendered) !== draft) {
-    throw new Idea2GoError("IDEA2GO-VALIDATION-002", `Invalid generated markers in ${stage.artifact}.`);
+    throw Object.assign(new Idea2GoError("IDEA2GO-VALIDATION-002",
+      `Invalid generated markers in ${stage.artifact}.`), { reason: "generated" });
   }
   if (generated && rendered !== content) {
     throw new Idea2GoError("IDEA2GO-TRACE-005", `${stage.artifact} generated content does not match primary references.`);
