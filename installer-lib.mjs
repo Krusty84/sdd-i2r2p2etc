@@ -197,8 +197,9 @@ async function copyKit(sourceRoot, stagingRoot) {
       filter: source => path.basename(source) !== ".DS_Store"
     });
   }
-  const bundle = "tui/dist/orchestrator.mjs";
-  await cp(path.join(sourceRoot, bundle), path.join(resourceRoot, bundle), { errorOnExist: true, force: false });
+  for (const bundle of ["tui/dist/orchestrator.mjs", "tui/dist/validator.mjs"]) {
+    await cp(path.join(sourceRoot, bundle), path.join(resourceRoot, bundle), { errorOnExist: true, force: false });
+  }
   await mkdir(path.join(resourceRoot, "defaults"), { recursive: true });
   for (const file of ["STATUS.json", "TRACE.json"]) {
     await cp(path.join(sourceRoot, "common", "config", file), path.join(resourceRoot, "defaults", file), {

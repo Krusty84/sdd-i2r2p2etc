@@ -255,7 +255,15 @@ test("rejects invalid artifacts, an empty docs set, and arguments", async () => 
   assert.match(invalid.stderr, /IDEA2GO-VALIDATION-002/u);
   assert.match(invalid.stderr, /Malformed EXP record heading/u);
 
-  const withArgument = await runValidator(project, { args: ["docs/IDEA.md"] });
-  assert.equal(withArgument.code, 1);
-  assert.match(withArgument.stderr, /does not accept arguments/u);
+  for (const args of [["docs/IDEA.md"], ["check", "extra"], ["--tui"], ["--cli"]]) {
+    const withArgument = await runValidator(project, { args });
+    assert.equal(withArgument.code, 1);
+    assert.equal(withArgument.stdout, "");
+    assert.match(withArgument.stderr, /IDEA2GO-VALIDATION-003[\s\S]*Idea2Go-Validator \[check \| --help\]/u);
+  }
+  assert.deepEqual(await runValidator(project, { args: ["check"] }), invalid);
+  const help = await runValidator(project, { args: ["--help"] });
+  assert.equal(help.code, 0);
+  assert.equal(help.stderr, "");
+  assert.match(help.stdout, /Idea2Go-Validator \[check \| --help\]/u);
 });

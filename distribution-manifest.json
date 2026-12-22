@@ -90,7 +90,7 @@
     },
     {
       "path": "common/utility/Idea2Go-Validator",
-      "sha256": "2b749331eb2a7fb7aca6974639b27ad68c769a48f014d7c22216bc48e9f852bf"
+      "sha256": "dc9ca413bf6aca6a881e764098605ba4af3c1ed15b1c9ac80c9d876bcf60bf5f"
     },
     {
       "path": "core/errors.mjs",
@@ -158,15 +158,15 @@
     },
     {
       "path": "core/traceability/traceability.mjs",
-      "sha256": "e95b82107a3a9832f8120e60ec1da758c551dcd947addcb0e7bd46cf0ace0d09"
+      "sha256": "73830d0fa7dadda3468c7c417c9507f041675ea2c82b1ac78477d0832d7aae3a"
     },
     {
       "path": "core/validation/artifact-parser.mjs",
-      "sha256": "207cefb2e04e71d33d017b51f4ded72d104343d27f33d032be9248cab3d97741"
+      "sha256": "06c1a50a582b6ce3091e17f5dce2f474ebadf91a9e1bb02470c12412a7175704"
     },
     {
       "path": "core/validation/document.mjs",
-      "sha256": "42b1a69f57ac81de8b2a6fbe5439451ee4875d0526128faac803f36779773b8a"
+      "sha256": "bdf29b91d1a23fa36127bcbcb560f1437dba81ac87a4ee8b25e811a7d717928a"
     },
     {
       "path": "core/validation/schema-validator.mjs",
@@ -174,11 +174,11 @@
     },
     {
       "path": "core/validation/standalone-validator.mjs",
-      "sha256": "f16d7c630f165eadab17a5aef5c53825649b02aaf9dd11c4dba5d8c60927f057"
+      "sha256": "8d9502de895822d16570cf375818b2935f8d7cf360a61cb1c8e207d10b67a4ce"
     },
     {
       "path": "core/validation/validator.mjs",
-      "sha256": "37938c09b6ee8deae98b8d232210fee2f85d77a9056ca2a7f47d79f4dc8e0b33"
+      "sha256": "a26d8b9c8b3a706d52406a8e9d24c6674a40a453ca222f74289351b0c4f8bdc0"
     },
     {
       "path": "core/workflow/controller.mjs",
@@ -302,7 +302,7 @@
     },
     {
       "path": "install.mjs",
-      "sha256": "4581a15ce869e10c3261ef85be8e16cccd651e313573760edf63966dd11001fc"
+      "sha256": "089f837a3f7864a3695fc6450315259ed9d7c22949f3cebeb6787b07be1e66f2"
     },
     {
       "path": "install.sh",
@@ -310,7 +310,7 @@
     },
     {
       "path": "installer-lib.mjs",
-      "sha256": "a958615cc4a5df54acd19b1485ef83ddf3043173c388cd92e9180aa59f13d4ed"
+      "sha256": "4e3ea20fbff01a4552c6c93fed61b576c7393b0e6859cdc4dae162c31f4c4c3c"
     },
     {
       "path": "locales/en/instructions/idea.md",
@@ -522,7 +522,7 @@
     },
     {
       "path": "tests/unit/installer.test.mjs",
-      "sha256": "22b432fb23c7d2f8cb273b78a49e2b2b1302978263af23d98b908cfca53feee1"
+      "sha256": "309c8615119502d5c1d3a2c013c7b4d5f7a929b032e1f42c6ccaa4aca1265fc5"
     },
     {
       "path": "tests/unit/markers.test.mjs",
@@ -542,7 +542,7 @@
     },
     {
       "path": "tests/unit/standalone-validator.test.mjs",
-      "sha256": "b415a9cea40540a85ac99fdea851356a76162e29df78f158ded8859c365b423a"
+      "sha256": "73da9f42291ae5e855cd32bff1e45807c7cee6dc7e1c1b6bee98760f9005272e"
     },
     {
       "path": "tests/unit/state-machine.test.mjs",
@@ -570,7 +570,7 @@
     },
     {
       "path": "tui/build.mjs",
-      "sha256": "7ebf16e9c86d3337e00cce2a5f616ad3e71a23e3fb345169c42773ac3c9f2072"
+      "sha256": "29bb631aa6d7bb71d71ef4e3507485ceae1bf139d9d9d84e69ed8c8189c8b9f8"
     },
     {
       "path": "tui/bun.lock",
@@ -583,6 +583,10 @@
     {
       "path": "tui/dist/orchestrator.mjs",
       "sha256": "4a065c90a0b903c1726c32029dc8cd9b78dbfa88ea8ec93d91bd9df15889f843"
+    },
+    {
+      "path": "tui/dist/validator.mjs",
+      "sha256": "c79754da35bc2420ca8edb6ba173cb26d96f66e50122b0b11221cd5f0310384b"
     },
     {
       "path": "tui/installer/installer.jsx",
@@ -609,6 +613,14 @@
       "sha256": "440f819bed54d4a1ed2f88970849fe4f1373fc93a23c37ffa17e482a82922c4f"
     },
     {
+      "path": "tui/locales/validator.en.json",
+      "sha256": "48a00aae0152d9d6228475448d28d0958c7bb81f3f3fb1055c4d29f93079f039"
+    },
+    {
+      "path": "tui/locales/validator.ru.json",
+      "sha256": "1ad9f02c3797eae77a54a8f4acf5fa7af1309aefadaf92231b3f38fde3efdf1d"
+    },
+    {
       "path": "tui/orchestrator/orchestrator.jsx",
       "sha256": "60c6ef4c44d051f52dd5b9740b6f369142ea919142e0c6e4e3adfbdc8ee5b943"
     },
@@ -633,8 +645,24 @@
       "sha256": "4cb8479462ec77ec0eabca2b93a97c3a3a0ee89494a7ffcce533449c90db79b8"
     },
     {
+      "path": "tui/tests/validator.test.mjs",
+      "sha256": "ea1b42bfeb456439bab6cfeaf915f0037267b97462a6111a29190711a934832a"
+    },
+    {
       "path": "tui/tests/wizard.test.mjs",
       "sha256": "575d321af07e34f9ce8c819cb7e0c90fbb62fd428d75d9f02bbe2c3fa7820d3b"
+    },
+    {
+      "path": "tui/validator/screen.mjs",
+      "sha256": "0ee981d7eef0fbd22b61c9d8ddc6ebab314f9281be9548a232e0478243908736"
+    },
+    {
+      "path": "tui/validator/validator.jsx",
+      "sha256": "9c67c3d6e4760a595594e553034651a2e5c0d1fd272af6d97dabc88faba21ef9"
+    },
+    {
+      "path": "tui/validator/view.jsx",
+      "sha256": "c3750ab451b28d7861a4a8290c74cb5cda4cc9abb0011abd872abadcb09e8800"
     },
     {
       "path": "update-manifest.mjs",

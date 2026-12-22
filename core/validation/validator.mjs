@@ -43,18 +43,22 @@ function inspectDocument(project, stage, content, template, schema) {
 // Inspect one set of bytes. Decisions can ignore errors in later, unapproved documents.
 // `overrides` substitutes artifact bytes before validation: the orchestrator
 // validates an agent draft from the isolated workspace without writing it.
-export async function inspectProject({ projectRoot, pluginRoot, workflow, messages, overrides }) {
+export async function inspectProject({ projectRoot, pluginRoot, workflow, messages, overrides, collectDiagnostics }) {
   const files = new Map();
   const problems = [];
   const substituted = (stage, content) =>
     overrides?.has?.(stage.artifact) ? overrides.get(stage.artifact) : content;
   const statusText = await readProjectText(projectRoot, STATUS);
   files.set(STATUS, statusText);
-  const status = await readStatus(STATUS, { pluginRoot, workflow, raw: statusText });
+  const status = await readStatus(STATUS, { pluginRoot, workflow, raw: statusText }).catch(error => {
+    if (collectDiagnostics) Object.assign(error, { file: STATUS, content: statusText });
+    throw error;
+  });
   const project = {
     status, workflow, messages, files, problems, proposed: structuredClone(status),
     documents: {}, models: {}, expectationsByTask: new Map()
   };
+  if (collectDiagnostics) project.locations = {};
   for (const stage of workflow.stages) {
     const content = substituted(stage, await readProjectText(projectRoot, stage.artifact, true));
     if (content !== null) files.set(stage.artifact, content);
@@ -86,7 +90,10 @@ export async function inspectProject({ projectRoot, pluginRoot, workflow, messag
     if (project.trace.revision !== status.revision) {
       throw new Idea2GoError("IDEA2GO-TRACE-010", "TRACE.json and STATUS.json revisions differ.");
     }
-    assertStoredTraceMatches(project.trace, approvedLinks(status, project.models));
+    if (!collectDiagnostics || workflow.stages.every(stage =>
+      status.stages[stage.id].state !== "approved" || project.documents[stage.id])) {
+      assertStoredTraceMatches(project.trace, approvedLinks(status, project.models));
+    }
   } catch (error) {
     problems.push({ file: TRACE, error });
   }
@@ -111,9 +118,9 @@ export async function projectContext(projectRoot, pluginRoot = path.join(project
 }
 
 // Workspace runs under Node without the Bun lock. Reject reads spanning a commit.
-export async function readProject(projectRoot, pluginRoot) {
+export async function readProject(projectRoot, pluginRoot, { collectDiagnostics = false } = {}) {
   await assertNoTransaction(projectRoot);
-  const project = await inspectProject(await projectContext(projectRoot, pluginRoot));
+  const project = await inspectProject({ ...await projectContext(projectRoot, pluginRoot), collectDiagnostics });
   for (const [file, original] of project.files) {
     if (await readProjectText(projectRoot, file) !== original) {
       throw new Idea2GoError("IDEA2GO-STATE-004", `${file} changed during validation. Refresh and retry.`);

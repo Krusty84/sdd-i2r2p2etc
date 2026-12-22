@@ -9,12 +9,29 @@ import process from "node:process";
 import { formatError, Idea2GoError } from "./.agents/idea2go/core/errors.mjs";
 import { validateExistingArtifacts } from "./.agents/idea2go/core/validation/standalone-validator.mjs";
 
+const plain = text => Bun.stripANSI(text).replace(/[^\P{Cc}\n\t]/gu, "");
+
 async function main() {
-  if (process.argv.length > 2) {
-    throw new Idea2GoError(
-      "IDEA2GO-VALIDATION-003",
-      "Idea2Go-Validator does not accept arguments."
-    );
+  const argv = process.argv.slice(2);
+  const useTui = argv.length === 0 && process.stdin.isTTY === true &&
+    process.stdout.isTTY === true && process.env.TERM !== "dumb";
+  if (useTui) {
+    try {
+      const { runValidator } = await import("./.agents/idea2go/tui/dist/validator.mjs");
+      await runValidator(process.cwd());
+    } catch (error) {
+      process.stderr.write(`Cannot open Idea2Go Validator.\n${plain(error.message)}\n./Idea2Go-Validator check\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  const usage = "Usage: ./Idea2Go-Validator [check | --help]";
+  if (argv.length === 1 && argv[0] === "--help") {
+    process.stdout.write(`${usage}\nOpen the read-only validator in a terminal. Use check for one text report.\n`);
+    return;
+  }
+  if (argv.length > 1 || (argv.length && argv[0] !== "check")) {
+    throw new Idea2GoError("IDEA2GO-VALIDATION-003", usage);
   }
 
   const result = await validateExistingArtifacts({ cwd: process.cwd() });
@@ -22,7 +39,7 @@ async function main() {
 
   process.stdout.write([
     "Idea2Go-Validator: validation succeeded.",
-    `Project: ${result.projectRoot}`,
+    `Project: ${plain(result.projectRoot)}`,
     "Artifacts:",
     ...artifacts,
     ""
@@ -32,6 +49,6 @@ async function main() {
 try {
   await main();
 } catch (error) {
-  process.stderr.write(`${formatError(error)}\n`);
+  process.stderr.write(`${plain(formatError(error))}\n`);
   process.exitCode = 1;
 }

@@ -122,9 +122,9 @@ local `./install.sh` also removes only unchanged distribution files listed in
 unknown and non-regular paths are preserved. The manifest is validated before
 any deletion; if it is missing or invalid, cleanup is skipped with a warning.
 
-To rebuild both terminal interfaces, run these commands from the repository root.
-Add `tui/dist/installer.mjs`, `tui/dist/orchestrator.mjs` and all new files
-to the Git index before you update the distribution manifest.
+To build the three terminal interfaces, run these commands from the repository root.
+Add all new files and the three bundles in `tui/dist/` to the Git index
+before you update the distribution manifest.
 
 ```sh
 (cd tui && bun install --frozen-lockfile && bun run build)
@@ -144,7 +144,8 @@ bun run test
     ├── runs/<runId>/workspace     isolated agent workspaces
     └── idea2go/                   the runtime kit (cli, core, orchestrator,
                                   adapters, schemas, templates, messages,
-                                  instructions and tui/dist/orchestrator.mjs)
+                                  instructions and tui/dist/ with
+                                  orchestrator.mjs and validator.mjs)
 ```
 
 `.codex/` directories and agent skills are not installed and not required.
@@ -201,6 +202,25 @@ phrases cannot approve a stage. Confirm approval in the interface or run
 `./idea2go approve`.
 The agent never approves or rejects anything either: it does not even see
 the workflow state.
+
+### Check the project
+
+Run `./Idea2Go-Validator` in a terminal to see the results in the project
+language. The validator reads the project once. It does not change files,
+start an agent or recover a transaction.
+
+Use the up and down arrows to select a check. Press Enter to open it.
+Use Tab or Shift+Tab to select an action. Use the left and right arrows
+to move between errors. Press V to read the checked file. Use the arrow
+or page keys to scroll. Press Esc to go back.
+
+Use 0 for the summary and 1 to 4 for the idea, requirements, tasks and links.
+Edit files in a separate editor. Press R to read the files again.
+Press Q or Ctrl+C to exit.
+
+Run `./Idea2Go-Validator check` for one text report. The validator also uses
+this mode if you redirect input or output or set `TERM=dumb`.
+It returns 0 on success and 1 on error. Use `./Idea2Go-Validator --help` for help.
 
 ### Naming the stage
 

@@ -49,16 +49,16 @@ function parseList(value, description) {
   return items;
 }
 
-function parseReferenceList(value, prefix, description) {
+function parseReferenceList(value, prefix, description, record) {
   const pattern = new RegExp(`^${escapeRegExp(prefix)}-[0-9]{3,}$`, "u");
   const items = parseList(value, description);
 
   for (const item of items) {
     if (!pattern.test(item)) {
-      throw new Idea2GoError(
+      throw Object.assign(new Idea2GoError(
         "IDEA2GO-VALIDATION-002",
         `${description} contains malformed identifier: ${item}`
-      );
+      ), { record, reference: item });
     }
   }
 
@@ -192,22 +192,53 @@ function assertTemplateStructure(content, template) {
   assertTemplateContent(content, template);
 }
 
-function splitRecords(content, prefix) {
-  const escapedPrefix = escapeRegExp(prefix);
-  const validPattern = new RegExp(
-    `^###[ \\t]+(${escapedPrefix}-[0-9]{3,})[ \\t]+—[ \\t]+(.+?)[ \\t]*$`,
+function recordPattern(prefix) {
+  return new RegExp(
+    `^###[ \\t]+(${escapeRegExp(prefix)}-[0-9]{3,})[ \\t]+—[ \\t]+(.+?)[ \\t]*$`,
     "gmu"
   );
+}
+
+// Only the first field contains primary references. Count original lines before
+// generated task expectations and tables are removed from the parser input.
+export function sourceLocations(content, prefix) {
+  const records = [];
+  let field = 0;
+  const heading = recordPattern(prefix);
+  for (const [index, line] of content.split(/\r?\n/u).entries()) {
+    heading.lastIndex = 0;
+    const match = heading.exec(line);
+    if (match) {
+      records.push({ id: match[1], title: match[2].trim(), line: index + 1, fields: new Map(), references: new Map() });
+      field = 0;
+    } else if (records.length) {
+      if (/^(?:## |<!-- IDEA2GO:)/u.test(line)) field = 2;
+      const label = line.match(/^\*\*([^*]+):\*\*/u);
+      if (label) {
+        records.at(-1).fields.set(label[1].trim(), index + 1);
+        field++;
+      }
+      if (prefix === "EXP" || field !== 1) continue;
+      const item = line.slice(label?.[0].length ?? 0).trim().match(/^[-*]\s+(.+)$/u);
+      if (item) records.at(-1).references.set(item[1], index + 1);
+    }
+  }
+  return records;
+}
+
+function splitRecords(content, prefix) {
+  const escapedPrefix = escapeRegExp(prefix);
+  const validPattern = recordPattern(prefix);
   const malformedPattern = new RegExp(`^###\\s+${escapedPrefix}(?:-|\\b).*$`, "gmu");
   const valid = [...content.matchAll(validPattern)];
   const validLines = new Set(valid.map(match => match[0]));
 
   for (const match of content.matchAll(malformedPattern)) {
     if (!validLines.has(match[0])) {
-      throw new Idea2GoError(
+      throw Object.assign(new Idea2GoError(
         "IDEA2GO-VALIDATION-002",
         `Malformed ${prefix} record heading: ${match[0]}`
-      );
+      ), { heading: match[0] });
     }
   }
 
@@ -238,18 +269,18 @@ function checkedFields(record, expectedLabels) {
   const actualLabels = fields.map(field => field.label);
 
   if (JSON.stringify(actualLabels) !== JSON.stringify(expectedLabels)) {
-    throw new Idea2GoError(
+    throw Object.assign(new Idea2GoError(
       "IDEA2GO-VALIDATION-002",
       `${record.id} fields do not match the canonical template.`
-    );
+    ), { record: record.id });
   }
 
   for (const field of fields) {
     if (!meaningful(field.value)) {
-      throw new Idea2GoError(
+      throw Object.assign(new Idea2GoError(
         "IDEA2GO-VALIDATION-002",
         `${record.id} has an empty field: ${field.label}`
-      );
+      ), { record: record.id, field: field.label });
     }
   }
 
@@ -301,7 +332,7 @@ export function parseRequirements(content, template) {
         expectations: parseReferenceList(
           expectations,
           "EXP",
-          `${record.id} source expectations`
+          `${record.id} source expectations`, record.id
         ),
         statement: meaningful(statement),
         acceptanceCriteria: parseList(criteria, `${record.id} acceptance criteria`)
@@ -331,7 +362,7 @@ export function parseTasks(content, template) {
         requirements: parseReferenceList(
           requirements.replace(emptyExpectations, ""),
           "REQ",
-          `${record.id} implemented requirements`
+          `${record.id} implemented requirements`, record.id
         ),
         objective: meaningful(objective),
         deliverables: parseList(deliverables, `${record.id} deliverables`),

@@ -305,7 +305,8 @@ export function formatPostInstallHelp(locale, targetRoot) {
       "- `./idea2go status` — inspect stage states, revision and the active agent (stored in .agents/STATUS.json).",
       "- `./idea2go agents list|detect` and `./idea2go agents use <id>` — switch agents at any time.",
       "- `./idea2go reject requirements` — reopen an approved stage for revision.",
-      "- `./Idea2Go-Validator` — read-only project check.",
+      "- `./Idea2Go-Validator` — review errors in the read-only terminal interface.",
+      "- `./Idea2Go-Validator check` — run one text check.",
       "- Every workflow decision is yours: the agent never approves or rejects anything.",
     ],
     ru: [
@@ -326,7 +327,8 @@ export function formatPostInstallHelp(locale, targetRoot) {
       "- `./idea2go status` — состояния этапов, ревизия и активный агент (хранятся в .agents/STATUS.json).",
       "- `./idea2go agents list|detect` и `./idea2go agents use <id>` — смена агента в любой момент.",
       "- `./idea2go reject requirements` — открыть подтверждённый этап для пересмотра.",
-      "- `./Idea2Go-Validator` — проверка проекта без записи.",
+      "- `./Idea2Go-Validator` — разбор ошибок в терминале без записи.",
+      "- `./Idea2Go-Validator check` — однократная текстовая проверка.",
       "- Каждое решение о состоянии принимает пользователь: агент ничего не утверждает и не отклоняет.",
     ],
   };

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-for (const name of ["installer", "orchestrator"]) await Bun.build({
+for (const name of ["installer", "orchestrator", "validator"]) await Bun.build({
   entrypoints: [`./${name}/${name}.jsx`],
   outdir: "./dist",
   naming: `${name}.mjs`,

@@ -5,12 +5,13 @@
 
 import { Idea2GoError } from "../errors.mjs";
 
-function assertUnique(items, kind) {
+function checkUnique(items, kind, report) {
   const seen = new Set();
 
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     if (seen.has(item.id)) {
-      throw new Idea2GoError("IDEA2GO-TRACE-001", `Duplicate ${kind} identifier: ${item.id}`);
+      report(new Idea2GoError("IDEA2GO-TRACE-001", `Duplicate ${kind} identifier: ${item.id}`),
+        { record: item.id, index });
     }
     seen.add(item.id);
   }
@@ -22,28 +23,20 @@ export function compareIds(a, b) {
   return left.localeCompare(right) || Number(x) - Number(y);
 }
 
-export function validateTraceability({ idea, requirements, tasks = null }) {
-  assertUnique(idea.expectations, "expectation");
-
-  if (requirements === null) {
-    return;
-  }
-
-  assertUnique(requirements.requirements, "requirement");
+function checkRequirements({ idea, requirements }, report) {
+  checkUnique(requirements.requirements, "requirement", report);
+  if (!idea) return;
 
   const expectationIds = new Set(idea.expectations.map(item => item.id));
-  const requirementById = new Map(
-    requirements.requirements.map(requirement => [requirement.id, requirement])
-  );
   const coveredExpectations = new Set();
 
-  for (const requirement of requirements.requirements) {
+  for (const [index, requirement] of requirements.requirements.entries()) {
     for (const expectationId of requirement.expectations) {
       if (!expectationIds.has(expectationId)) {
-        throw new Idea2GoError(
+        report(new Idea2GoError(
           "IDEA2GO-TRACE-002",
           `${requirement.id} references unknown expectation ${expectationId}.`
-        );
+        ), { record: requirement.id, reference: expectationId, index });
       }
       coveredExpectations.add(expectationId);
     }
@@ -54,30 +47,33 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
     .sort();
 
   if (uncoveredExpectations.length > 0) {
-    throw new Idea2GoError(
+    report(new Idea2GoError(
       "IDEA2GO-TRACE-011",
       `Expectations without a covering requirement: ${uncoveredExpectations.join(", ")}.`
-    );
+    ), { section: "links", source: "idea", uncovered: uncoveredExpectations });
   }
+}
 
-  if (!tasks) {
-    return;
-  }
-
-  assertUnique(tasks.tasks, "task");
+function checkTasks({ requirements, tasks }, report) {
+  checkUnique(tasks.tasks, "task", report);
+  if (!requirements) return;
+  const requirementById = new Map(
+    requirements.requirements.map(requirement => [requirement.id, requirement])
+  );
   const covered = new Set();
   const expectationsByTask = new Map();
 
-  for (const task of tasks.tasks) {
+  for (const [index, task] of tasks.tasks.entries()) {
     const derivedExpectations = new Set();
 
     for (const requirementId of task.requirements) {
       const requirement = requirementById.get(requirementId);
       if (!requirement) {
-        throw new Idea2GoError(
+        report(new Idea2GoError(
           "IDEA2GO-TRACE-003",
           `${task.id} references unknown requirement ${requirementId}.`
-        );
+        ), { section: "links", record: task.id, reference: requirementId, index });
+        continue;
       }
 
       covered.add(requirementId);
@@ -87,17 +83,29 @@ export function validateTraceability({ idea, requirements, tasks = null }) {
     expectationsByTask.set(task.id, [...derivedExpectations].sort(compareIds));
   }
 
-  const uncovered = requirements.requirements
-    .map(requirement => requirement.id)
-    .filter(id => !covered.has(id));
+  const uncovered = [...requirementById.keys()].filter(id => !covered.has(id));
 
   if (uncovered.length > 0) {
-    throw new Idea2GoError(
+    report(new Idea2GoError(
       "IDEA2GO-TRACE-004",
       `Requirements without an implementing task: ${uncovered.join(", ")}.`
-    );
+    ), { section: "links", source: "requirements", uncovered });
   }
   return expectationsByTask;
+}
+
+export function checkStageLinks(stage, models, report) {
+  if (stage === "idea") return checkUnique(models.idea.expectations, "expectation", report);
+  if (stage === "requirements") return checkRequirements(models, report);
+  return checkTasks(models, report);
+}
+
+export function validateTraceability(models) {
+  const fail = error => { throw error; };
+  checkStageLinks("idea", models, fail);
+  if (!models.requirements) return;
+  checkStageLinks("requirements", models, fail);
+  if (models.tasks) return checkStageLinks("tasks", models, fail);
 }
 
 // Never span another marker or heading if a draft has a missing end marker.
