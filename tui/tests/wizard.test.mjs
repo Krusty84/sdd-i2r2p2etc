@@ -276,12 +276,20 @@ test("the entire project path is accessible in a 24-row review", async () => {
   await app.send(enter, "Choose an AI agent");
   await app.send(down + enter, "Allow Internet search");
   const first = await app.send(enter, "↑ ↓ Scroll");
+  const width = 80 - 2 * 2; // PTY columns minus the two side margins
   const pathBlock = frame => frame.split("Review installation settings").at(-1)
-    .split("Project language:")[0].replace(/ *\r?\n */gu, "").trim();
+    .split("Project language:")[0]
+    .split(/\r?\n/u)
+    .filter(line => line.trim().length > 0)
+    .map(line => {
+      const row = line.slice(2);
+      return row + " ".repeat(Math.max(0, width - Bun.stringWidth(row)));
+    })
+    .join("").trimEnd();
   const startPath = pathBlock(first);
   assert.ok(startPath.startsWith(`Project folder: ${cwd}/aaaa`), first);
   assert.doesNotMatch(startPath, /last-folder/u);
-  const limit = Math.ceil(Bun.stringWidth("Project folder: " + target) / 76);
+  const limit = Math.ceil(Bun.stringWidth("Project folder: " + target) / width);
   let last;
   for (let step = 0; step < limit; step++) {
     last = await app.send(down, "↑ ↓ Scroll");

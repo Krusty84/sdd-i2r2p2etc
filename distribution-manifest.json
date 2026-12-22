@@ -634,7 +634,7 @@
     },
     {
       "path": "tui/tests/wizard.test.mjs",
-      "sha256": "1e16b513042ace59da757dcbeb1fd6f1bc742374d3e65f4609d66cc1bd655d15"
+      "sha256": "575d321af07e34f9ce8c819cb7e0c90fbb62fd428d75d9f02bbe2c3fa7820d3b"
     },
     {
       "path": "update-manifest.mjs",
